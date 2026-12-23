@@ -1,0 +1,75 @@
+import { AxeBuilder } from '@axe-core/playwright'
+import { expect, test as base, type Page } from '@playwright/test'
+
+export interface Problems {
+  /** Lets console errors that match pattern pass: the ones a test causes. */
+  allowConsole(pattern: RegExp): void
+  /** Content Security Policy violations so far. A test must take the ones it causes. */
+  violations: string[]
+}
+
+export const test = base.extend<{ problems: Problems }>({
+  // Playwright reads the fixtures a test needs from this pattern, so it stays.
+  // oxlint-disable-next-line no-empty-pattern
+  baseURL: async ({}, use) => use(process.env.E2E_OPEN_URL),
+  problems: [
+    async ({ page }, use) => {
+      const errors: string[] = []
+      const allowed: RegExp[] = []
+      const violations: string[] = []
+
+      page.on('console', (message) => {
+        if (message.type() === 'error') {
+          errors.push(`console: ${message.text()} (${message.location().url})`)
+        }
+      })
+      page.on('pageerror', (error) => errors.push(`page: ${error.message}`))
+      await page.exposeBinding('reportViolation', (_source, violation: string) => violations.push(violation))
+      await page.addInitScript(() => {
+        const report = (window as unknown as { reportViolation(text: string): void }).reportViolation
+        document.addEventListener('securitypolicyviolation', (e) => report(`${e.violatedDirective} ${e.blockedURI}`))
+        window.addEventListener('unhandledrejection', (e) => console.error(`unhandled rejection: ${e.reason}`))
+      })
+
+      await use({ allowConsole: (pattern) => allowed.push(pattern), violations })
+
+      expect(errors.filter((error) => !allowed.some((pattern) => pattern.test(error)))).toEqual([])
+      expect(violations).toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+export { expect }
+
+/** Signs the page in through the sample application's development login. */
+export async function signIn(page: Page, who: 'admin' | 'member', server = process.env.E2E_OPEN_URL): Promise<void> {
+  await page.goto(`${server}/`)
+  const status = await page.evaluate(
+    async (email) => (await fetch(`/dev/login/${email}`, { method: 'POST' })).status,
+    `${who}@example.com`,
+  )
+  expect(status).toBe(204)
+}
+
+export async function expectAccessible(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze()
+
+  expect(results.violations).toEqual([])
+}
+
+const shots: Record<string, string> = {
+  chromium: 'desktop-light',
+  'chromium-mobile': 'mobile-light',
+  'chromium-dark': 'desktop-dark',
+}
+
+/** With SHOTS=1, saves a screenshot for the pull request. */
+export async function shot(page: Page, flow: string, name: string): Promise<void> {
+  const variant = shots[test.info().project.name]
+  if (process.env.SHOTS === '1' && variant) {
+    await page.screenshot({ path: `e2e/.shots/${flow}-${name}-${variant}.png` })
+  }
+}

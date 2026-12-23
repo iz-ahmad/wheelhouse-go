@@ -5,6 +5,7 @@ const messages = {
   loading: 'Loading…',
   loadFailed: 'The panel couldn’t load.',
   retry: 'Retry',
+  sessionEnded: 'Your session has ended. Sign in again, then reload this page.',
   unreachable: "The server can't be reached. Check your connection.",
   badAnswer: "The server answered with something the panel can't read ({status}).",
   noSettings: 'The page has no panel settings. Reload it.',

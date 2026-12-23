@@ -12,7 +12,12 @@ export function App({ config }: { config: PanelConfig }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 p-6 text-center">
       <Suspense fallback={<output>{m('loading')}</output>}>
-        <Status key={attempt} config={config} onRetry={() => setAttempt((count) => count + 1)} />
+        <Status
+          key={attempt}
+          config={config}
+          retried={attempt > 0}
+          onRetry={() => setAttempt((count) => count + 1)}
+        />
       </Suspense>
     </main>
   )

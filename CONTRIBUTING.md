@@ -29,6 +29,16 @@ npm --prefix ui run build   # commit dist/ with the change
 node scripts/licenses.mjs   # after a dependency changes
 ```
 
+## Browser tests
+
+They build `examples/basic`, start it open and closed, and drive it in five projects. Run `npm run build` first if you changed `ui/src`.
+
+```sh
+(cd ui && npx playwright install chromium firefox webkit)
+npm --prefix ui run e2e
+SHOTS=1 npm --prefix ui run e2e   # also writes ui/e2e/.shots/ for a pull request
+```
+
 ## Test databases
 
 Tests run on in-memory SQLite unless `WHEELHOUSE_TEST_DATABASE_URL` names another database:

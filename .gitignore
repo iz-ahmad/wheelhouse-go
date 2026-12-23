@@ -7,3 +7,4 @@ node_modules/
 coverage/
 ui/e2e/.shots/
 ui/test-results/
+ui/playwright-report/

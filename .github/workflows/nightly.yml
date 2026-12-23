@@ -72,3 +72,39 @@ jobs:
       - name: Fail on a released version
         if: steps.test.outcome == 'failure' && matrix.ref == 'latest'
         run: exit 1
+
+  browsers:
+    name: browsers, Laravel Go ${{ matrix.ref }}
+    runs-on: ubuntu-24.04
+    # The development branch may break; that is what the issue above is for.
+    continue-on-error: ${{ matrix.ref == '0.x' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [latest, 0.x]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Use the framework version
+        env:
+          GOWORK: "off"
+          REF: ${{ matrix.ref }}
+        run: |
+          for module in . examples/basic; do
+            (cd "$module" && go get "go.laravel.com@$REF" && go mod tidy)
+          done
+      - name: Install
+        run: |
+          npm ci --prefix ui
+          cd ui && npx playwright install --with-deps chromium firefox webkit
+      - name: Browser tests
+        run: npm --prefix ui run e2e
