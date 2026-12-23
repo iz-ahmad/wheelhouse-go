@@ -24,6 +24,9 @@ for (const { name, server, who, status, heading } of [
 
     expect(response?.status()).toBe(status)
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+    // The message is set in the page, not pushed against its corner.
+    const box = await page.getByRole('heading', { level: 1 }).boundingBox()
+    expect(Math.min(box!.x, box!.y)).toBeGreaterThanOrEqual(16)
     await expectAccessible(page)
     await shot(page, 'panel_access', name)
   })

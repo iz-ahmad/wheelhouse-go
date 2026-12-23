@@ -1,5 +1,7 @@
 /* Only the sources: what else lies in ui/ must not change the build. */
 @import 'tailwindcss' source('./');
+/* The notice page has no script, and takes its classes from this build. */
+@source '../../views';
 
 :root {
   color-scheme: light dark;
