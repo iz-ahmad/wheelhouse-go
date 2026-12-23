@@ -174,7 +174,12 @@ for (const library of ['base', 'radix', 'aria']) {
       const openers = [
         page.getByRole('combobox', { name: /Status/ }).or(page.getByRole('button', { name: /Status/ })),
         page.getByRole('button', { name: 'Actions' }),
-        ...(library === 'radix' ? [] : [page.getByRole('combobox', { name: /Author/ })]),
+        ...(library === 'radix'
+          ? []
+          : [
+              page.getByRole('combobox', { name: /Author/ }),
+              page.getByRole('combobox', { name: 'Editor' }).or(page.getByRole('button', { name: /Editor/ })),
+            ]),
       ]
       for (const opener of openers) {
         await page.reload()
