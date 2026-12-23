@@ -1,23 +1,27 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import type { PanelConfig } from './config'
 import { m } from './messages'
 
-// Loaded on its own, so the build has a split chunk to serve from the start.
-const Status = lazy(() => import('./Status'))
+// Spike only: one page per library, chosen by the URL.
+const pages = {
+  base: lazy(() => import('./spike/base')),
+  radix: lazy(() => import('./spike/radix')),
+  aria: lazy(() => import('./spike/aria')),
+  none: lazy(() => Promise.resolve({ default: () => <p>no library</p> })),
+}
 
 export function App({ config }: { config: PanelConfig }) {
-  // A new key starts Status over, which is how Retry asks again.
-  const [attempt, setAttempt] = useState(0)
+  const name = location.pathname.slice(config.path.length).split('/')[2] as keyof typeof pages
+  const Page = pages[name] ?? pages.none
+  if (new URLSearchParams(location.search).has('rtl')) {
+    document.documentElement.dir = 'rtl'
+  }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 p-6 text-center">
+    <main className="flex min-h-[200vh] max-w-lg flex-col items-start gap-3 p-6">
+      <h1>Spike: {name}</h1>
       <Suspense fallback={<output>{m('loading')}</output>}>
-        <Status
-          key={attempt}
-          config={config}
-          retried={attempt > 0}
-          onRetry={() => setAttempt((count) => count + 1)}
-        />
+        <Page />
       </Suspense>
     </main>
   )

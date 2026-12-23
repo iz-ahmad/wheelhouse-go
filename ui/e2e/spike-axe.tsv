@@ -1,0 +1,12 @@
+axe	chromium	base combobox	aria-hidden-focus	serious
+axe	chromium	radix select	aria-hidden-focus	serious
+axe	chromium	radix menu	aria-hidden-focus	serious
+axe	chromium	aria combobox	aria-hidden-focus	serious
+axe	firefox	base combobox	aria-hidden-focus	serious
+axe	firefox	radix select	aria-hidden-focus	serious
+axe	firefox	radix menu	aria-hidden-focus	serious
+axe	firefox	aria combobox	aria-hidden-focus	serious
+axe	webkit	base combobox	aria-hidden-focus	serious
+axe	webkit	radix select	aria-hidden-focus	serious
+axe	webkit	radix menu	aria-hidden-focus	serious
+axe	webkit	aria combobox	aria-hidden-focus	serious
