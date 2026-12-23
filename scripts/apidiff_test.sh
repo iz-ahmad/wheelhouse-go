@@ -2,6 +2,11 @@
 # Tests apidiff.sh against a throwaway module.
 set -euo pipefail
 
+# A git hook exports GIT_DIR and friends, which would point every command below
+# at the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 script="$(cd "$(dirname "$0")" && pwd)/apidiff.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

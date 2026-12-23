@@ -13,7 +13,7 @@
 - UI tests select by role and accessible name, never CSS class. UI styles use logical properties (`ms-`, `pe-`, `start-`), never `ml-` or `left-`.
 - Applications that install the module never need Node. `ui` builds to `dist/`, which is committed; source maps never are.
 - No tags and no releases yet.
-- Conventional Commits.
+- Conventional Commits. No attribution lines in commits or pull request descriptions.
 - Every pull request body has: What and why, How tested, Screenshots (or "N/A" and why), Security notes, Deviations from the plan. Only the owner merges.
 
 ## Gates

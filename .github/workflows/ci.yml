@@ -37,6 +37,8 @@ jobs:
       - name: Vet
         run: bash scripts/each-module.sh go vet ./...
       - name: Test on SQLite
+        env:
+          WHEELHOUSE_TEST_DIALECT: sqlite
         run: bash scripts/each-module.sh go test -race ./...
       - name: Lint
         env:
@@ -67,21 +69,25 @@ jobs:
       matrix:
         include:
           - name: PostgreSQL 17
+            dialect: postgres
             image: postgres:17
             port: "5432:5432"
             health: pg_isready -U postgres
             url: postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable
           - name: PostgreSQL 18
+            dialect: postgres
             image: postgres:18
             port: "5432:5432"
             health: pg_isready -U postgres
             url: postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable
           - name: MySQL 8.4
+            dialect: mysql
             image: mysql:8.4
             port: "3306:3306"
             health: mysqladmin ping -h 127.0.0.1 -psecret
             url: mysql://root:secret@127.0.0.1:3306/wheelhouse
           - name: MariaDB 11.8
+            dialect: mariadb
             image: mariadb:11.8
             port: "3306:3306"
             health: healthcheck.sh --connect --innodb_initialized
@@ -116,6 +122,7 @@ jobs:
       - name: Test
         env:
           WHEELHOUSE_TEST_DATABASE_URL: ${{ matrix.url }}
+          WHEELHOUSE_TEST_DIALECT: ${{ matrix.dialect }}
         run: go test -race -count=1 ./...
 
   apidiff:

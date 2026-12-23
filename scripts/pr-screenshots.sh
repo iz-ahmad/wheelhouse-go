@@ -50,7 +50,7 @@ fi
 
 mkdir -p "$tree/pr-$pr"
 cp "${files[@]}" "$tree/pr-$pr/"
-git -C "$tree" add "pr-$pr"
+git -C "$tree" add --force "pr-$pr" # even if *.png is ignored here
 if ! git -C "$tree" diff --cached --quiet; then
   git -C "$tree" commit -q -m "chore: add screenshots for PR $pr"
   git -C "$tree" push -q origin "HEAD:refs/heads/$branch"

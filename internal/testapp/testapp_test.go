@@ -1,8 +1,10 @@
 package testapp_test
 
 import (
+	"os"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -41,5 +43,22 @@ func TestModelsRoundTripWithTheirRelations(t *testing.T) {
 	}
 	if len(users) != 1 || len(users[0].Posts) != 1 {
 		t.Fatalf("got %+v", users)
+	}
+}
+
+// CI names each job's database twice, by URL and by dialect, so a lost or
+// mistyped URL can't pass quietly on SQLite.
+func TestTheDatabaseIsTheOneAskedFor(t *testing.T) {
+	t.Parallel()
+
+	want := os.Getenv("WHEELHOUSE_TEST_DIALECT")
+	if want == "" {
+		t.Skip("WHEELHOUSE_TEST_DIALECT isn't set")
+	}
+
+	client := testapp.New(t, nil)
+
+	if got := db.From(client.Context()).Dialect().String(); got != want {
+		t.Fatalf("the tests run on %s, want %s: check WHEELHOUSE_TEST_DATABASE_URL", got, want)
 	}
 }

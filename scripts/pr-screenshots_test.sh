@@ -3,6 +3,11 @@
 # machine.
 set -euo pipefail
 
+# A git hook exports GIT_DIR and friends, which would point every command below
+# at the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 script="$(cd "$(dirname "$0")" && pwd)/pr-screenshots.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -60,6 +65,11 @@ git fetch -q origin pr-screenshots
   fail "the branch holds more than the screenshots: $(git ls-tree -r --name-only FETCH_HEAD)"
 [[ "$(git worktree list | wc -l)" == 1 ]] || fail "a worktree was left behind"
 check 8 # running again with the same images succeeds
+
+echo '*.png' >>.git/info/exclude
+check 9 # images the developer's git ignores are still published
+git fetch -q origin pr-screenshots
+git ls-tree -r --name-only FETCH_HEAD | grep -q '^pr-9/' || fail "PR 9: the table links to images that weren't pushed"
 
 ((failures == 0)) || exit 1
 echo "ok: pr-screenshots.sh"

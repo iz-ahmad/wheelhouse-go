@@ -50,7 +50,8 @@ jobs:
         run: |
           go get "go.laravel.com@$REF"
           go mod tidy
-          go test -race -count=1 ./...
+          WHEELHOUSE_TEST_DIALECT=sqlite go test -race -count=1 ./...
+          WHEELHOUSE_TEST_DIALECT=postgres \
           WHEELHOUSE_TEST_DATABASE_URL="postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable" \
             go test -race -count=1 ./...
       - name: Open or update the issue
