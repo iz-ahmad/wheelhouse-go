@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -245,4 +247,54 @@ func TestNewRefusesAFormItCantValidate(t *testing.T) {
 			t.Errorf("%s: got %v, %v", name, form, err)
 		}
 	}
+}
+
+type line struct {
+	Label string    `json:"label"`
+	Count int       `json:"count"`
+	Due   time.Time `json:"due"`
+}
+
+// A field nobody can see must not block saving, whatever it holds.
+func TestAHiddenListOrMapDoesNotBlockSaving(t *testing.T) {
+	t.Parallel()
+
+	form, err := forms.New(
+		forms.Field{Name: "title", Label: "Title", Type: reflect.TypeFor[string](), Rules: rules(rule.Required)},
+		forms.Field{Name: "tags", Label: "Tags", Type: reflect.TypeFor[[]int64]()},
+		forms.Field{Name: "names", Label: "Names", Type: reflect.TypeFor[[]string]()},
+		forms.Field{Name: "meta", Label: "Meta", Type: reflect.TypeFor[map[string]string]()},
+		forms.Field{Name: "flags", Label: "Flags", Type: reflect.TypeFor[*[]bool]()},
+		forms.Field{Name: "lines", Label: "Lines", Type: reflect.TypeFor[[]line]()},
+		forms.Field{Name: "grid", Label: "Grid", Type: reflect.TypeFor[map[string][]float64]()},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, _ := serve(t, form)
+	hidden := "tags,names,meta,flags,lines,grid"
+
+	for name, input := range map[string]body{
+		"valid data": {
+			"tags": []any{1, 2}, "names": []any{"a"}, "meta": body{"a": "b"}, "flags": []any{true},
+			"lines": []any{body{"label": "x", "count": 2, "due": "2026-12-23T10:00:00Z"}}, "grid": body{"a": []any{1.5}},
+		},
+		"junk": {
+			"tags": []any{"bad"}, "names": []any{1}, "meta": body{"a": 1}, "flags": []any{"no"},
+			"lines": []any{body{"count": "many", "due": "soon", "other": 1}}, "grid": body{"a": []any{"x"}},
+		},
+	} {
+		input["title"] = "Hello"
+		res := send(client, input, "X-Hidden", hidden)
+		if res.Status != http.StatusOK || res.Body == "" || strings.Contains(res.Body, "tags") {
+			t.Errorf("%s: got %d %s", name, res.Status, res.Body)
+		}
+	}
+
+	// A list or object where one value belongs is refused, as for any hidden
+	// field: nothing is stored either way.
+	send(client, body{"title": "Hello", "meta": body{"a": []any{1}}}, "X-Hidden", hidden).AssertStatus(http.StatusUnprocessableEntity)
+
+	encoded := url.Values{"title": {"Hello"}, "tags[]": {"1", "2"}, "meta[a]": {"b"}, "lines[0][count]": {"many"}}
+	client.WithHeader("X-Hidden", hidden).Post("/form", encoded).AssertOK()
 }

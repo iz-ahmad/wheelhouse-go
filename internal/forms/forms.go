@@ -4,10 +4,12 @@
 package forms
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.laravel.com/validation"
@@ -71,26 +73,36 @@ func New(fields ...Field) (*Form, error) {
 // and returns their values by name. Its error is for web.Fail: it holds the
 // failed rules, or ends a live validation request.
 //
-// The input of a hidden field reads as null for the rest of the request.
+// For the rest of the request, a hidden field's input reads as null, and what
+// a hidden list or map holds as empty values.
 func (f *Form) Validate(r *web.Request, hidden ...string) (map[string]any, error) {
-	hide := make(map[string]bool, len(hidden))
-	for _, name := range hidden {
-		hide[name] = true
+	hide := make(map[string]reflect.Type, len(hidden))
+	for _, field := range f.fields {
+		if slices.Contains(hidden, field.Name) {
+			hide[field.Name] = field.Type
+		}
 	}
 	// The framework refuses a value of the wrong type even for a field with no
-	// rules, so a hidden field's input has to go before binding.
+	// rules, so a hidden field's input has to be replaced before binding.
 	r.Transform(func(key string, value any) any {
-		if name, _, _ := strings.Cut(key, "."); hide[name] {
+		name, below, nested := strings.Cut(key, ".")
+		typ, hidden := hide[name]
+		switch {
+		case !hidden:
+			return value
+		case !nested:
 			return nil
+		default:
+			// Lists and maps keep their shape, since only what they hold can
+			// be replaced, and the framework refuses a null item.
+			return blank(typ, below)
 		}
-
-		return value
 	})
 
 	target := reflect.New(f.typ)
 	var checks []validation.FieldRules
 	for i, field := range f.fields {
-		if !hide[field.Name] {
+		if _, hidden := hide[field.Name]; !hidden {
 			checks = append(checks, check{field: field, target: target.Elem().Field(i).Addr().Interface(), request: r})
 		}
 	}
@@ -100,12 +112,42 @@ func (f *Form) Validate(r *web.Request, hidden ...string) (map[string]any, error
 
 	values := make(map[string]any, len(checks))
 	for i, field := range f.fields {
-		if !hide[field.Name] {
+		if _, hidden := hide[field.Name]; !hidden {
 			values[field.Name] = target.Elem().Field(i).Interface()
 		}
 	}
 
 	return values, nil
+}
+
+// blank is the empty value, as input would carry it, of what a value of type t
+// holds at path, or nil where it holds nothing there.
+func blank(t reflect.Type, path string) any {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+
+	head, rest, _ := strings.Cut(path, ".")
+	if path != "" {
+		switch t.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Map:
+			return blank(t.Elem(), rest)
+		case reflect.Struct:
+			for i := range t.NumField() {
+				if name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); name == head {
+					return blank(t.Field(i).Type, rest)
+				}
+			}
+		}
+	}
+
+	var empty any
+	data, err := json.Marshal(reflect.Zero(t).Interface())
+	if err != nil || json.Unmarshal(data, &empty) != nil {
+		return nil
+	}
+
+	return empty
 }
 
 // check gives the framework one field's rules.

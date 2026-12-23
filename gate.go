@@ -36,6 +36,7 @@ type gate[U auth.Authenticatable] struct {
 func newGate[U auth.Authenticatable](cfg Config[U], debug bool, stack web.Stack, styles []string) gate[U] {
 	var found problems.List
 	security.CheckStack(stack, &found)
+	security.CheckSessions[U](stack, &found)
 	csrf, _ := security.Find[middleware.ValidateCSRFToken](stack)
 
 	return gate[U]{canAccess: cfg.CanAccess, debug: debug, broken: found.Err(), except: csrf.Except, styles: styles}
@@ -97,11 +98,13 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		stack = stacks.Web
 	}
 
+	guard := newGate(p.cfg, app.App.Debug, stack, p.links.styles)
 	panel := route.Middleware(security.Headers{})
-	if !signsIn[U](stack) {
+	// A closed panel must not sign anyone in, or out.
+	if guard.broken == nil && !signsIn[U](stack) {
 		panel = panel.Middleware(auth.Session[U]{})
 	}
-	panel = panel.Middleware(newGate(p.cfg, app.App.Debug, stack, p.links.styles))
+	panel = panel.Middleware(guard)
 
 	path := p.cfg.Path
 	endpoints := panel.Prefix(path + "/api/v1").JSON()

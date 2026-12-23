@@ -345,6 +345,69 @@ func TestAnApplicationsOwnSessionGuardIsUsed(t *testing.T) {
 	signedIn(t, client, true).Get("/admin").AssertOK()
 }
 
+// customer is a second user type of an application.
+type customer struct{ testapp.User }
+
+// The session holds a user's ID and no type, so a guard for another type would
+// hand its user to the panel as whoever has that ID.
+func TestAPanelCantShareTheSessionWithAnotherUserType(t *testing.T) {
+	t.Parallel()
+
+	for name, guard := range map[string]web.Middleware{"by value": auth.Session[customer]{}, "by pointer": &auth.Session[customer]{}} {
+		client := serve(t, open, withMiddleware(func(m *laravel.Middleware) { m.Web.Append(guard) }))
+
+		for _, path := range []string{"/admin", "/admin/api/v1/meta"} {
+			res := client.Get(path)
+			if res.Status != http.StatusInternalServerError {
+				t.Errorf("%s, %s: got %d, want 500", name, path, res.Status)
+			}
+			res.AssertReportedWhere(reportedMentions("auth.Session", "customer", "testapp.User", "bootstrap/app.go"))
+			secured(t, res)
+		}
+	}
+}
+
+// Signing in through the framework, not ActingAs, so that the panel loads the
+// user from the session.
+func TestAUserTheApplicationSignedInOpensThePanel(t *testing.T) {
+	t.Parallel()
+
+	login := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+			route.Middleware(auth.Session[testapp.User]{}).Get("/sign-in", func(r *web.Request) *web.Response {
+				user, err := model.Query[testapp.User]().Where("email", "=", "ana@example.com").First(r)
+				if err == nil {
+					err = auth.Login(r, &user, false)
+				}
+				if err != nil {
+					return web.Fail(err)
+				}
+
+				return web.Text("signed in")
+			})
+		}
+	})
+
+	for name, admin := range map[string]bool{"an administrator": true, "a member": false} {
+		client := serve(t, open, login)
+		user := testapp.User{Name: "Ana", Email: "ana@example.com", IsAdmin: admin}
+		if err := model.Create(client.Context(), &user); err != nil {
+			t.Fatal(err)
+		}
+
+		client.Get("/admin").AssertUnauthorized()
+		client.Get("/sign-in").AssertOK()
+
+		want := http.StatusForbidden
+		if admin {
+			want = http.StatusOK
+		}
+		if res := client.Get("/admin"); res.Status != want {
+			t.Errorf("%s: got %d, want %d", name, res.Status, want)
+		}
+	}
+}
+
 func TestARouteTheApplicationAlreadyHasStopsStartup(t *testing.T) {
 	t.Parallel()
 

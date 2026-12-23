@@ -182,7 +182,9 @@ func styles(manifest map[string]chunk, name string, seen map[string]bool) []stri
 func (f *Files) Serve(r *web.Request) *web.Response {
 	found, ok := f.files[r.PathValue("file")]
 	if !ok {
-		return web.Abort(http.StatusNotFound)
+		// A file asked of an instance that doesn't have it yet must be asked
+		// again, not remembered as missing.
+		return web.Abort(http.StatusNotFound).WithHeader("Cache-Control", "no-store")
 	}
 
 	encoding := negotiate(strings.Join(r.Header.Values("Accept-Encoding"), ","), found.bodies)

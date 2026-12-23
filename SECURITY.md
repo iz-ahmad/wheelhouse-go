@@ -15,8 +15,13 @@ Every secure default is listed here with the test that proves it.
 | Nobody opens the panel until `Config.CanAccess` says who may | `TestAPanelWithoutCanAccessIsClosedToEveryone` |
 | A guest is refused, on pages and on the API | `TestAGuestIsAskedToSignIn` |
 | An ability that fails is a server error, never access | `TestAnAbilityThatFailsIsAServerError` |
-| Every page and API response has a strict Content Security Policy with its own nonce, and can't be framed | `TestCanAccessDecidesWhoOpensThePanel`, `TestEveryResponseHasItsOwnNonce` |
+| Every page and API response the panel answers has a strict Content Security Policy with its own nonce, and can't be framed (requests the framework rejects first, such as a failed CSRF check, carry the framework's headers) | `TestCanAccessDecidesWhoOpensThePanel`, `TestEveryResponseHasItsOwnNonce` |
 | Panel pages and API responses are never cached (`no-store`) | `TestCanAccessDecidesWhoOpensThePanel` |
 | Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused` |
 | The panel closes if its middleware was removed or CSRF excludes it | `TestAPanelWithoutItsMiddlewareServesNothing`, `TestExcludingThePanelFromCSRFStopsItsWrites` |
 | Source maps are never served | `TestNothingElseIsServed` |
+| The panel closes if the web group signs in another user type by session | `TestAPanelCantShareTheSessionWithAnotherUserType` |
+
+## What the application has to keep true
+
+The panel signs in users of the type given to `wheelhouse.New`. Don't sign in a second user type by session anywhere in the application, a route group included: the session holds only an ID, so that type's user would open the panel as whoever has the same ID.

@@ -20,6 +20,9 @@ type Panel[U auth.Authenticatable] struct {
 
 // New returns the panel for an application whose users are of type U. Each
 // configure function changes the settings read from the environment.
+//
+// U must be the only user type the application signs in by session: a session
+// holds a user's ID and not its type.
 func New[U auth.Authenticatable](configure ...func(cfg *Config[U])) *Panel[U] {
 	return &Panel[U]{configure: configure}
 }

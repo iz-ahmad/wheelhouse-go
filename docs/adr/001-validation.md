@@ -19,8 +19,9 @@ The first. The spike passed, so the second isn't needed. `internal/forms` builds
 Found on v0.5.0, each with a test:
 
 - **One type per form, never per request.** Go never frees a type made at run time, so a type per set of visible fields would grow without bound. Hidden fields are left out of the rules, not out of the type.
-- **A hidden field's input is still type-checked**, rules or not. `Form.Validate` turns it into null with `Request.Transform` before binding, so it then reads as null for the rest of the request.
-- **An object or list sent to a hidden scalar field still answers 422.** Nothing is stored either way, so this stays.
+- **A hidden field's input is still type-checked**, rules or not. `Form.Validate` replaces it with `Request.Transform` before binding, and the replacement is what the rest of the request reads.
+- **Only single values can be replaced.** A hidden scalar becomes null. A hidden list or map keeps its shape, with each value in it replaced by the empty value of its type, because the framework refuses a null item ("The tags.0 field is required").
+- **An object or list sent where one value belongs in a hidden field still answers 422.** Nothing is stored either way, so this stays.
 - **Field names must not contain dots** (the framework panics), so names are limited to `^[a-z][a-z0-9_]*$`.
 
 ## Consequences

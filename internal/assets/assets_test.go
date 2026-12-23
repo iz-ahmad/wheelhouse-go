@@ -171,6 +171,14 @@ func TestContentTypesDoNotDependOnTheMachine(t *testing.T) {
 		AssertOK().AssertHeaderMissing("Content-Encoding")
 }
 
+// A file asked for too early, as during a rolling deploy, must not stay
+// missing in a cache.
+func TestAMissingFileIsNotCached(t *testing.T) {
+	t.Parallel()
+
+	client(t).Get("/panel/assets/missing.js").AssertNotFound().AssertHeader("Cache-Control", "no-store")
+}
+
 func TestNothingElseIsServed(t *testing.T) {
 	t.Parallel()
 
