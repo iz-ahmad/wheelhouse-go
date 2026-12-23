@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, createApi } from './api/client'
 import type { components } from './api/schema'
+import { Failure } from './Failure'
 import type { PanelConfig } from './config'
 import { m } from './messages'
 
@@ -41,20 +42,7 @@ export default function Status({ config, retried, onRetry }: Props) {
   }
 
   if (state.name === 'failed') {
-    return (
-      <div role="alert" className="flex flex-col items-center gap-3">
-        <p className="font-semibold">{m('loadFailed')}</p>
-        <p>{state.reason}</p>
-        <button
-          type="button"
-          ref={retried ? focus : undefined}
-          onClick={onRetry}
-          className="rounded-md border border-current px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          {m('retry')}
-        </button>
-      </div>
-    )
+    return <Failure reason={state.reason} action={m('retry')} onAction={onRetry} actionRef={retried ? focus : undefined} />
   }
 
   return (

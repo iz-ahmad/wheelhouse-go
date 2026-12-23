@@ -76,3 +76,32 @@ describe('api.get', () => {
     })
   })
 })
+
+describe('a server that is too slow', () => {
+  // A fetch that answers only by giving up when its signal does.
+  const stalled: typeof fetch = (_url, init) =>
+    new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
+
+  it('is said in words instead of loading forever', async () => {
+    fetched.mockImplementationOnce(stalled)
+
+    await expect(createApi('/admin/api/v1', 10).get('/meta')).rejects.toMatchObject({
+      status: 0,
+      message: 'The server is taking too long to answer. Check your connection and try again.',
+    })
+  })
+
+  it('is said when the answer stops partway', async () => {
+    fetched.mockImplementationOnce(async (_url, init) => {
+      const body = new ReadableStream({
+        start: (stream) => init?.signal?.addEventListener('abort', () => stream.error(init.signal?.reason)),
+      })
+      return new Response(body, { status: 200 })
+    })
+
+    await expect(createApi('/admin/api/v1', 10).get('/meta')).rejects.toMatchObject({
+      status: 0,
+      message: 'The server is taking too long to answer. Check your connection and try again.',
+    })
+  })
+})

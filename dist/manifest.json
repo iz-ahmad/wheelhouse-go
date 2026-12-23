@@ -1,6 +1,6 @@
 {
   "src/Status.tsx": {
-    "file": "assets/Status-5cc5CGD7.js",
+    "file": "assets/Status-a8OHpOdW.js",
     "name": "Status",
     "src": "src/Status.tsx",
     "isDynamicEntry": true,
@@ -9,7 +9,7 @@
     ]
   },
   "src/main.tsx": {
-    "file": "assets/main-D7iBC3k7.js",
+    "file": "assets/main-CDbkjvHO.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -17,7 +17,7 @@
       "src/Status.tsx"
     ],
     "css": [
-      "assets/main-BGJRbMya.css"
+      "assets/main-DmzDJVEB.css"
     ]
   }
 }

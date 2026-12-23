@@ -98,3 +98,56 @@ test('right-to-left text never scrolls sideways', async ({ page, problems }) => 
     expect(await fits()).toBeLessThanOrEqual(0)
   }
 })
+
+// What the browsers say when a script doesn't arrive, and React when it
+// catches the error (Firefox prints the logged Error as JSHandle@object).
+const brokenScript = /JSHandle@object|Failed to load|ERR_FAILED|dynamically imported module|module script|access control|Load failed|TypeError|Cannot read|null is not|can't access property|error/i
+
+test('a script that fails to load leaves a way back, not a blank page', async ({ page, problems }) => {
+  problems.allowConsole(brokenScript)
+  await signIn(page, 'admin')
+  await page.route('**/assets/Status-*.js', (route) => route.abort(), { times: 1 })
+
+  await page.goto('/admin')
+
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('The panel couldn’t load.')
+  await expectAccessible(page)
+  await shot(page, 'shell', 'script_failed')
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.getByRole('heading', ready)).toBeVisible()
+})
+
+test('an answer the interface cannot show leaves a way back', async ({ page, problems }) => {
+  problems.allowConsole(brokenScript)
+  await signIn(page, 'admin')
+  await page.route('**/api/v1/meta', (route) => route.fulfill({ json: null }))
+
+  await page.goto('/admin')
+
+  await expect(page.getByRole('alert')).toContainText('The panel couldn’t load.')
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
+})
+
+test('a first script that never arrives leaves words on the page', async ({ page, problems }) => {
+  problems.allowConsole(brokenScript)
+  await signIn(page, 'admin')
+  await page.route('**/assets/main-*.js', (route) => route.abort())
+
+  await page.goto('/admin')
+
+  await expect(page.getByText('Loading… If this stays, reload the page.')).toBeVisible()
+})
+
+test('without JavaScript the page says only that it is needed', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL: process.env.E2E_OPEN_URL })
+  const page = await context.newPage()
+  await signIn(page, 'admin')
+
+  await page.goto('/admin')
+
+  // What is on screen: Playwright's text search skips <noscript>.
+  expect((await page.locator('body').innerText()).trim()).toBe('Turn on JavaScript to use this panel.')
+  await context.close()
+})
+

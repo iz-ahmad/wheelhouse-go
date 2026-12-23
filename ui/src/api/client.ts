@@ -27,21 +27,26 @@ export interface Api {
   get<P extends GetPath>(path: P): Promise<Answer<P>>
 }
 
-/** The panel's API at apiBase. */
-export function createApi(apiBase: string): Api {
+/** The panel's API at apiBase. A request is given up after timeout ms. */
+export function createApi(apiBase: string, timeout = 20_000): Api {
   return {
     async get<P extends GetPath>(path: P): Promise<Answer<P>> {
+      const signal = AbortSignal.timeout(timeout)
       let response: Response
       try {
         response = await fetch(apiBase + path, {
+          signal,
           credentials: 'same-origin',
           headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
         })
       } catch {
-        throw new ApiError(0, m('unreachable'))
+        throw new ApiError(0, m(signal.aborted ? 'tooSlow' : 'unreachable'))
       }
 
       const body: unknown = await response.json().catch(() => undefined)
+      if (body === undefined && signal.aborted) {
+        throw new ApiError(0, m('tooSlow'))
+      }
       if (response.ok && body !== undefined) {
         return body as Answer<P>
       }

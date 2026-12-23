@@ -5,6 +5,8 @@ const messages = {
   loading: 'Loading…',
   loadFailed: 'The panel couldn’t load.',
   retry: 'Retry',
+  reload: 'Reload',
+  tooSlow: 'The server is taking too long to answer. Check your connection and try again.',
   sessionEnded: 'Your session has ended. Sign in again, then reload this page.',
   unreachable: "The server can't be reached. Check your connection.",
   badAnswer: "The server answered with something the panel can't read ({status}).",

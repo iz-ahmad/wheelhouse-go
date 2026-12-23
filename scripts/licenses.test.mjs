@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { allowed, identify } from './licenses.mjs'
+import { resolve } from 'node:path'
+import { allowed, identify, javascript } from './licenses.mjs'
 
 const texts = {
   MIT: 'Permission is hereby granted, free of charge, to any person obtaining a copy',
@@ -24,4 +25,15 @@ test('refuses what it does not know or allow', () => {
   for (const license of [undefined, '', 'GPL-3.0', 'UNLICENSED', 'MIT AND GPL-3.0']) {
     assert.equal(allowed(license), false, String(license))
   }
+})
+
+// Both are build tools that also put code of theirs into dist/.
+test('lists the build tools whose code ships in the interface', () => {
+  const shipped = javascript(resolve(import.meta.dirname, '..'))
+  for (const name of ['react', 'tailwindcss', 'vite']) {
+    const dependency = shipped.find((found) => found.name === name)
+    assert.ok(dependency, name)
+    assert.equal(identify(dependency.text), 'MIT', name)
+  }
+  assert.doesNotMatch(shipped.find((found) => found.name === 'vite').text, /bundled dependencies/i)
 })

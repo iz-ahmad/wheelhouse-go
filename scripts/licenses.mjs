@@ -1,5 +1,6 @@
 // Writes THIRD-PARTY-NOTICES from what ships to an application: the interface's
-// production dependencies and the Go modules behind the importable packages.
+// production dependencies, the build tools that put code into dist/, and the Go
+// modules behind the importable packages.
 // It fails on a license that isn't on the list.
 //
 // Usage: node scripts/licenses.mjs (after npm ci in ui/)
@@ -37,16 +38,22 @@ function licenseText(directory) {
   return names.map((name) => readFileSync(join(directory, name), 'utf8').trim()).join('\n\n')
 }
 
-function javascript(root) {
+// Tailwind's base styles and Vite's script loader are part of what is built.
+const emitted = ['tailwindcss', 'vite']
+
+export function javascript(root) {
   const lock = JSON.parse(readFileSync(join(root, 'ui/package-lock.json'), 'utf8'))
 
   return Object.entries(lock.packages)
-    .filter(([path, entry]) => path.startsWith('node_modules/') && !entry.dev)
-    .map(([path, entry]) => ({
-      name: path.split('node_modules/').pop(),
+    .filter(([path]) => path.startsWith('node_modules/'))
+    .map(([path, entry]) => ({ path, entry, name: path.split('node_modules/').pop() }))
+    .filter(({ entry, name }) => !entry.dev || emitted.includes(name))
+    .map(({ path, entry, name }) => ({
+      name,
       version: entry.version,
       license: entry.license,
-      text: licenseText(join(root, 'ui', path)),
+      // Vite's file goes on to the licenses of what only its own tool uses.
+      text: licenseText(join(root, 'ui', path)).split('\n# Licenses of bundled dependencies')[0].trim(),
     }))
 }
 
