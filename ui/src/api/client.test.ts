@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, createApi } from './client'
+
+const api = createApi('/admin/api/v1')
+const fetched = vi.fn<typeof fetch>()
+
+function answer(status: number, body: string, type = 'application/json') {
+  fetched.mockResolvedValueOnce(new Response(body, { status, headers: { 'Content-Type': type } }))
+}
+
+async function failure(): Promise<ApiError> {
+  const error = await api.get('/meta').then(
+    () => undefined,
+    (reason: unknown) => reason,
+  )
+  expect(error).toBeInstanceOf(ApiError)
+  return error as ApiError
+}
+
+beforeEach(() => {
+  document.head.innerHTML = '<meta name="csrf-token" content="first">'
+  vi.stubGlobal('fetch', fetched)
+})
+
+afterEach(() => {
+  fetched.mockReset()
+  vi.unstubAllGlobals()
+})
+
+describe('api.get', () => {
+  it('asks for JSON with the current CSRF token on each call', async () => {
+    const meta = { version: '0.1.0', brand: 'Acme', path: '/admin', locale: 'en' }
+    answer(200, JSON.stringify(meta))
+    answer(200, JSON.stringify(meta))
+
+    await expect(api.get('/meta')).resolves.toEqual(meta)
+    document.querySelector('meta')?.setAttribute('content', 'second')
+    await api.get('/meta')
+
+    const headers = fetched.mock.calls.map(([, init]) => new Headers(init?.headers))
+    expect(fetched.mock.calls[0]?.[0]).toBe('/admin/api/v1/meta')
+    expect(fetched.mock.calls[0]?.[1]?.credentials).toBe('same-origin')
+    expect(headers.map((h) => h.get('Accept'))).toEqual(['application/json', 'application/json'])
+    expect(headers.map((h) => h.get('X-CSRF-TOKEN'))).toEqual(['first', 'second'])
+  })
+
+  it('carries the server’s message on a 401', async () => {
+    answer(401, '{"message":"Unauthenticated."}')
+
+    await expect(failure()).resolves.toMatchObject({ status: 401, message: 'Unauthenticated.', errors: {} })
+  })
+
+  it('carries the field errors of a 422', async () => {
+    answer(422, '{"message":"Invalid.","errors":{"title":["Too long."]}}')
+
+    await expect(failure()).resolves.toMatchObject({ status: 422, errors: { title: ['Too long.'] } })
+  })
+
+  it.each([
+    ['a 502 page from a proxy', 502, '<html>Bad gateway</html>'],
+    ['a sign-in page where JSON was due', 200, '<html>Sign in</html>'],
+  ])('says it can’t read %s', async (_name, status, body) => {
+    answer(status, body, 'text/html')
+
+    const error = await failure()
+    expect(error.status).toBe(status)
+    expect(error.message).toBe(`The server answered with something the panel can't read (${status}).`)
+  })
+
+  it('says the server can’t be reached when the request never arrives', async () => {
+    fetched.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    await expect(failure()).resolves.toMatchObject({
+      status: 0,
+      message: "The server can't be reached. Check your connection.",
+    })
+  })
+})

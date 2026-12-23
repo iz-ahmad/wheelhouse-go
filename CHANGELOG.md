@@ -12,7 +12,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - A panel closed by default: `Config.CanAccess` says who may open it.
 - A strict Content Security Policy and other security headers on every page and API response.
 - `GET {path}/api/v1/meta`, described in `internal/api/openapi.json`.
-- The interface's assets, served by the panel from `{path}/assets/` with precompressed copies. The interface itself is a placeholder.
+- The interface's assets, served by the panel from `{path}/assets/` with precompressed copies.
+- A first interface: it loads under a strict Content Security Policy, asks the API who it is talking to, and follows the system's light or dark theme.
 
 ### Security
 

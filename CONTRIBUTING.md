@@ -17,6 +17,18 @@ shellcheck scripts/*.sh
 
 After changing `internal/api`, run `go run ./tools/openapi` from the repository's root and commit `internal/api/openapi.json`. CI fails when it is out of date.
 
+## The interface
+
+`ui/` builds to `dist/`, which is committed so that applications never need Node. Use the Node version in `.node-version`: the compressed files depend on it.
+
+```sh
+npm ci --prefix ui && npm ci --prefix ui/codegen
+npm --prefix ui run types   # after internal/api/openapi.json changes
+npm --prefix ui run lint && npm --prefix ui run typecheck && npm --prefix ui test
+npm --prefix ui run build   # commit dist/ with the change
+node scripts/licenses.mjs   # after a dependency changes
+```
+
 ## Test databases
 
 Tests run on in-memory SQLite unless `WHEELHOUSE_TEST_DATABASE_URL` names another database:
