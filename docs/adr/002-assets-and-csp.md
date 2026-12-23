@@ -18,7 +18,7 @@ The panel ships its interface inside the Go module, runs under a strict Content 
 
 ### Content Security Policy
 
-Every panel page and API response carries, with a new nonce each time:
+Every page and API response the panel answers carries this, with a new nonce each time (a request the framework rejects first, such as a failed CSRF check, carries the framework's headers):
 
 ```
 default-src 'none'; script-src 'nonce-{nonce}' 'strict-dynamic'; style-src 'self' 'nonce-{nonce}'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'
@@ -39,13 +39,13 @@ One page per library, served by the sample app under the policy above, driven wi
 | CSP violations | none | none | none |
 | Keyboard: open, move, choose, Escape, focus returns | pass | pass | pass |
 | Toast reached with | F6 | F8 | F6 |
-| Right to left, 390 px wide | pass | pass | pass |
+| Right to left, 390 px wide: menu and popover open by their trigger, no sideways scroll | pass | pass | pass |
 | axe `aria-hidden-focus` (serious) | combobox with its input in the page | Select, menu | combobox with its input in the page |
 | Searchable select (search box inside the popup) | pass | no such component | pass |
 | Added JavaScript, gzip | 79.5 kB | 44.9 kB | 80.6 kB |
 | License | MIT | MIT | Apache-2.0 |
 
-`aria-hidden-focus` reports that a popup marked the rest of the page `aria-hidden` while its controls could still take focus. Pressing Tab and Shift+Tab with each popup open never put the focus on a hidden element, in any library, so no user-facing fault was found. It still counts against a library: the panel's browser tests fail on any axe violation.
+`aria-hidden-focus` reports that a popup marked the rest of the page `aria-hidden` while its controls could still take focus. Pressing Tab and Shift+Tab with a Select, menu, combobox or searchable select open never put the focus on a hidden element, in any library, so no user-facing fault was found. It still counts against a library: the panel's browser tests fail on any axe violation.
 
 ## How the choice was made
 

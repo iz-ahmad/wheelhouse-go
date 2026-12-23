@@ -16,6 +16,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - A first interface: it loads under a strict Content Security Policy, asks the API who it is talking to, and follows the system's light or dark theme.
 - A sample application in `examples/basic`, and browser tests of it in Chromium, Firefox and WebKit.
 - Decision records in `docs/adr/`, including Base UI as the interface's primitives.
+- The interface says so, with a way back, when the server is too slow or a script fails to load.
 
 ### Security
 
