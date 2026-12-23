@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: go
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache-dependency-path: "**/go.sum"
+      - name: Format
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt on:" "$unformatted"
+            exit 1
+          fi
+      - name: Modules are tidy
+        run: GOWORK=off bash scripts/each-module.sh go mod tidy -diff
+      - name: Vet
+        run: bash scripts/each-module.sh go vet ./...
+      - name: Test on SQLite
+        run: bash scripts/each-module.sh go test -race ./...
+      - name: Lint
+        env:
+          GOLANGCI_LINT: golangci-lint-2.16.0-linux-amd64
+          SHA256: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -O "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/$GOLANGCI_LINT.tar.gz"
+          echo "$SHA256  $GOLANGCI_LINT.tar.gz" | sha256sum -c -
+          tar -xzf "$GOLANGCI_LINT.tar.gz"
+          cd "$GITHUB_WORKSPACE"
+          bash scripts/each-module.sh "$RUNNER_TEMP/$GOLANGCI_LINT/golangci-lint" run ./...
+      - name: Known vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          bash scripts/each-module.sh "$(go env GOPATH)/bin/govulncheck" ./...
+      - name: Scripts
+        run: |
+          shellcheck scripts/*.sh
+          bash scripts/pr-screenshots_test.sh
+          bash scripts/apidiff_test.sh
+
+  databases:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: PostgreSQL 17
+            image: postgres:17
+            port: "5432:5432"
+            health: pg_isready -U postgres
+            url: postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable
+          - name: PostgreSQL 18
+            image: postgres:18
+            port: "5432:5432"
+            health: pg_isready -U postgres
+            url: postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable
+          - name: MySQL 8.4
+            image: mysql:8.4
+            port: "3306:3306"
+            health: mysqladmin ping -h 127.0.0.1 -psecret
+            url: mysql://root:secret@127.0.0.1:3306/wheelhouse
+          - name: MariaDB 11.8
+            image: mariadb:11.8
+            port: "3306:3306"
+            health: healthcheck.sh --connect --innodb_initialized
+            url: mariadb://root:secret@127.0.0.1:3306/wheelhouse
+    services:
+      database:
+        image: ${{ matrix.image }}
+        # Throwaway containers: each image reads only its own variables.
+        env:
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: wheelhouse
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: wheelhouse
+          MARIADB_ROOT_PASSWORD: secret
+          MARIADB_DATABASE: wheelhouse
+        ports:
+          - ${{ matrix.port }}
+        options: >-
+          --health-cmd "${{ matrix.health }}"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache-dependency-path: "**/go.sum"
+      - name: Test
+        env:
+          WHEELHOUSE_TEST_DATABASE_URL: ${{ matrix.url }}
+        run: go test -race -count=1 ./...
+
+  apidiff:
+    name: apidiff
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Exported API
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/apidiff.sh "$BASE_SHA"
