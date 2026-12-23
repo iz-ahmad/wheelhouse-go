@@ -34,6 +34,16 @@ func migrations() []db.Migration {
 					t.ID()
 					t.String("name")
 				}),
+				schema.Create(ctx, "profiles", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("user_id")
+					t.String("bio")
+				}),
+				schema.Create(ctx, "comments", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("post_id")
+					t.String("body")
+				}),
 				schema.Create(ctx, "post_tag", func(t *schema.Blueprint) {
 					t.BigInteger("post_id")
 					t.BigInteger("tag_id")
