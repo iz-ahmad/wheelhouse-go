@@ -1,8 +1,12 @@
 package wheelhouse
 
 import (
+	"fmt"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 )
@@ -11,6 +15,7 @@ import (
 type Panel[U auth.Authenticatable] struct {
 	configure []func(cfg *Config[U])
 	cfg       Config[U]
+	links     links
 }
 
 // New returns the panel for an application whose users are of type U. Each
@@ -19,8 +24,9 @@ func New[U auth.Authenticatable](configure ...func(cfg *Config[U])) *Panel[U] {
 	return &Panel[U]{configure: configure}
 }
 
-// Register installs the panel in an application. It returns one error naming
-// every bad setting.
+// Register installs the panel in an application: its views, its asset route
+// and, in the web middleware group, its pages and API. It returns one error
+// naming every bad setting.
 func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	env, appName := app.Env(), app.Config().App.Name
 
@@ -35,8 +41,28 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	var found problems.List
 	cfg.check(appName, &found)
 	p.cfg = cfg
+	if err := found.Err(); err != nil {
+		return err
+	}
 
-	return found.Err()
+	files, pages, err := embedded()
+	if err != nil {
+		return fmt.Errorf("wheelhouse: the panel's interface can't be loaded: %w", err)
+	}
+	p.links = linksTo(cfg.Path, files.Entry())
+
+	app.Views("wheelhouse", pages)
+	app.Bare(func(route *routing.Router, _ *config.Config) {
+		route.Get(cfg.Path+"/assets/{file...}", files.Serve).Name("wheelhouse.assets")
+	})
+
+	// The stacks are read while routes are built, after the application has
+	// changed them.
+	var stacks *laravel.Middleware
+	app.Middleware(func(m *laravel.Middleware) { stacks = m })
+	app.Web(func(route *routing.Router, settings *config.Config) { p.web(route, settings, stacks) })
+
+	return nil
 }
 
 // Path is where the panel is served. It is set once the application has
