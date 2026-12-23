@@ -1,0 +1,44 @@
+package testapp
+
+import (
+	"context"
+	"errors"
+
+	"go.laravel.com/db"
+	"go.laravel.com/schema"
+)
+
+func migrations() []db.Migration {
+	return []db.Migration{{
+		Name: "2026_12_23_000000_create_test_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "users", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.String("email")
+					t.String("password")
+					t.String("remember_token").Nullable()
+					t.Boolean("is_admin").Default(false)
+				}),
+				schema.Create(ctx, "posts", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("team_id")
+					t.BigInteger("author_id")
+					t.String("title")
+					t.Text("body").Nullable()
+					t.BigInteger("price_amount")
+					t.String("price_currency")
+				}),
+				schema.Create(ctx, "tags", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+				}),
+				schema.Create(ctx, "post_tag", func(t *schema.Blueprint) {
+					t.BigInteger("post_id")
+					t.BigInteger("tag_id")
+				}),
+			)
+		},
+	}}
+}
