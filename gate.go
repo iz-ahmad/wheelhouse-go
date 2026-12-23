@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/security"
 )
@@ -103,12 +104,17 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 	panel = panel.Middleware(newGate(p.cfg, app.App.Debug, stack, p.links.styles))
 
 	path := p.cfg.Path
-	api := panel.Prefix(path + "/api").JSON()
+	endpoints := panel.Prefix(path + "/api/v1").JSON()
+	handlers := map[string]web.Handler{"meta": p.meta}
+	for _, op := range api.Operations() {
+		endpoints.Match([]string{op.Method}, op.Path, handlers[op.ID]).Name("wheelhouse.api." + op.ID)
+	}
+	other := panel.Prefix(path + "/api").JSON()
 	unknown := func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) }
 	// Not Any: a route for every method would conflict with the pages.
 	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
-	api.Match(methods, "", unknown)
-	api.Match(methods, "/{rest...}", unknown)
+	other.Match(methods, "", unknown)
+	other.Match(methods, "/{rest...}", unknown)
 
 	panel.Get(path, p.shell).Name("wheelhouse.home")
 	panel.Get(path+"/{rest...}", p.shell)

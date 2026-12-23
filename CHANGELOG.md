@@ -6,7 +6,13 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
-- An installable package skeleton: `wheelhouse.New[U]()`.
+- An installable package: `wheelhouse.New[U]()`.
+- Settings from `WHEELHOUSE_PATH` and `WHEELHOUSE_BRAND` or a configure function, checked at startup with every problem in one error.
+- Resources (`resource.Resource`), checked against their models at startup.
+- A panel closed by default: `Config.CanAccess` says who may open it.
+- A strict Content Security Policy and other security headers on every page and API response.
+- `GET {path}/api/v1/meta`, described in `internal/api/openapi.json`.
+- The interface's assets, served by the panel from `{path}/assets/` with precompressed copies. The interface itself is a placeholder.
 
 ### Security
 

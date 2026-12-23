@@ -2,9 +2,12 @@ package wheelhouse
 
 import (
 	"encoding/json"
+	"strings"
 
+	"go.laravel.com/lang"
 	"go.laravel.com/web"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/assets"
 )
 
@@ -54,5 +57,16 @@ func (p *Panel[U]) shell(*web.Request) *web.Response {
 		Config: string(settings),
 		Script: p.links.script,
 		Styles: p.links.styles,
+	})
+}
+
+// meta answers GET {path}/api/v1/meta.
+func (p *Panel[U]) meta(r *web.Request) *web.Response {
+	return web.JSON(api.Meta{
+		Version: Version,
+		Brand:   p.cfg.Brand.Name,
+		Path:    p.cfg.Path,
+		// The same form as the page's lang attribute.
+		Locale: strings.ReplaceAll(lang.Locale(r), "_", "-"),
 	})
 }
