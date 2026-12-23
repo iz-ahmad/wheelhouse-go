@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/auth"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 // Config is the panel's settings. The panel reads them from the environment
@@ -21,6 +22,8 @@ type Config[U auth.Authenticatable] struct {
 	Brand Brand
 	// CanAccess decides who may open the panel. While it is nil, nobody may.
 	CanAccess auth.Ability[U]
+	// Resources are the models the panel manages.
+	Resources []resource.Resource
 }
 
 // Brand is how the panel names itself.
@@ -48,6 +51,8 @@ func (c *Config[U]) check(appName string, found *problems.List) {
 	case strings.ContainsFunc(c.Brand.Name, unicode.IsControl):
 		found.Add("Config.Brand.Name", "the name has a control character.", "Remove it.")
 	}
+
+	checkResources(c.Resources, found)
 }
 
 // checkPath returns path with one leading slash and no trailing one.

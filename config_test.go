@@ -108,7 +108,10 @@ func TestDefaults(t *testing.T) {
 func TestRegisterIsIdempotent(t *testing.T) {
 	t.Parallel()
 
-	panel := wheelhouse.New(func(cfg *settings) { cfg.Path += "/panel" })
+	panel := wheelhouse.New(func(cfg *settings) {
+		cfg.Path += "/panel"
+		cfg.Resources = append(cfg.Resources, posts{})
+	})
 	options := laravel.Options{
 		Config:   laraveltest.Config(),
 		Env:      config.NewEnv(nil),
