@@ -7,3 +7,6 @@ node_modules/
 coverage/
 ui/e2e/.shots/
 ui/test-results/
+
+# Design and plans stay on the developer's machine.
+docs/plans/
