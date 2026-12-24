@@ -1,6 +1,96 @@
 {
   "components": {
     "schemas": {
+      "ApiCell": {
+        "properties": {
+          "currency": {
+            "description": "Money's value is in the currency's minor units.",
+            "type": "string"
+          },
+          "label": {
+            "description": "What a badge says.",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "neutral",
+              "positive",
+              "warning",
+              "negative",
+              "info"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Null when there is none, or the user may not see it.",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiColumn": {
+        "properties": {
+          "help": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "number",
+              "decimal",
+              "money",
+              "badge",
+              "boolean",
+              "date",
+              "datetime"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "since": {
+            "description": "Show how long ago the date was.",
+            "type": "boolean"
+          },
+          "sortable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "help",
+          "sortable",
+          "since"
+        ],
+        "type": "object"
+      },
+      "ApiCounts": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Records per resource.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "counts"
+        ],
+        "type": "object"
+      },
       "ApiErrorBody": {
         "properties": {
           "errors": {
@@ -32,9 +122,22 @@
             "description": "The request's language, such as en or pt-BR.",
             "type": "string"
           },
+          "navigation": {
+            "description": "The resources the user may open.",
+            "items": {
+              "$ref": "#/components/schemas/ApiNavigationItem"
+            },
+            "type": "array"
+          },
           "path": {
             "description": "Where the panel is served.",
             "type": "string"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/ApiPreferences"
+          },
+          "user": {
+            "$ref": "#/components/schemas/ApiUser"
           },
           "version": {
             "description": "The panel's version.",
@@ -45,7 +148,174 @@
           "version",
           "brand",
           "path",
-          "locale"
+          "locale",
+          "user",
+          "navigation",
+          "preferences"
+        ],
+        "type": "object"
+      },
+      "ApiNavigationItem": {
+        "properties": {
+          "count": {
+            "description": "Whether to show how many records there are.",
+            "type": "boolean"
+          },
+          "group": {
+            "description": "The menu's heading, or empty.",
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "icon",
+          "group",
+          "count"
+        ],
+        "type": "object"
+      },
+      "ApiPreferences": {
+        "properties": {
+          "sidebar": {
+            "enum": [
+              "open",
+              "collapsed"
+            ],
+            "type": "string"
+          },
+          "theme": {
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme",
+          "sidebar"
+        ],
+        "type": "object"
+      },
+      "ApiRecord": {
+        "properties": {
+          "cells": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApiCell"
+            },
+            "description": "By column name.",
+            "type": "object"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "cells"
+        ],
+        "type": "object"
+      },
+      "ApiRecords": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ApiRecord"
+            },
+            "type": "array"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          },
+          "sort": {
+            "description": "The order used.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Null when the resource doesn't count.",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "page",
+          "per_page",
+          "total",
+          "has_more",
+          "sort"
+        ],
+        "type": "object"
+      },
+      "ApiResource": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ApiColumn"
+            },
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          },
+          "per_page": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "searchable": {
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sort": {
+            "description": "The default order: a column, with - in front for descending.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "searchable",
+          "sort",
+          "per_page",
+          "columns"
+        ],
+        "type": "object"
+      },
+      "ApiUser": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email"
         ],
         "type": "object"
       }
@@ -57,6 +327,44 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/counts": {
+      "get": {
+        "operationId": "counts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiCounts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Count the records shown in the menu."
+      }
+    },
     "/meta": {
       "get": {
         "operationId": "meta",
@@ -92,7 +400,221 @@
             "description": "Forbidden"
           }
         },
-        "summary": "Describe the panel."
+        "summary": "Describe the panel, the user and the menu."
+      }
+    },
+    "/preferences": {
+      "put": {
+        "operationId": "preferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiPreferences"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Remember the user's theme and sidebar."
+      }
+    },
+    "/resources/{resource}": {
+      "get": {
+        "operationId": "resource",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Describe a resource's list."
+      }
+    },
+    "/resources/{resource}/records": {
+      "get": {
+        "operationId": "records",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Another size than the resource's means 25.",
+            "in": "query",
+            "name": "per_page",
+            "schema": {
+              "description": "Another size than the resource's means 25.",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A sortable column, with - in front for descending.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A sortable column, with - in front for descending.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRecords"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List a resource's records."
       }
     }
   },
