@@ -108,7 +108,7 @@ func read(t reflect.Type) (m *Model, err error) {
 			Family:     FamilyOf(field.Type),
 			Hidden:     hidden(t, f.Index),
 		}
-		column.Secret = secret(field.Type, column.Family, column.Name, fieldName(t, f.Index))
+		column.Secret = secret(field.Type, column.Family, append(fieldNames(t, f.Index), column.Name)...)
 		m.Columns = append(m.Columns, column)
 		if slices.Equal(f.Index, key.Index) {
 			m.Key = column

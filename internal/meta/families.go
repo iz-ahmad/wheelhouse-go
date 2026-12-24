@@ -66,7 +66,14 @@ func valueType(t reflect.Type) reflect.Type {
 	return t
 }
 
-var secretWords = regexp.MustCompile(`(^|_)(password|passwd|passphrase|passcode|secrets?|tokens?|otp|cvv|recovery_codes?|backup_codes?|api_?keys?|private_keys?|access_keys?|signing_keys?|encryption_keys?)(_|$)`)
+// A secret column can never be shown, so a name goes here only when a column
+// called it is hardly ever anything else.
+var (
+	secretWords = regexp.MustCompile(`(^|_)(passwords?|passwd|pwd|passphrases?|passcodes?|pin_hash|secrets?|tokens?|api_?(tokens?|secrets?)|otps?|totp|cvvs?|cvcs?|credentials?|` +
+		`(one_time|verification|two_factor|2fa|mfa|reset|recovery|backup)_codes?|(api|secret|private|access|signing|encryption|auth|client)_?keys?)(_|$)|(^|_)pin$`)
+	// A number with such a name is a secret too, unlike a count or a date.
+	secretNumbers = regexp.MustCompile(`(^|_)(pin|otps?|totp|cvvs?|cvcs?|(otp|one_time|verification|two_factor|2fa|mfa|reset|recovery|backup)_codes?)$`)
+)
 
 func secret(t reflect.Type, family Family, names ...string) bool {
 	bare := t
@@ -76,11 +83,14 @@ func secret(t reflect.Type, family Family, names ...string) bool {
 	if bare.PkgPath() == "go.laravel.com/crypt" && strings.HasPrefix(bare.Name(), "Encrypted[") {
 		return true
 	}
-	if family != Text && family != Enum && family != Other {
+	switch family {
+	case Text, Enum, Other:
+		return slices.ContainsFunc(names, secretWords.MatchString)
+	case Number:
+		return slices.ContainsFunc(names, secretNumbers.MatchString)
+	default:
 		return false
 	}
-
-	return slices.ContainsFunc(names, secretWords.MatchString)
 }
 
 // A json:"-" tag, on the field or on a struct around it, means the
@@ -128,6 +138,12 @@ func (m *Model) Title() Column {
 	return m.Key
 }
 
-func fieldName(t reflect.Type, index []int) string {
-	return db.ColumnName(t.FieldByIndex(index).Name)
+// The names of a field and of the structs around it, as columns would be.
+func fieldNames(t reflect.Type, index []int) []string {
+	var names []string
+	for i := range index {
+		names = append(names, db.ColumnName(t.FieldByIndex(index[:i+1]).Name))
+	}
+
+	return names
 }
