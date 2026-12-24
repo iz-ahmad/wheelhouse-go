@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/netip"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -185,6 +186,69 @@ func TestTheTitleColumn(t *testing.T) {
 	} {
 		if got := tt.model.Title().Name; got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.model.Type, got, tt.want)
+		}
+	}
+}
+
+type strongbox struct {
+	ID               int64
+	Passwords        string
+	Passphrases      string
+	Passcodes        string
+	OTPs             string `db:"otps"`
+	CVVs             string `db:"cvvs"`
+	CardCVC          string `db:"card_cvc"`
+	OneTimeCode      string
+	VerificationCode string
+	TwoFactorCode    string
+	ResetCode        string
+	Apitoken         string
+	Secretkey        string
+	Authkey          string
+	Pwd              string
+	Credentials      string
+	Pin              string
+	OTPCode          int64  `db:"otp_code"`
+	CVV              int    `db:"cvv"`
+	Cred             nested `db:"vault_token,embed"`
+
+	PinCode      string
+	PostalCode   int64
+	ZipCode      string
+	PinnedAt     *time.Time
+	Spinner      string
+	CountryCode  string
+	ShippingCode int64
+}
+
+type nested struct{ Value string }
+
+func TestEveryCommonSecretNameIsSecret(t *testing.T) {
+	t.Parallel()
+
+	m := of[strongbox](t)
+	open := []string{"id", "pin_code", "postal_code", "zip_code", "pinned_at", "spinner", "country_code", "shipping_code"}
+	for _, c := range m.Columns {
+		if want := !slices.Contains(open, c.Name); c.Secret != want {
+			t.Errorf("%s: Secret is %v, want %v", c.Name, c.Secret, want)
+		}
+	}
+}
+
+type secretive struct {
+	ID       int64
+	AuthorID int64    `json:"-"`
+	Author   *renamed `model:"belongs_to" json:"-"`
+	EditorID int64
+	Editor   *renamed `model:"belongs_to"`
+}
+
+func TestAHiddenRelationshipIsKnown(t *testing.T) {
+	t.Parallel()
+
+	for _, r := range of[secretive](t).Relations {
+		if want := r.Name == "author"; r.Hidden != want {
+			t.Errorf("%s: Hidden is %v, want %v", r.Name, r.Hidden, want)
 		}
 	}
 }
