@@ -1,6 +1,7 @@
 package wheelhouse_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -137,5 +138,42 @@ func TestABrandWithAControlCharacterIsRefused(t *testing.T) {
 	want := "Config.Brand.Name: the name has a control character. Remove it."
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("got %v, want it to contain %q", err, want)
+	}
+}
+
+func TestABadAccentStopsStartup(t *testing.T) {
+	t.Parallel()
+
+	for _, accent := range []string{"red", "#fff", `#0f766e;}`} {
+		err := start(nil, wheelhouse.New(func(cfg *settings) { cfg.Brand.Accent = accent }))
+
+		want := "Config.Brand.Accent: " + strconv.Quote(accent) + " isn't a color. Write it as six hex digits, such as #0f766e."
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v", accent, err)
+		}
+	}
+}
+
+func TestImagesMustBeOnThisSite(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{"https://cdn.test/x.svg", "//evil.test/x.svg", "logo.svg", `/\evil.test/x.svg`, "/a\nb", "data:image/png;base64,x"} {
+		err := start(nil, wheelhouse.New(func(cfg *settings) {
+			cfg.Brand.Logo, cfg.Brand.DarkLogo, cfg.Brand.Favicon = path, path, path
+		}))
+
+		for _, name := range []string{"Logo", "DarkLogo", "Favicon"} {
+			want := "Config.Brand." + name + ": " + strconv.Quote(path) + ` isn't a path on this site. Use one such as "/images/logo.svg".`
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%q: got %v, want %q", path, err, want)
+			}
+		}
+	}
+
+	err := start(nil, wheelhouse.New(func(cfg *settings) {
+		cfg.Brand.Logo, cfg.Brand.DarkLogo, cfg.Brand.Favicon = "/images/logo.svg", "/images/logo.svg?v=2", "/favicon.ico"
+	}))
+	if err != nil {
+		t.Fatal(err)
 	}
 }
