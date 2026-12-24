@@ -1,0 +1,132 @@
+package resource_test
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/model"
+
+	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/column"
+	models "github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/policy"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
+)
+
+// The code of docs/resources.md, so that it compiles and starts.
+
+func Example() {
+	wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+		cfg.AllowAll = true
+		cfg.Resources = []resource.Resource{
+			resource.Of[models.Product](),
+			resource.Of[models.Category](),
+		}
+	})
+}
+
+func trimmed() []resource.Resource {
+	return []resource.Resource{
+		resource.Of[models.Product]().Except("stock", "category"),
+		resource.Of[models.Category]().Only("name", "team_id"),
+	}
+}
+
+type Products struct{ resource.Base[models.Product] }
+
+func (Products) Meta() resource.Meta {
+	return resource.Meta{Group: "Shop", Icon: "package", DefaultSort: "name"}
+}
+
+func (Products) Table() []column.Column {
+	return []column.Column{
+		column.Text("name").Sortable().Searchable(),
+		column.Text("category.name"),
+		column.Badge("status").Tones(map[any]column.Tone{models.Live: column.Positive}),
+		column.Money("price").Sortable(),
+		column.DateTime("created_at").Since().Sortable(),
+	}
+}
+
+type Categories struct{ resource.Base[models.Category] }
+
+func (Categories) Policy() policy.Policy {
+	return policy.For[models.User, models.Category]{
+		ViewAny: viewCategories,
+		Scope: func(ctx context.Context, q *model.Builder[models.Category]) *model.Builder[models.Category] {
+			return q.WhereEq("team_id", teamID(ctx))
+		},
+	}
+}
+
+func viewCategories() auth.Ability[models.User] {
+	return func(_ context.Context, user *models.User) error { return auth.Allow(user.IsAdmin) }
+}
+
+func teamID(ctx context.Context) int64 {
+	return auth.User[models.User](ctx).ID
+}
+
+func TestTheGuidesResourcesStart(t *testing.T) {
+	t.Parallel()
+
+	for name, configure := range map[string]func(*wheelhouse.Config[models.User]){
+		"trimmed": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.AllowAll = true
+			cfg.Resources = trimmed()
+		},
+		"written out": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.AllowAll = true
+			cfg.Resources = []resource.Resource{Products{}, Categories{}}
+		},
+		"with only a policy": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.Resources = []resource.Resource{Categories{}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			models.New(t, wheelhouse.New(configure))
+		})
+	}
+}
+
+// Every Go block of the guide is in this file, ignoring indentation.
+func TestTheGuideMatchesTheExamples(t *testing.T) {
+	t.Parallel()
+
+	guide, err := os.ReadFile("../docs/resources.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := os.ReadFile("example_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := lines(string(source))
+
+	blocks := strings.Split(string(guide), "```go\n")[1:]
+	if len(blocks) == 0 {
+		t.Fatal("the guide has no Go examples")
+	}
+	for _, block := range blocks {
+		block, _, _ = strings.Cut(block, "```")
+		if !strings.Contains(code, lines(block)) {
+			t.Errorf("not in example_test.go:\n%s", block)
+		}
+	}
+}
+
+func lines(code string) string {
+	var kept []string
+	for line := range strings.Lines(code) {
+		if line = strings.TrimSpace(line); line != "" {
+			kept = append(kept, line)
+		}
+	}
+
+	return "\n" + strings.Join(kept, "\n") + "\n"
+}
