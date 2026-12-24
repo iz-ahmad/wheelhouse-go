@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/db/sqlite"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 
 	"app/database/migrations"
 	"app/database/seeders"
@@ -38,6 +39,8 @@ func panel(cfg *wheelhouse.Config[models.User]) {
 	if os.Getenv("BASIC_CLOSED") != "true" {
 		cfg.CanAccess = admins
 	}
+	cfg.AllowAll = true
+	cfg.Resources = []resource.Resource{resource.Of[models.User]()}
 }
 
 func admins(_ context.Context, user *models.User) error {
