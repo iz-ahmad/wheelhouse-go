@@ -4,6 +4,7 @@ import { useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
 import { ApiError } from '../api/client'
 import { type NavigationItem, useRecords, useResource } from '../api/queries'
+import { formatRange } from '../list/format'
 import { ListTable } from '../list/ListTable'
 import { firstPage, type ListState, nextSort, readState, writeState } from '../list/listState'
 import { Pagination } from '../list/Pagination'
@@ -43,12 +44,24 @@ export default function List({ slug, items, locale }: Props) {
 
   const go = (change: Partial<ListState>, replace = false) => {
     const defaults = { ...firstPage, sort: resource.data?.sort ?? '' }
-    navigate(`/${slug}${writeState({ ...state, ...change }, defaults)}`, { replace })
+    const next = writeState({ ...state, ...change }, defaults)
+    // A second press before the answer arrives would add the same entry again.
+    if (next !== writeState(state, defaults)) {
+      navigate(`/${slug}${next}`, { replace })
+    }
   }
   const page = records.data
   const none = page !== undefined && page.data.length === 0 && !records.isPlaceholderData
   const waiting = page === undefined || (page.data.length === 0 && records.isPlaceholderData)
   const plural = lower(label ?? '', locale)
+  const emptyTitle =
+    state.page > 1
+      ? m('pageEmpty')
+      : state.search !== ''
+        ? m('noMatch', { name: plural, search: state.search })
+        : m('noneYet', { name: plural })
+  const range = page && !waiting ? formatRange(page.page, page.per_page, page.data.length, page.total, locale) : ''
+  const announcement = error || !resource.data ? '' : none ? emptyTitle : range
   const clear = () => {
     go({ search: '', page: 1 }, true)
     search.current?.focus()
@@ -69,14 +82,24 @@ export default function List({ slug, items, locale }: Props) {
           kind="error"
           title={m('listFailed')}
           hint={error.message}
-          action={<Button onClick={() => void (resource.isError ? resource.refetch() : records.refetch())}>{m('retry')}</Button>}
+          action={
+            <Button
+              onClick={() => {
+                // The button goes away while the next try runs.
+                heading.current?.focus()
+                void (resource.isError ? resource.refetch() : records.refetch())
+              }}
+            >
+              {m('retry')}
+            </Button>
+          }
         />
       ) : !resource.data ? (
         <output>{m('loading')}</output>
       ) : none && state.page > 1 ? (
         <State
           kind="empty"
-          title={m('pageEmpty')}
+          title={emptyTitle}
           action={
             <Button
               onClick={() => {
@@ -91,11 +114,11 @@ export default function List({ slug, items, locale }: Props) {
       ) : none && state.search !== '' ? (
         <State
           kind="missing"
-          title={m('noMatch', { name: plural, search: state.search })}
+          title={emptyTitle}
           action={<Button onClick={clear}>{m('clearSearch')}</Button>}
         />
       ) : none ? (
-        <State kind="empty" title={m('noneYet', { name: plural })} />
+        <State kind="empty" title={emptyTitle} />
       ) : (
         <Tooltip.Provider delay={200}>
           <ListTable
@@ -112,10 +135,9 @@ export default function List({ slug, items, locale }: Props) {
           />
           {!waiting && (
             <Pagination
+              range={range}
               page={page.page}
-              perPage={page.per_page}
-              shown={page.data.length}
-              total={page.total}
+              perPage={state.perPage}
               hasMore={page.has_more}
               locale={locale}
               onPage={(to) => go({ page: to })}
@@ -124,6 +146,8 @@ export default function List({ slug, items, locale }: Props) {
           )}
         </Tooltip.Provider>
       )}
+      {/* Always there, so that what changes in it is read out. */}
+      <output className="sr-only">{announcement}</output>
     </div>
   )
 }

@@ -5,26 +5,20 @@ import { formatNumber } from './format'
 import { pageSizes } from './listState'
 
 interface Props {
+  range: string
   page: number
+  /** The size asked for, which the rows on screen may not have yet. */
   perPage: number
-  shown: number
-  total: number | null
   hasMore: boolean
   locale: string
   onPage: (page: number) => void
   onPerPage: (perPage: number) => void
 }
 
-export function Pagination({ page, perPage, shown, total, hasMore, locale, onPage, onPerPage }: Props) {
-  const written = (value: number) => formatNumber(String(value), locale)
-  const before = (page - 1) * perPage
-  const range = { from: written(before + 1), to: written(before + shown) }
-
+export function Pagination({ range, page, perPage, hasMore, locale, onPage, onPerPage }: Props) {
   return (
     <nav aria-label={m('pagination')} className="flex flex-wrap items-center justify-between gap-3">
-      <output aria-live="polite" className="text-muted tabular-nums">
-        {total === null ? m('range', range) : m('rangeOf', { ...range, total: written(total) })}
-      </output>
+      <p className="text-muted tabular-nums">{range}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 text-muted">
           {m('rowsPerPage')}
@@ -35,7 +29,7 @@ export function Pagination({ page, perPage, shown, total, hasMore, locale, onPag
           >
             {pageSizes.map((size) => (
               <option key={size} value={size}>
-                {written(size)}
+                {formatNumber(String(size), locale)}
               </option>
             ))}
           </select>
