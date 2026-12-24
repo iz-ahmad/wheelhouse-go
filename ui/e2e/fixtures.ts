@@ -43,7 +43,7 @@ export const test = base.extend<{ problems: Problems }>({
 export { expect }
 
 // Signs in without opening a page first, which WebKit can hang on.
-export async function signIn(page: Page, who: 'admin' | 'member', server = process.env.E2E_OPEN_URL): Promise<void> {
+export async function signIn(page: Page, who: 'admin' | 'support' | 'member', server = process.env.E2E_OPEN_URL): Promise<void> {
   const response = await page.request.post(`${server}/dev/login/${who}@example.com`, {
     // CSRF protection requires it.
     headers: { 'Sec-Fetch-Site': 'same-origin' },
