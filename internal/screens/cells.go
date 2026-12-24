@@ -20,8 +20,8 @@ import (
 // How much of a text a list shows.
 const longestText = 300
 
-// Such as out_of_stock, which reads better as words.
-var snakeCase = regexp.MustCompile(`^[a-z0-9]+(_[a-z0-9]+)+$`)
+// Such as live or out_of_stock, which read better as words.
+var snakeCase = regexp.MustCompile(`^([a-z]+|[a-z0-9]+(_[a-z0-9]+)+)$`)
 
 // cell turns a record's field into what the list shows. An invalid record is
 // a related one that doesn't exist or isn't the user's to see.
