@@ -3,8 +3,16 @@ package models
 
 import (
 	"strconv"
+	"time"
 
 	"go.laravel.com/model"
+)
+
+// The roles a user can have.
+const (
+	Admin   = "admin"
+	Support = "support"
+	Member  = "member"
 )
 
 type User struct {
@@ -14,8 +22,13 @@ type User struct {
 	Email         string
 	Password      string
 	RememberToken *string
-	IsAdmin       bool
+	Role          string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
+
+// Staff reports whether the user works for the store.
+func (u User) Staff() bool { return u.Role == Admin || u.Role == Support }
 
 func (u User) AuthIdentifier() string { return strconv.FormatInt(u.ID, 10) }
 

@@ -37,12 +37,12 @@ func Options() laravel.Options {
 func panel(cfg *wheelhouse.Config[models.User]) {
 	// Lets the browser tests see a closed panel.
 	if os.Getenv("BASIC_CLOSED") != "true" {
-		cfg.CanAccess = admins
+		cfg.CanAccess = staff
 	}
 	cfg.AllowAll = true
 	cfg.Resources = []resource.Resource{resource.Of[models.User]()}
 }
 
-func admins(_ context.Context, user *models.User) error {
-	return auth.Allow(user.IsAdmin)
+func staff(_ context.Context, user *models.User) error {
+	return auth.Allow(user.Staff())
 }
