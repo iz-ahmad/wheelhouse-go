@@ -10,7 +10,9 @@
 	{{end}}<script type="module" src="{{.Script}}" nonce="{{cspNonce}}"></script>
 </head>
 <body>
-	<div id="wheelhouse" data-config="{{.Config}}"></div>
+	<div id="wheelhouse" data-config="{{.Config}}">
+		<p class="mx-auto flex min-h-screen max-w-lg items-center justify-center p-6 text-center noscript:hidden">Loading… If this stays, reload the page.</p>
+	</div>
 	<noscript>Turn on JavaScript to use this panel.</noscript>
 </body>
 </html>

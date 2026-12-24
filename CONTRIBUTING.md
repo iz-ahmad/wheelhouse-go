@@ -17,6 +17,39 @@ shellcheck scripts/*.sh
 
 After changing `internal/api`, run `go run ./tools/openapi` from the repository's root and commit `internal/api/openapi.json`. CI fails when it is out of date.
 
+## The interface
+
+`ui/` builds to `dist/`, which is committed so that applications never need Node. Use the Node version in `.node-version`: the compressed files depend on it.
+
+```sh
+npm ci --prefix ui && npm ci --prefix ui/codegen
+npm --prefix ui run types   # after internal/api/openapi.json changes
+npm --prefix ui run lint && npm --prefix ui run typecheck && npm --prefix ui test
+npm --prefix ui run build   # commit dist/ with the change
+node scripts/licenses.mjs   # after a dependency changes
+```
+
+## Dependency updates
+
+Dependabot's pull requests don't rebuild what we commit, so CI can fail on them until someone does. Check out the branch, run what applies and commit the result to it:
+
+```sh
+GOWORK=off bash scripts/each-module.sh go mod tidy   # Go modules
+npm ci --prefix ui && npm ci --prefix ui/codegen
+npm --prefix ui run types && npm --prefix ui run build   # npm packages
+node scripts/licenses.mjs   # any of them
+```
+
+## Browser tests
+
+They build `examples/basic`, start it open and closed, and drive it in five projects. Run `npm run build` first if you changed `ui/src`.
+
+```sh
+(cd ui && npx playwright install chromium firefox webkit)
+npm --prefix ui run e2e
+SHOTS=1 npm --prefix ui run e2e   # also writes ui/e2e/.shots/ for a pull request
+```
+
 ## Test databases
 
 Tests run on in-memory SQLite unless `WHEELHOUSE_TEST_DATABASE_URL` names another database:

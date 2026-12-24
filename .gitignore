@@ -7,6 +7,7 @@ node_modules/
 coverage/
 ui/e2e/.shots/
 ui/test-results/
+ui/playwright-report/
 
 # Design and plans stay on the developer's machine.
 docs/plans/

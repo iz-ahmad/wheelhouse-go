@@ -1,8 +1,23 @@
 {
+  "src/Status.tsx": {
+    "file": "assets/Status-a8OHpOdW.js",
+    "name": "Status",
+    "src": "src/Status.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
   "src/main.tsx": {
-    "file": "assets/main-00000000.js",
+    "file": "assets/main-CDbkjvHO.js",
+    "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
-    "css": ["assets/main-00000000.css"]
+    "dynamicImports": [
+      "src/Status.tsx"
+    ],
+    "css": [
+      "assets/main-DmzDJVEB.css"
+    ]
   }
 }

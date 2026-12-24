@@ -1,0 +1,13 @@
+{
+  "name": "@wheelhouse-go/codegen",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "types": "openapi-typescript ../../internal/api/openapi.json --output ../src/api/schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,8 @@
+/* Keeps other files in ui/ from changing the build. */
+@import 'tailwindcss' source('./');
+/* The notice page takes its classes from this build. */
+@source '../../views';
+
+:root {
+  color-scheme: light dark;
+}
