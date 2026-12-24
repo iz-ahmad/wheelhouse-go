@@ -76,6 +76,80 @@ func (helpedUsers) Table() []column.Column {
 	return []column.Column{column.Text("name").Help("The full name"), column.Text("email").Searchable()}
 }
 
+type shownProducts struct{ resource.Base[testapp.Product] }
+
+func (shownProducts) Table() []column.Column {
+	written := func(context.Context, any) string { return "written" }
+
+	return []column.Column{
+		column.Money("price").Display(written),
+		column.DateTime("created_at").Since().Display(written),
+		column.Badge("status").Labels(map[any]string{testapp.Status("Paid"): "Paid"}),
+		column.Badge("description"),
+	}
+}
+
+func shown(t *testing.T, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.AllowAll = true
+		cfg.Resources = []resource.Resource{shownProducts{}}
+	}), with...)
+	user := testapp.User{Name: "Ana", Email: "ana@example.com", Password: "hashed-password-value"}
+	seed(t, client, &user)
+
+	return client.ActingAs(&user)
+}
+
+func TestADisplayedColumnIsDescribedAsText(t *testing.T) {
+	t.Parallel()
+
+	for _, c := range get[api.Resource](t, shown(t), "/resources/products").Columns[:2] {
+		if c.Kind != "text" || c.Since {
+			t.Errorf("got %+v", c)
+		}
+	}
+}
+
+func TestALongBadgeIsCut(t *testing.T) {
+	t.Parallel()
+
+	client := shown(t)
+	long := goods("Saw")
+	text := strings.Repeat("very_", 100) + "long"
+	long.Description = &text
+	seed(t, client, long)
+
+	got := get[api.Records](t, client, "/resources/products/records").Data[0].Cells["description"]
+
+	if n := len([]rune(got.Label)); n > 301 || len([]rune(*got.Value)) > 301 {
+		t.Errorf("got a label of %d", n)
+	}
+}
+
+func TestAWrittenLabelIsTranslatedAndDataIsNot(t *testing.T) {
+	t.Parallel()
+
+	translations := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Translations = fstest.MapFS{"es.json": {Data: []byte(`{"Paid":"Pagado","Draft":"Borrador"}`)}}
+	})
+	client := shown(t, translations, laraveltest.Env(map[string]string{"APP_LOCALE": "es"}))
+	paid, draft := goods("Saw"), goods("Axe")
+	paid.Status, draft.Status = "Paid", "Draft"
+	seed(t, client, draft, paid)
+
+	rows := get[api.Records](t, client, "/resources/products/records").Data
+
+	if got := rows[0].Cells["status"].Label; got != "Pagado" {
+		t.Errorf("a written label: got %q", got)
+	}
+	if got := rows[1].Cells["status"].Label; got != "Draft" {
+		t.Errorf("a value from the database: got %q", got)
+	}
+}
+
 func store(t *testing.T, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
