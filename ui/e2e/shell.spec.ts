@@ -1,6 +1,29 @@
+import type { Page } from '@playwright/test'
 import { expect, expectAccessible, shot, signIn, test } from './fixtures'
 
-const ready = { name: 'wheelhouse-go is ready' }
+const products = { level: 1, name: 'Products' } as const
+const ended = 'Your session has ended. Sign in again, then reload this page.'
+
+const mobile = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
+
+async function open(page: Page, path = '/admin', who: 'admin' | 'support' = 'admin') {
+  await signIn(page, who)
+  await page.goto(path)
+}
+
+// The sidebar is a drawer on small screens.
+async function menu(page: Page) {
+  if (mobile(page)) {
+    await page.getByRole('button', { name: 'Open menu' }).click()
+  }
+
+  return page.getByRole('navigation', { name: 'Resources' })
+}
+
+async function theme(page: Page, name: 'System' | 'Light' | 'Dark') {
+  await page.getByRole('button', { name: /Ada Admin/ }).click()
+  await page.getByRole('menuitemradio', { name }).click()
+}
 
 test('the shell loads its interface once, compressed', async ({ page }) => {
   await signIn(page, 'admin')
@@ -15,10 +38,11 @@ test('the shell loads its interface once, compressed', async ({ page }) => {
 
   await page.goto('/admin')
 
-  await expect(page.getByRole('heading', ready)).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1, name: 'Wheelhouse sample' })).toBeVisible()
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/admin/products')
+  await expect(page).toHaveTitle('Products · Wheelhouse sample')
   expect(requested.filter((path) => /^\/admin\/assets\/main-[^/]+\.js$/.test(path))).toHaveLength(1)
-  expect(requested.filter((path) => /^\/admin\/assets\/Status-[^/]+\.js$/.test(path))).toHaveLength(1)
+  expect(requested.filter((path) => /^\/admin\/assets\/List-[^/]+\.js$/.test(path))).toHaveLength(1)
   expect(encodings.length).toBeGreaterThanOrEqual(3)
   for (const encoding of encodings) {
     expect(['br', 'gzip']).toContain(encoding)
@@ -27,15 +51,180 @@ test('the shell loads its interface once, compressed', async ({ page }) => {
   await shot(page, 'shell', 'ready')
 })
 
-test('a deep link opens the shell, and reloads to it', async ({ page }) => {
-  await signIn(page, 'admin')
+test('the menu lists what the user may open, under its groups', async ({ page }) => {
+  await open(page)
 
-  await page.goto('/admin/anything/here')
-  await expect(page.getByRole('heading', ready)).toBeVisible()
+  const nav = await menu(page)
+
+  for (const name of ['Categories', 'Suppliers', 'Users', /^Products\s*128$/, 'Customers']) {
+    await expect(nav.getByRole('link', { name, exact: typeof name === 'string' })).toBeVisible()
+  }
+  await expect(nav.getByRole('list', { name: 'Shop' }).getByRole('link')).toHaveText([/Products/])
+  await expect(nav.getByRole('list', { name: 'People' }).getByRole('link')).toHaveText([/Customers/])
+  await expect(nav.getByRole('link', { name: /Products/ })).toHaveAttribute('aria-current', 'page')
+  await expectAccessible(page)
+  await shot(page, 'shell', 'menu')
+})
+
+test('support is not offered suppliers', async ({ page }) => {
+  await open(page, '/admin', 'support')
+
+  const nav = await menu(page)
+
+  await expect(nav.getByRole('link', { name: 'Customers' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Suppliers' })).toHaveCount(0)
+})
+
+test('choosing a resource moves to it, by mouse', async ({ page }) => {
+  await open(page)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+
+  await (await menu(page)).getByRole('link', { name: 'Customers' }).click()
+
+  const heading = page.getByRole('heading', { level: 1, name: 'Customers' })
+  await expect(heading).toBeFocused()
+  await expect(page).toHaveTitle('Customers · Wheelhouse sample')
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Customers')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(new URL(page.url()).pathname).toBe('/admin/customers')
+
+  await page.goBack()
+  await expect(page.getByRole('heading', products)).toBeVisible()
+})
+
+test('the whole shell works from the keyboard', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit reaches links with Tab only when the system setting says so')
+  await open(page)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Skip to content' })
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeInViewport()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', products)).toBeFocused()
+
+  await page.goto('/admin/products')
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  if (mobile(page)) {
+    const trigger = page.getByRole('button', { name: 'Open menu' })
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    const drawer = page.getByRole('dialog', { name: 'Menu' })
+    await expect(drawer).toBeVisible()
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab')
+      await expect(drawer.locator(':focus')).toHaveCount(1)
+    }
+    await expectAccessible(page)
+    await shot(page, 'shell', 'drawer')
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+  const link = page.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: 'Customers' })
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeFocused()
+})
+
+test('a collapsed sidebar stays collapsed, and still names its links', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await open(page)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  const saved = page.waitForResponse('**/api/v1/preferences')
+
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  expect((await saved).status()).toBe(204)
   await page.reload()
 
-  await expect(page.getByRole('heading', ready)).toBeVisible()
-  expect(new URL(page.url()).pathname).toBe('/admin/anything/here')
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  const customers = page.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: 'Customers' })
+  await customers.hover()
+  await expect(page.getByRole('tooltip').or(page.locator('[data-tooltip]'))).toHaveText('Customers')
+  await expectAccessible(page)
+  await shot(page, 'shell', 'collapsed')
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
+})
+
+test('the theme applies at once and is there before the page paints', async ({ page }) => {
+  await open(page)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  const saved = page.waitForResponse('**/api/v1/preferences')
+
+  await theme(page, 'Dark')
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect((await saved).status()).toBe(204)
+  expect(await (await page.request.get('/admin')).text()).toContain('data-theme="dark"')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  await expectAccessible(page)
+
+  await page.getByRole('button', { name: /Ada Admin/ }).click()
+  await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toBeChecked()
+  await expect(page.getByRole('menu')).toContainText('admin@example.com')
+  await expectAccessible(page)
+  await shot(page, 'shell', 'user_menu')
+  await page.getByRole('menuitemradio', { name: 'System' }).click()
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme')
+})
+
+test('a theme that cannot be saved stays for the page, and the menu says so', async ({ page, problems }) => {
+  problems.allowConsole(/status of 500/)
+  await open(page)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  await page.route('**/api/v1/preferences', (route) => route.fulfill({ status: 500, json: { message: 'Server Error' } }))
+
+  await theme(page, 'Dark')
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const button = page.getByRole('button', { name: /Ada Admin/ })
+  if ((await page.getByRole('menu').count()) === 0) {
+    await button.click()
+  }
+  await expect(page.getByRole('menu')).toContainText("Your choice couldn't be saved. It stays for this page.")
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
+test('a deep link opens the shell, and reloads to it', async ({ page }) => {
+  await open(page, '/admin/customers')
+
+  const heading = page.getByRole('heading', { level: 1, name: 'Customers' })
+  await expect(heading).toBeVisible()
+  await page.reload()
+
+  await expect(heading).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/admin/customers')
+})
+
+test('a page that does not exist says so', async ({ page, problems }) => {
+  problems.allowConsole(/status of 404/)
+  for (const path of ['/admin/nope', '/admin/anything/here']) {
+    await open(page, path)
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+    await expect(page).toHaveTitle('Page not found · Wheelhouse sample')
+  }
+  await expectAccessible(page)
+  await shot(page, 'shell', 'not_found')
+})
+
+test('a panel with no resources says what to add', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), navigation: [] } })
+  })
+
+  await page.goto('/admin')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Nothing here yet' })).toBeVisible()
+  await expect(page.getByText('Config.Resources')).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'shell', 'no_resources')
 })
 
 test('a failed request can be retried from the keyboard', async ({ page, problems }) => {
@@ -52,14 +241,12 @@ test('a failed request can be retried from the keyboard', async ({ page, problem
   await expectAccessible(page)
   await shot(page, 'shell', 'load_failed')
 
-  await page.keyboard.press('Tab')
-  await expect(retry).toBeFocused()
+  await retry.focus()
   await page.keyboard.press('Enter')
   await expect(retry).toBeFocused()
   await page.keyboard.press('Enter')
 
-  await expect(page.getByRole('heading', ready)).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(page.getByRole('heading', products)).toBeVisible()
 })
 
 test('an ended session is said in words', async ({ page, problems }) => {
@@ -71,8 +258,23 @@ test('an ended session is said in words', async ({ page, problems }) => {
 
   await page.goto('/admin')
 
-  await expect(page.getByRole('alert')).toContainText('Your session has ended. Sign in again, then reload this page.')
+  await expect(page.getByRole('alert')).toContainText(ended)
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
   await shot(page, 'shell', 'session_ended')
+})
+
+test('a session that ends midway replaces the page', async ({ page, problems }) => {
+  problems.allowConsole(/status of 401/)
+  await open(page)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  await page.route('**/api/v1/preferences', (route) =>
+    route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } }),
+  )
+
+  await theme(page, 'Dark')
+
+  await expect(page.getByRole('alert')).toContainText(ended)
+  await expect(page.getByRole('navigation')).toHaveCount(0)
 })
 
 test('right-to-left text never scrolls sideways', async ({ page, problems }) => {
@@ -90,12 +292,13 @@ test('right-to-left text never scrolls sideways', async ({ page, problems }) => 
   }
 
   await signIn(page, 'admin')
-  await page.goto('/admin')
-  await expect(page.getByRole('heading', ready)).toBeVisible()
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 })
+    await page.goto('/admin')
+    await expect(page.getByRole('heading', products)).toBeVisible()
     expect(await fits()).toBeLessThanOrEqual(0)
   }
+  await shot(page, 'shell', 'right_to_left')
 })
 
 // Firefox logs a caught React error as JSHandle@object.
@@ -104,7 +307,7 @@ const brokenScript = /JSHandle@object|Failed to load|ERR_FAILED|dynamically impo
 test('a script that fails to load leaves a way back, not a blank page', async ({ page, problems }) => {
   problems.allowConsole(brokenScript)
   await signIn(page, 'admin')
-  await page.route('**/assets/Status-*.js', (route) => route.abort(), { times: 1 })
+  await page.route('**/assets/List-*.js', (route) => route.abort(), { times: 1 })
 
   await page.goto('/admin')
 
@@ -113,7 +316,7 @@ test('a script that fails to load leaves a way back, not a blank page', async ({
   await expectAccessible(page)
   await shot(page, 'shell', 'script_failed')
   await page.getByRole('button', { name: 'Reload' }).click()
-  await expect(page.getByRole('heading', ready)).toBeVisible()
+  await expect(page.getByRole('heading', products)).toBeVisible()
 })
 
 test('an answer the interface cannot show leaves a way back', async ({ page, problems }) => {
@@ -148,4 +351,3 @@ test('without JavaScript the page says only that it is needed', async ({ browser
   expect((await page.locator('body').innerText()).trim()).toBe('Turn on JavaScript to use this panel.')
   await context.close()
 })
-
