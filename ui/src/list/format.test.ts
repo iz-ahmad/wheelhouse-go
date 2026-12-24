@@ -11,6 +11,13 @@ describe('formatMoney', () => {
     ['5', 'EUR', '€0.05'],
     ['-5', 'EUR', '-€0.05'],
     ['123456789012345678', 'EUR', '€1,234,567,890,123,456.78'],
+    // Intl gives these as cash amounts in some browsers, with no decimals.
+    ['150000', 'PKR', 'PKR 1,500.00'],
+    ['150000', 'HUF', 'HUF 1,500.00'],
+    ['150000', 'huf', 'HUF 1,500.00'],
+    ['150000', 'RSD', 'RSD 1,500.00'],
+    ['150000', 'IQD', 'IQD 150.000'],
+    ['150000', 'BTC', 'BTC 1,500.00'],
   ])('writes %s %s with the currency’s own digits', (minor, currency, want) => {
     expect(plain(formatMoney(minor, currency, 'en'))).toBe(want)
   })
@@ -28,6 +35,11 @@ describe('formatMoney', () => {
 })
 
 describe('formatNumber', () => {
+  it('writes a whole amount with all its currency’s digits', () => {
+    expect(plain(formatNumber('1500', 'en', 'RSD'))).toBe('RSD 1,500.00')
+    expect(plain(formatNumber('1500', 'en', 'JPY'))).toBe('¥1,500')
+  })
+
   it.each([
     ['1234567', '1,234,567'],
     ['12345678901234567890', '12,345,678,901,234,567,890'],
