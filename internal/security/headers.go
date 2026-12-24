@@ -9,12 +9,8 @@ import (
 	"go.laravel.com/web"
 )
 
-// Headers is middleware that gives every response a Content Security Policy
-// with a nonce of its own, and the headers that keep a panel page out of
-// frames, other windows and caches.
 type Headers struct{}
 
-// Handle adds the headers to the response of next.
 func (Headers) Handle(r *web.Request, next web.Next) *web.Response {
 	nonce := rand.Text()
 	res := next(r.WithContext(vite.WithCSPNonce(r.Context(), nonce)))
@@ -29,8 +25,6 @@ func (Headers) Handle(r *web.Request, next web.Next) *web.Response {
 		WithHeader("Cache-Control", "no-store")
 }
 
-// Policy is the panel's Content Security Policy for a response whose scripts
-// and styles carry nonce.
 func Policy(nonce string) string {
 	return "default-src 'none'; " +
 		"script-src 'nonce-" + nonce + "' 'strict-dynamic'; " +

@@ -10,13 +10,10 @@ import (
 	"go.laravel.com/hash"
 )
 
-// All is every seeder, run in order.
 var All = []laravel.Seeder{
 	{Name: "users", Run: users},
 }
 
-// users adds an administrator and a member. Their password is random and
-// unused: development signs in through /dev/login.
 func users(ctx context.Context) error {
 	password, err := hash.Make(ctx, rand.Text())
 	if err != nil {

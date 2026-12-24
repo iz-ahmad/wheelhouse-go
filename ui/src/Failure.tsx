@@ -8,7 +8,6 @@ interface Props {
   actionRef?: Ref<HTMLButtonElement>
 }
 
-/** Says the panel couldn't load, and offers the way back. */
 export function Failure({ reason, action, onAction, actionRef }: Props) {
   return (
     <div role="alert" className="flex flex-col items-center gap-3">

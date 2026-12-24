@@ -12,24 +12,21 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
-// Config is the panel's settings. The panel reads them from the environment
-// when the application starts, then calls the functions given to [New].
+// Config is read from the environment at startup, then changed by the functions
+// given to [New].
 type Config[U auth.Authenticatable] struct {
-	// Path is where the panel is served. WHEELHOUSE_PATH sets it, and it is
-	// /admin unless set.
+	// Path comes from WHEELHOUSE_PATH and defaults to /admin.
 	Path string
 	// Brand is how the panel names itself.
 	Brand Brand
-	// CanAccess decides who may open the panel. While it is nil, nobody may.
+	// CanAccess decides who may open the panel. Nil means nobody.
 	CanAccess auth.Ability[U]
-	// Resources are the models the panel manages.
 	Resources []resource.Resource
 }
 
 // Brand is how the panel names itself.
 type Brand struct {
-	// Name is shown in the panel. WHEELHOUSE_BRAND sets it, and it is the
-	// application's name unless set.
+	// Name comes from WHEELHOUSE_BRAND and defaults to the application's name.
 	Name string
 }
 
@@ -37,8 +34,6 @@ const defaultPath = "/admin"
 
 var pathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)+$`)
 
-// check records what is wrong with the settings and puts the rest in the form
-// the panel uses.
 func (c *Config[U]) check(appName string, found *problems.List) {
 	c.Path = checkPath(c.Path, found)
 
@@ -55,7 +50,6 @@ func (c *Config[U]) check(appName string, found *problems.List) {
 	checkResources(c.Resources, found)
 }
 
-// checkPath returns path with one leading slash and no trailing one.
 func checkPath(path string, found *problems.List) string {
 	if path == "" {
 		return defaultPath

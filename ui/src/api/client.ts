@@ -1,10 +1,9 @@
 import { m } from '../messages'
 import type { paths } from './schema'
 
-/** A request that didn't succeed. status is 0 when no answer arrived. */
+/** status is 0 when no answer arrived. */
 export class ApiError extends Error {
   readonly status: number
-  /** What is wrong with each input, on 422. */
   readonly errors: Record<string, string[]>
 
   constructor(status: number, message: string, errors: Record<string, string[]> = {}) {
@@ -27,7 +26,6 @@ export interface Api {
   get<P extends GetPath>(path: P): Promise<Answer<P>>
 }
 
-/** The panel's API at apiBase. A request is given up after timeout ms. */
 export function createApi(apiBase: string, timeout = 20_000): Api {
   return {
     async get<P extends GetPath>(path: P): Promise<Answer<P>> {

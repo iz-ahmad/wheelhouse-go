@@ -14,8 +14,6 @@ import (
 
 type settings = wheelhouse.Config[testapp.User]
 
-// start builds an application with the panel installed, as a deployment would,
-// and returns the startup error.
 func start(env map[string]string, panel *wheelhouse.Panel[testapp.User]) error {
 	_, err := laravel.New(laravel.Options{
 		Config:   laraveltest.Config(),

@@ -24,7 +24,6 @@ for (const { name, server, who, status, heading } of [
 
     expect(response?.status()).toBe(status)
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
-    // The message is set in the page, not pushed against its corner.
     const box = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(Math.min(box!.x, box!.y)).toBeGreaterThanOrEqual(16)
     await expectAccessible(page)
@@ -35,8 +34,7 @@ for (const { name, server, who, status, heading } of [
 test('the policy keeps an injected script from running', async ({ page, problems }) => {
   problems.allowConsole(/Content.Security.Policy|Refused to execute/i)
   await signIn(page, 'admin')
-  // Script in the page's own HTML, as an injection through unescaped data
-  // would be, under the headers the panel sends.
+  // Simulates HTML injection under the panel's real headers.
   await page.route('**/admin', async (route) => {
     const response = await route.fetch()
     const body = (await response.text()).replace('</body>', '<script>window.injected = true</script></body>')
@@ -45,7 +43,6 @@ test('the policy keeps an injected script from running', async ({ page, problems
 
   await page.goto('/admin')
 
-  // The panel's own script still runs.
   await expect(page.getByRole('heading', { name: 'wheelhouse-go is ready' })).toBeVisible()
   expect(await page.evaluate(() => 'injected' in window)).toBe(false)
   await expect.poll(() => problems.violations.length).toBe(1)

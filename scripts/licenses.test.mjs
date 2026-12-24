@@ -27,7 +27,6 @@ test('refuses what it does not know or allow', () => {
   }
 })
 
-// Both are build tools that also put code of theirs into dist/.
 test('lists the build tools whose code ships in the interface', () => {
   const shipped = javascript(resolve(import.meta.dirname, '..'))
   for (const name of ['react', 'tailwindcss', 'vite']) {

@@ -55,8 +55,7 @@ func run() error {
 	return write(reflector.Spec)
 }
 
-// write saves spec with sorted keys, so the same API always gives the same
-// file.
+// Keys are sorted so that the output is stable.
 func write(spec *openapi31.Spec) error {
 	data, err := spec.MarshalJSON()
 	if err != nil {

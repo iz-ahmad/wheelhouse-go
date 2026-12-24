@@ -25,8 +25,7 @@ const manifest = `{
     "imports": ["src/main.tsx"]}
 }`
 
-// build is a small Vite build. The .br and .gz files aren't really compressed:
-// the tests only need to tell them apart.
+// The .br and .gz files aren't really compressed.
 func build() fstest.MapFS {
 	files := fstest.MapFS{"manifest.json": {Data: []byte(manifest)}}
 	for _, name := range []string{
@@ -163,16 +162,12 @@ func TestContentTypesDoNotDependOnTheMachine(t *testing.T) {
 		app.Get("/panel/assets/"+name).AssertOK().AssertHeader("Content-Type", want)
 	}
 
-	// The framework ignores a trailing slash, and nested files are served.
 	app.Get("/panel/assets/chunks/nested-6f.js").AssertOK()
 
-	// A file without compressed copies is served as it is.
 	app.WithHeader("Accept-Encoding", "br").Get("/panel/assets/font-5e.woff2").
 		AssertOK().AssertHeaderMissing("Content-Encoding")
 }
 
-// A file asked for too early, as during a rolling deploy, must not stay
-// missing in a cache.
 func TestAMissingFileIsNotCached(t *testing.T) {
 	t.Parallel()
 

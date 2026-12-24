@@ -8,7 +8,6 @@ import (
 	"go.laravel.com/schema"
 )
 
-// All is every migration, run in name order.
 var All = []db.Migration{
 	{Name: "2026_12_23_000000_create_users_table", Run: createUsers},
 }

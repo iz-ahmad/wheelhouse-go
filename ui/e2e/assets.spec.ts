@@ -2,8 +2,6 @@ import { dirname, join } from 'node:path'
 import { expect, signIn, test } from './fixtures'
 import { environment, freePort, migrate, serve } from './server'
 
-// The shell is never cached and each file's name holds its hash, so a browser
-// that has the old build must take the new one.
 test('a new build is loaded by its new name', async ({ page }) => {
   const binary = process.env.E2E_BINARY ?? ''
   const directory = dirname(binary)

@@ -1,11 +1,9 @@
-/** What the panel's page tells the interface about where it runs. */
 export interface PanelConfig {
   path: string
   apiBase: string
   brand: string
 }
 
-/** Reads the settings the page carries in data-config. */
 export function readConfig(root: HTMLElement): PanelConfig {
   let value: unknown
   try {

@@ -52,8 +52,6 @@ func postForm(t testing.TB) *forms.Form {
 	return form
 }
 
-// serve runs an application whose one route validates with form, and counts
-// the times the handler got past validation.
 func serve(t *testing.T, form *forms.Form) (*laraveltest.Client, *atomic.Int64) {
 	t.Helper()
 
@@ -158,12 +156,9 @@ func TestAHiddenFieldIsNeitherCheckedNorReturned(t *testing.T) {
 		AssertStatus(http.StatusUnprocessableEntity).
 		AssertSee(`"age"`)
 
-	// The required title is hidden too, so nothing asks for it.
 	send(client, body{"age": 30}, "X-Hidden", "title").AssertOK()
 	send(client, body{}, "X-Hidden", "title,age,note").AssertOK()
 
-	// An object or a list in a scalar's place is refused even when hidden:
-	// nothing is stored either way.
 	for _, value := range []any{[]any{1}, body{"a": 1}} {
 		send(client, body{"title": "Hello", "age": value}, "X-Hidden", "age").AssertStatus(http.StatusUnprocessableEntity)
 	}
@@ -195,8 +190,6 @@ func TestMessagesAreTranslated(t *testing.T) {
 		AssertJSONPath("errors.title.0", "El campo Título no debe superar los 5 caracteres.")
 }
 
-// Go never frees a type made at run time, so a form must not make one for each
-// set of hidden fields.
 func TestAFormKeepsOneStructType(t *testing.T) {
 	t.Parallel()
 
@@ -255,7 +248,6 @@ type line struct {
 	Due   time.Time `json:"due"`
 }
 
-// A field nobody can see must not block saving, whatever it holds.
 func TestAHiddenListOrMapDoesNotBlockSaving(t *testing.T) {
 	t.Parallel()
 
@@ -291,8 +283,6 @@ func TestAHiddenListOrMapDoesNotBlockSaving(t *testing.T) {
 		}
 	}
 
-	// A list or object where one value belongs is refused, as for any hidden
-	// field: nothing is stored either way.
 	send(client, body{"title": "Hello", "meta": body{"a": []any{1}}}, "X-Hidden", hidden).AssertStatus(http.StatusUnprocessableEntity)
 
 	encoded := url.Values{"title": {"Hello"}, "tags[]": {"1", "2"}, "meta[a]": {"b"}, "lines[0][count]": {"many"}}

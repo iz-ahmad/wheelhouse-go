@@ -14,7 +14,6 @@ export function allowed(license) {
   return list.includes(license)
 }
 
-/** The license whose terms text holds, or undefined. */
 export function identify(text) {
   const flat = text.replace(/\s+/g, ' ')
   if (/Apache License,? Version 2\.0/i.test(flat)) return 'Apache-2.0'
@@ -52,7 +51,7 @@ export function javascript(root) {
       name,
       version: entry.version,
       license: entry.license,
-      // Vite's file goes on to the licenses of what only its own tool uses.
+      // The rest of Vite's file covers its own tooling only.
       text: licenseText(join(root, 'ui', path)).split('\n# Licenses of bundled dependencies')[0].trim(),
     }))
 }

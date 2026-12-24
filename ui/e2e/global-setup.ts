@@ -14,9 +14,7 @@ function build(moduleRoot: string, output: string): void {
   })
 }
 
-// A copy of the module with a later build's script names, for the cache test
-// to swap in. A build renames every script that imports a renamed one, and the
-// panel's scripts import each other, so all of them change.
+// Every script is renamed because the chunks import each other.
 function nextBuild(into: string): string {
   const copy = join(into, 'next')
   cpSync(root, copy, {
@@ -37,7 +35,6 @@ function nextBuild(into: string): string {
 
   for (const file of [join(copy, 'dist/manifest.json'), ...readdirSync(assets).map((name) => join(assets, name))]) {
     if (/\.(br|gz)$/.test(file)) {
-      // Stale copies of renamed contents.
       rmSync(file)
     } else if (/\.(js|json)$/.test(file)) {
       let text = readFileSync(file, 'utf8')

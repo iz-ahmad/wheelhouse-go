@@ -34,8 +34,7 @@ func Options() laravel.Options {
 }
 
 func panel(cfg *wheelhouse.Config[models.User]) {
-	// BASIC_CLOSED leaves CanAccess unset, so the browser tests can see a
-	// panel nobody may open.
+	// Lets the browser tests see a closed panel.
 	if os.Getenv("BASIC_CLOSED") != "true" {
 		cfg.CanAccess = admins
 	}

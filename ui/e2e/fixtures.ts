@@ -4,12 +4,12 @@ import { expect, test as base, type Page } from '@playwright/test'
 export interface Problems {
   /** Lets console errors that match pattern pass: the ones a test causes. */
   allowConsole(pattern: RegExp): void
-  /** Content Security Policy violations so far. A test must take the ones it causes. */
+  /** A test must take the violations it causes. */
   violations: string[]
 }
 
 export const test = base.extend<{ problems: Problems }>({
-  // Playwright reads the fixtures a test needs from this pattern, so it stays.
+  // Playwright requires the empty pattern.
   // oxlint-disable-next-line no-empty-pattern
   baseURL: async ({}, use) => use(process.env.E2E_OPEN_URL),
   problems: [
@@ -42,14 +42,10 @@ export const test = base.extend<{ problems: Problems }>({
 
 export { expect }
 
-/**
- * Signs the page's context in through the sample application's development
- * login, without opening a page first: WebKit can hang going from a page with no
- * Cross-Origin-Opener-Policy, like the sample's home page, to the panel.
- */
+// Signs in without opening a page first, which WebKit can hang on.
 export async function signIn(page: Page, who: 'admin' | 'member', server = process.env.E2E_OPEN_URL): Promise<void> {
   const response = await page.request.post(`${server}/dev/login/${who}@example.com`, {
-    // What a browser sends for the page's own request, which CSRF protection asks for.
+    // CSRF protection requires it.
     headers: { 'Sec-Fetch-Site': 'same-origin' },
   })
   expect(response.status()).toBe(204)
@@ -69,12 +65,10 @@ const shots: Record<string, string> = {
   'chromium-dark': 'desktop-dark',
 }
 
-/** With SHOTS=1, saves a screenshot for the pull request. */
 export async function shot(page: Page, flow: string, name: string): Promise<void> {
   const variant = shots[test.info().project.name]
   if (process.env.SHOTS === '1' && variant) {
     await page.screenshot({ path: `e2e/.shots/${flow}-${name}-${variant}.png` })
-    // The interface's own screens are shown on a phone in the dark too.
     if (flow === 'shell' && variant === 'mobile-light') {
       await page.emulateMedia({ colorScheme: 'dark' })
       await page.screenshot({ path: `e2e/.shots/${flow}-${name}-mobile-dark.png` })

@@ -19,7 +19,6 @@ export async function freePort(): Promise<number> {
   })
 }
 
-/** The environment of a sample application with its own database. */
 export function environment(database: string, port: number, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return {
     ...process.env,
@@ -37,7 +36,6 @@ export function migrate(binary: string, env: NodeJS.ProcessEnv): void {
   execFileSync(binary, ['migrate:fresh', '--seed'], { env, stdio: 'pipe' })
 }
 
-/** Serves binary on port and waits until it answers. */
 export async function serve(binary: string, port: number, env: NodeJS.ProcessEnv, directory: string): Promise<Server> {
   const child = spawn(binary, ['serve', '--host', '127.0.0.1', '--port', String(port)], {
     env,

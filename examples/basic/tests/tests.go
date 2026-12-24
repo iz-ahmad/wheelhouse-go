@@ -9,7 +9,6 @@ import (
 	"app/bootstrap"
 )
 
-// New starts the application with its seeded users on an in-memory database.
 func New(t testing.TB, env map[string]string) *laraveltest.Client {
 	t.Helper()
 

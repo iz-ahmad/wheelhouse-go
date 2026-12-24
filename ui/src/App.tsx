@@ -3,11 +3,11 @@ import { Boundary } from './Boundary'
 import type { PanelConfig } from './config'
 import { m } from './messages'
 
-// Loaded on its own, so the build has a split chunk to serve from the start.
+// Lazy, so the build has a split chunk.
 const Status = lazy(() => import('./Status'))
 
 export function App({ config }: { config: PanelConfig }) {
-  // A new key starts Status over, which is how Retry asks again.
+  // Changing the key remounts Status, which retries.
   const [attempt, setAttempt] = useState(0)
 
   return (

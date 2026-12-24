@@ -18,7 +18,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The newest release, and the framework's development branch.
         ref: [latest, 0.x]
     services:
       database:
@@ -76,7 +75,6 @@ jobs:
   browsers:
     name: browsers, Laravel Go ${{ matrix.ref }}
     runs-on: ubuntu-24.04
-    # The development branch may break; that is what the issue above is for.
     continue-on-error: ${{ matrix.ref == '0.x' }}
     strategy:
       fail-fast: false

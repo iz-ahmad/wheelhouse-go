@@ -1,5 +1,3 @@
-// Every string the interface shows. 0.1 is English only; keeping them here is
-// what lets another language be added without hunting through components.
 const messages = {
   ready: 'wheelhouse-go is ready',
   loading: 'Loading…',

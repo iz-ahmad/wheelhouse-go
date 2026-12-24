@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// Whatever the path and Accept-Encoding, only the build's asset files are ever
-// served.
 func FuzzServe(f *testing.F) {
 	for _, seed := range []string{"main-1a.js", "../manifest.json", "..%2fmanifest.json", "%2e%2e/manifest.json", "main-1a.js.map", "a//b", "%00", "é"} {
 		f.Add(seed, "gzip, br")

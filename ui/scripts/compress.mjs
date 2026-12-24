@@ -1,5 +1,4 @@
-// Writes the compressed copies the panel serves beside each built text file.
-// What they hold depends on the Node version, so CI uses .node-version.
+// Output depends on the Node version; CI uses .node-version.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'

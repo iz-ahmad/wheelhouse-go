@@ -12,12 +12,11 @@ type State =
 
 interface Props {
   config: PanelConfig
-  /** Set after a Retry: the button that had the focus is gone. */
+  /** The Retry button had focus and is gone. */
   retried: boolean
   onRetry: () => void
 }
 
-// Moves the focus to the element when it appears.
 const focus = (element: HTMLElement | null) => element?.focus()
 
 export default function Status({ config, retried, onRetry }: Props) {

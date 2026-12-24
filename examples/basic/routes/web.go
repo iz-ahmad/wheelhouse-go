@@ -11,13 +11,11 @@ import (
 	"app/models"
 )
 
-// Web registers the application's browser routes.
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", func(*web.Request) *web.Response { return web.Text("The sample application.") })
 	route.Get("/favicon.ico", func(*web.Request) *web.Response { return web.NoContent() })
 
-	// Signs in without a password, for development and the browser tests. The
-	// panel gets its own sign-in in a later milestone, which removes this.
+	// Passwordless sign-in for development only, until the panel has its own.
 	if cfg.App.Env == config.Local {
 		route.Post("/dev/login/{email}", devLogin)
 	}

@@ -45,14 +45,12 @@ func signedIn(t *testing.T, client *laraveltest.Client, admin bool) *laraveltest
 	return client.ActingAs(&user)
 }
 
-// withMiddleware changes the application's middleware, as bootstrap/app.go can.
 func withMiddleware(change func(m *laravel.Middleware)) laraveltest.Option {
 	return laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
 		options.Middleware = func(m *laravel.Middleware, _ *config.Config) { change(m) }
 	})
 }
 
-// withHostRoute adds a route of the application's own.
 var withHostRoute = laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
 	options.Routes.Web = func(route *routing.Router, _ *config.Config) {
 		route.Get("/host", func(*web.Request) *web.Response { return web.Text("host") })
@@ -64,8 +62,6 @@ var (
 	htmlNonce   = regexp.MustCompile(`nonce="([^"]*)"`)
 )
 
-// secured checks the headers every panel response carries, and returns the
-// response's nonce.
 func secured(t *testing.T, res *webtest.Response) string {
 	t.Helper()
 
@@ -306,8 +302,7 @@ func TestAPanelWithoutItsMiddlewareServesNothing(t *testing.T) {
 		client.Get("/host").AssertOK()
 	}
 
-	// Without a session, the framework's own CSRF middleware fails every web
-	// request before a route's middleware runs, so the panel stays closed.
+	// The framework's CSRF middleware fails a sessionless request first.
 	client := serve(t, open, withMiddleware(func(m *laravel.Middleware) { m.Remove(middleware.StartSession{}) }))
 	client.Get("/admin").AssertInternalServerError().AssertReportedWhere(reportedMentions("StartSession"))
 }
@@ -345,11 +340,8 @@ func TestAnApplicationsOwnSessionGuardIsUsed(t *testing.T) {
 	signedIn(t, client, true).Get("/admin").AssertOK()
 }
 
-// customer is a second user type of an application.
 type customer struct{ testapp.User }
 
-// The session holds a user's ID and no type, so a guard for another type would
-// hand its user to the panel as whoever has that ID.
 func TestAPanelCantShareTheSessionWithAnotherUserType(t *testing.T) {
 	t.Parallel()
 
@@ -367,8 +359,7 @@ func TestAPanelCantShareTheSessionWithAnotherUserType(t *testing.T) {
 	}
 }
 
-// Signing in through the framework, not ActingAs, so that the panel loads the
-// user from the session.
+// Not ActingAs: the user has to load from the session.
 func TestAUserTheApplicationSignedInOpensThePanel(t *testing.T) {
 	t.Parallel()
 
@@ -435,8 +426,6 @@ func TestThePanelMoves(t *testing.T) {
 	admin.Get("/admin").AssertNotFound()
 }
 
-// Spike S4: the ability that guards the panel also answers outside a request,
-// as a queued job asks it.
 func TestTheAbilityAnswersOutsideARequest(t *testing.T) {
 	t.Parallel()
 

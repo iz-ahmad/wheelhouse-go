@@ -11,10 +11,8 @@ import (
 	"go.laravel.com/model"
 )
 
-// Kind is a kind of relationship, as a model tag names it.
 type Kind string
 
-// The relationships the framework has.
 const (
 	BelongsTo      Kind = "belongs_to"
 	HasOne         Kind = "has_one"
@@ -34,25 +32,17 @@ var (
 	toMany = []Kind{HasMany, BelongsToMany, MorphMany, MorphToMany, MorphedByMany, HasManyThrough}
 )
 
-// Relation is a relationship field of a model.
 type Relation struct {
-	// Name is what With takes, and Field the Go field's name.
 	Name, Field string
 	Kind        Kind
-	// Related is the related model's type, or for morph_to the interface its
-	// models implement.
+	// For morph_to, the interface the related models implement.
 	Related reflect.Type
 	Index   []int
-	// The key columns of a belongs_to (ForeignKey here, OwnerKey there) and of
-	// a has_one or has_many (LocalKey here, ForeignKey there). The other kinds
-	// keep only Options.
+	// Set for belongs_to, has_one and has_many; other kinds use Options.
 	ForeignKey, OwnerKey, LocalKey string
-	// Options are the model tag's options.
-	Options map[string]string
+	Options                        map[string]string
 }
 
-// relationsOf reads the fields of t that have a model tag. key is t's key
-// column.
 func relationsOf(t reflect.Type, key string) ([]Relation, error) {
 	var relations []Relation
 	for i := range t.NumField() {
@@ -104,9 +94,6 @@ func relationsOf(t reflect.Type, key string) ([]Relation, error) {
 	return relations, nil
 }
 
-// isAggregate reports whether a tag marks a field that holds a count, sum or
-// other aggregate of a relationship, which is neither a column nor a
-// relationship.
 func isAggregate(tag string) bool {
 	if tag == "count" {
 		return true
@@ -116,7 +103,6 @@ func isAggregate(tag string) bool {
 	return ok && slices.Contains([]string{"sum", "avg", "min", "max", "exists"}, fn)
 }
 
-// relatedType returns the model that the field of a relationship holds.
 func relatedType(t reflect.Type, field reflect.StructField, kind Kind) (reflect.Type, error) {
 	wrong := func(want string) error {
 		return fmt.Errorf("meta: %s.%s is a %s relationship, so make it %s, not %s", t, field.Name, kind, want, field.Type)
@@ -157,7 +143,6 @@ func join(kinds []Kind) string {
 	return strings.Join(names, ", ")
 }
 
-// joinedModel returns the model that a join row's struct embeds, or t itself.
 func joinedModel(t reflect.Type) reflect.Type {
 	var embedded reflect.Type
 	holdsJoinRow := false
@@ -176,7 +161,6 @@ func joinedModel(t reflect.Type) reflect.Type {
 	return t
 }
 
-// keyColumn returns the column of t's key.
 func keyColumn(t reflect.Type) (string, error) {
 	key, err := model.KeyField(t)
 	if err != nil {

@@ -8,18 +8,14 @@ import (
 	"strings"
 )
 
-// List is the problems found so far. Its zero value is empty.
 type List struct {
 	lines []string
 }
 
-// Add records a problem: where it is, what is wrong, and how to fix it. what
-// and fix are whole sentences.
 func (l *List) Add(where, what, fix string) {
 	l.lines = append(l.lines, fmt.Sprintf("  - %s: %s %s", where, what, fix))
 }
 
-// Err returns an error that names every problem, or nil when there is none.
 func (l *List) Err() error {
 	if len(l.lines) == 0 {
 		return nil

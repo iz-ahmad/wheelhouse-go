@@ -69,7 +69,6 @@ func TestTheFrameworkQueriesOurTableAndColumns(t *testing.T) {
 		}
 	}
 
-	// ToSQL is read only here, to learn what the framework selects.
 	query, _, err := model.Query[testapp.Post]().ToSQL(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -86,8 +85,7 @@ func TestTheFrameworkQueriesOurTableAndColumns(t *testing.T) {
 	}
 }
 
-// Each test writes a related row using only the keys meta reports, then asks
-// the framework to load it.
+// Rows are written with only the keys meta reports, then loaded by the framework.
 
 func TestBelongsToKeys(t *testing.T) {
 	t.Parallel()
@@ -153,8 +151,6 @@ func TestHasManyKeys(t *testing.T) {
 	}
 }
 
-// loadsEveryRelation loads each relationship meta reports for T and checks
-// that the framework filled the field meta points at.
 func loadsEveryRelation[T any](t *testing.T, ctx context.Context) {
 	t.Helper()
 

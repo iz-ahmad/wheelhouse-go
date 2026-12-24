@@ -78,7 +78,6 @@ describe('api.get', () => {
 })
 
 describe('a server that is too slow', () => {
-  // A fetch that answers only by giving up when its signal does.
   const stalled: typeof fetch = (_url, init) =>
     new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
 

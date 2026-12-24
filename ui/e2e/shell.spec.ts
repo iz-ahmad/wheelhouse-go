@@ -55,7 +55,6 @@ test('a failed request can be retried from the keyboard', async ({ page, problem
   await page.keyboard.press('Tab')
   await expect(retry).toBeFocused()
   await page.keyboard.press('Enter')
-  // It failed again: the new button has the focus, not the page.
   await expect(retry).toBeFocused()
   await page.keyboard.press('Enter')
 
@@ -99,8 +98,7 @@ test('right-to-left text never scrolls sideways', async ({ page, problems }) => 
   }
 })
 
-// What the browsers say when a script doesn't arrive, and React when it
-// catches the error (Firefox prints the logged Error as JSHandle@object).
+// Firefox logs a caught React error as JSHandle@object.
 const brokenScript = /JSHandle@object|Failed to load|ERR_FAILED|dynamically imported module|module script|access control|Load failed|TypeError|Cannot read|null is not|can't access property|error/i
 
 test('a script that fails to load leaves a way back, not a blank page', async ({ page, problems }) => {
@@ -146,7 +144,7 @@ test('without JavaScript the page says only that it is needed', async ({ browser
 
   await page.goto('/admin')
 
-  // What is on screen: Playwright's text search skips <noscript>.
+  // Playwright's text search skips <noscript>.
   expect((await page.locator('body').innerText()).trim()).toBe('Turn on JavaScript to use this panel.')
   await context.close()
 })

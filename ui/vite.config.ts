@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  // Relative: the panel's path is only known when an application runs.
+  // The panel's path is only known at run time.
   base: './',
   publicDir: false,
   plugins: [react(), tailwindcss()],
