@@ -1,6 +1,6 @@
-import { MutationCache, QueryCache, QueryClient, useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, MutationCache, QueryCache, QueryClient, useMutation, useQuery } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
-import { ApiError, type Api } from './client'
+import { ApiError, type Api, type QueryOf } from './client'
 import type { components } from './schema'
 
 export type Meta = components['schemas']['ApiMeta']
@@ -58,6 +58,21 @@ export function useResource(slug: string) {
   return useQuery({
     queryKey: ['resource', slug],
     queryFn: ({ signal }) => api.get('/resources/{resource}', { params: { resource: slug }, signal }),
+  })
+}
+
+/** The rows last seen stay until the next ones arrive. */
+export function useRecords(slug: string, query: QueryOf<'/resources/{resource}/records'>) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['records', slug, query],
+    // readAt is what "3 days ago" is counted from.
+    queryFn: async ({ signal }) => ({
+      ...(await api.get('/resources/{resource}/records', { params: { resource: slug }, query, signal })),
+      readAt: Date.now(),
+    }),
+    placeholderData: keepPreviousData,
   })
 }
 
