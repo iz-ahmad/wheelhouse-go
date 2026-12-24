@@ -1,5 +1,7 @@
 // Values arrive as text, so that no digit is lost to a float on the way.
 
+import { m } from '../messages'
+
 type Numeric = `${number}`
 
 const isNumeric = (text: string): text is Numeric => /^-?\d+(\.\d+)?$/.test(text)
@@ -13,13 +15,24 @@ function inLocale<T>(locale: string, make: (locale?: string) => T): T {
   }
 }
 
-/** A currency code from the data may be one Intl refuses. */
+// ISO 4217's minor units where they aren't two. Intl's own differ between
+// browsers: some give cash digits, such as none for HUF.
+const minorUnits: Record<string, number> = {
+  BIF: 0, CLP: 0, DJF: 0, GNF: 0, ISK: 0, JPY: 0, KMF: 0, KRW: 0, PYG: 0, RWF: 0,
+  UGX: 0, UYI: 0, VND: 0, VUV: 0, XAF: 0, XOF: 0, XPF: 0,
+  BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3,
+  CLF: 4, UYW: 4,
+}
+
+/** Undefined for a code from the data that Intl refuses. */
 function currencyDigits(currency: string): number | undefined {
   try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits
+    new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
   } catch {
     return undefined
   }
+
+  return minorUnits[currency.toUpperCase()] ?? 2
 }
 
 export function formatNumber(value: string, locale: string, currency?: string): string {
@@ -99,4 +112,13 @@ export function formatSince(iso: string, now: Date, locale: string, finest: 'day
   if (days < 365) return format.format(Math.round(seconds / 86400 / 30.44), 'month')
 
   return format.format(Math.round(seconds / 86400 / 365.25), 'year')
+}
+
+/** Which rows these are, such as "26–50 of 128". */
+export function formatRange(page: number, perPage: number, shown: number, total: number | null, locale: string): string {
+  const written = (value: number) => formatNumber(String(value), locale)
+  const before = (page - 1) * perPage
+  const range = { from: written(before + 1), to: written(before + shown) }
+
+  return total === null ? m('range', range) : m('rangeOf', { ...range, total: written(total) })
 }
