@@ -97,7 +97,13 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 
 	path := p.cfg.Path
 	endpoints := panel.Prefix(path + "/api/v1").JSON()
-	handlers := map[string]web.Handler{"meta": p.meta}
+	handlers := map[string]web.Handler{
+		"meta":        p.meta,
+		"counts":      p.counts,
+		"resource":    p.resource,
+		"records":     p.records,
+		"preferences": p.savePreferences,
+	}
 	for _, op := range api.Operations() {
 		endpoints.Match([]string{op.Method}, op.Path, handlers[op.ID]).Name("wheelhouse.api." + op.ID)
 	}
