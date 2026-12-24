@@ -6,8 +6,13 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/pagination"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 )
 
 // Scope narrows a *model.Builder[T] to the records a user may see.
@@ -22,6 +27,32 @@ func Everything(query any) any {
 type Source interface {
 	ModelType() reflect.Type
 	Count(ctx context.Context, scope Scope) (int, error)
+	List(ctx context.Context, q Query) (Page, error)
+	// ByKeys reads the records whose column is one of keys.
+	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
+}
+
+// Query is one page of a list. Every column name in it is the model's own,
+// never text from a request.
+type Query struct {
+	Scope Scope
+	// Columns are selected, and nothing else.
+	Columns  []string
+	Search   string
+	SearchIn []string
+	// Sort is a column. Key breaks its ties, so that pages don't overlap.
+	Sort, Key string
+	Desc      bool
+	Page      pagination.Page
+	SkipTotal bool
+}
+
+// Page is what a Query found. Records holds a *T for each record.
+type Page struct {
+	Records []any
+	// Total is nil when the query didn't count.
+	Total *int
+	More  bool
 }
 
 // Of reads T's records.
@@ -58,6 +89,109 @@ func (s source[T]) query(scope Scope) (*model.Builder[T], error) {
 	}
 
 	return scoped.Reorder(), nil
+}
+
+func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
+	b, err := s.query(q.Scope)
+	if err != nil {
+		return Page{}, err
+	}
+	if q.Search != "" && len(q.SearchIn) > 0 {
+		b = b.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+			for _, column := range q.SearchIn {
+				group = group.OrWhereGroup(func(match *model.Builder[T]) *model.Builder[T] {
+					return match.WhereContains(column, q.Search)
+				})
+			}
+
+			return group
+		})
+	}
+	for _, column := range distinct([]string{q.Sort, q.Key}) {
+		if q.Desc {
+			b = b.OrderByDesc(column)
+		} else {
+			b = b.OrderBy(column)
+		}
+	}
+	selected := b.Select(distinct(append([]string{q.Key}, q.Columns...))...)
+
+	if q.SkipTotal {
+		page, err := selected.SimplePaginate[T](ctx, q.Page)
+		if err != nil {
+			return Page{}, err
+		}
+
+		return Page{Records: pointers(page.Items()), More: page.HasMorePages()}, nil
+	}
+
+	page, err := selected.Paginate[T](ctx, q.Page)
+	if err != nil {
+		return Page{}, err
+	}
+	total := page.Total()
+
+	return Page{Records: pointers(page.Items()), Total: &total, More: page.HasMorePages()}, nil
+}
+
+func (s source[T]) ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error) {
+	q, err := s.query(scope)
+	if err != nil || len(keys) == 0 {
+		return nil, err
+	}
+	found, err := q.WhereIn(column, keys).Select(distinct(append([]string{column}, columns...))...).Get[T](ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return pointers(found), nil
+}
+
+// RelatedByKeys reads the columns of a model that has no resource, and so no
+// policy to apply.
+func RelatedByKeys(ctx context.Context, t reflect.Type, column string, columns []string, keys []any) ([]any, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	described, err := meta.Of(t)
+	if err != nil {
+		return nil, err
+	}
+	found := reflect.New(reflect.SliceOf(t))
+	err = db.Table(described.Table).
+		Select(distinct(append([]string{column}, columns...))...).
+		WhereIn(column, keys).
+		GetInto(ctx, found.Interface())
+	if err != nil {
+		return nil, err
+	}
+
+	records := make([]any, found.Elem().Len())
+	for i := range records {
+		records[i] = found.Elem().Index(i).Addr().Interface()
+	}
+
+	return records, nil
+}
+
+func pointers[T any](records []T) []any {
+	out := make([]any, len(records))
+	for i := range records {
+		out[i] = &records[i]
+	}
+
+	return out
+}
+
+func distinct(columns []string) []string {
+	var out []string
+	for _, column := range columns {
+		if !slices.Contains(out, column) {
+			out = append(out, column)
+		}
+	}
+
+	return out
 }
 
 func (s source[T]) Count(ctx context.Context, scope Scope) (int, error) {
