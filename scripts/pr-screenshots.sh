@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes a pull request's screenshots on the orphan branch pr-screenshots and
-# prints the Markdown table for the PR body. Images never go on main, because
+# prints the Markdown table for the PR body. Images never go on master, because
 # everything there is downloaded by every app that installs the module.
 #
 # Usage: scripts/pr-screenshots.sh <pr-number> <directory>
