@@ -27,5 +27,5 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Security
 
 - A resource without a policy stops startup unless `Config.AllowAll` is set.
-- Columns holding secrets are never on a screen.
+- Columns named like secrets, and encrypted ones, are never on a screen.
 - Requires `golang.org/x/net` 0.64.0 or later, which fixes GO-2026-7051.
