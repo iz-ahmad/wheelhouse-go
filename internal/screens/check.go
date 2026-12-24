@@ -4,6 +4,7 @@ import (
 	"encoding"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,6 +16,8 @@ import (
 )
 
 type tabled interface{ Table() []column.Column }
+
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // screen is the resource's screen, derived where the resource says nothing.
 func (b builder) screen() *Screen {
@@ -35,6 +38,9 @@ func (b builder) screen() *Screen {
 		s.Icon = "table"
 	} else if !slices.Contains(icons.Names(), s.Icon) {
 		b.unknownIcon(s.Icon)
+	}
+	if b.model.Key.Secret {
+		b.add(fmt.Sprintf("its key %q holds a secret, so the panel can't list it.", b.model.Key.Name), "Use a key that isn't one.")
 	}
 	s.Sort = b.sort(s.Sort)
 	s.Columns = b.columns()
@@ -81,10 +87,12 @@ func (b builder) columns() []Column {
 	} else {
 		listed = derived(b.model)
 		if t, ok := b.resource.(trimmed); ok {
-			source = "Only"
 			except, only := t.Trim()
+			if len(only) > 0 {
+				source = "Only"
+			}
 			listed = b.trim(listed, except, only)
-			if len(listed) == 0 && len(only) == 0 {
+			if len(listed) == 0 && len(except) > 0 {
 				b.add("Except: it has no columns left.", "Leave fewer out.")
 			}
 		}
@@ -136,6 +144,9 @@ func (b builder) tie(source string, s spec.Column) (Column, bool) {
 
 			return Column{}, false
 		}
+		if !b.joins(source, r, model) {
+			return Column{}, false
+		}
 		owner, name, tied.Relation = model, rest, &r
 
 		if s.Sortable {
@@ -168,6 +179,24 @@ func (b builder) tie(source string, s spec.Column) (Column, bool) {
 	tied.Column = labelled(tied.Column, tied)
 
 	return tied, true
+}
+
+// Both ends of a belongs_to have to be columns, or reading the list fails.
+func (b builder) joins(source string, r meta.Relation, related *meta.Model) bool {
+	if _, ok := b.model.Column(r.ForeignKey); !ok {
+		b.add(fmt.Sprintf("%s: the relationship %q joins on %s.%s, which isn't a column.", source, r.Name, b.model.Type, r.ForeignKey),
+			"Add the field, or set foreign_key in the model tag.")
+
+		return false
+	}
+	if _, ok := related.Column(r.OwnerKey); !ok {
+		b.add(fmt.Sprintf("%s: the relationship %q joins on %s.%s, which isn't a column.", source, r.Name, related.Type, r.OwnerKey),
+			"Set owner_key in the model tag.")
+
+		return false
+	}
+
+	return true
 }
 
 // What a column's kind needs of the field it shows.
@@ -215,6 +244,9 @@ func (b builder) fit(source, call string, owner *meta.Model, c Column, moneyStru
 	}
 	if (c.Tones != nil || c.Labels != nil) && c.Kind != spec.Badge {
 		b.add(fmt.Sprintf("%s: %s has Tones or Labels, which are for badges.", source, call), "Remove them.")
+	}
+	if code := c.Column.Currency; code != "" && !currencyCode.MatchString(code) {
+		b.add(fmt.Sprintf("%s: %s has the currency %q.", source, call, code), `Write its three-letter code, such as "EUR".`)
 	}
 	switch {
 	case c.Currency != nil || moneyStruct:
