@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/numeric"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 )
 
@@ -150,4 +151,14 @@ func format(kind spec.Kind, v reflect.Value) string {
 	default:
 		return fmt.Sprint(v.Interface())
 	}
+}
+
+// Text is a field of record as a list would write it, or empty.
+func Text(record reflect.Value, field meta.Column) string {
+	value, ok := plain(fieldOf(record, field.Index))
+	if !ok {
+		return ""
+	}
+
+	return format("", value)
 }
