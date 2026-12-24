@@ -14,6 +14,13 @@
 
 Update `docs/plans/progress.md` after each task, and after anything else that changes a status: a new plan, a PR opened, reviewed or merged, a task added, dropped or moved, a decision made. Every task is listed there with its status and the plan that covers it.
 
+## Before changing code
+
+Laravel Go is in beta and changes often. Before a piece of work that changes code, check once for anything new in it and in Go, and take in what affects the project:
+
+- Laravel Go: `go list -m -versions go.laravel.com` for releases, and `go mod download -json go.laravel.com@latest` for the folder holding the newest `docs/`.
+- Go: the newest version at `https://go.dev/VERSION?m=text` and its notes at `https://go.dev/doc/devel/release`.
+
 ## Comments in code
 
 - Code should explain itself through names and structure. No inline comment unless the code can't be understood without it, such as the reason for something non-obvious.
