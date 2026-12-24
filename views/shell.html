@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-<html lang="{{htmlLang}}">
+<html lang="{{htmlLang}}" dir="{{.Dir}}"{{with .Theme}} data-theme="{{.}}"{{end}}>
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="csrf-token" content="{{csrfToken}}">
 	<meta property="csp-nonce" nonce="{{cspNonce}}">
 	<title>{{.Title}}</title>
+	{{with .Favicon}}<link rel="icon" href="{{.}}">
+	{{end}}<style nonce="{{cspNonce}}">:root{--wh-accent:{{.Accent.Light}};--wh-on-accent:{{.Accent.OnLight}}}:root[data-theme="dark"]{--wh-accent:{{.Accent.Dark}};--wh-on-accent:{{.Accent.OnDark}}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--wh-accent:{{.Accent.Dark}};--wh-on-accent:{{.Accent.OnDark}}}}</style>
 	{{range .Styles}}<link rel="stylesheet" href="{{.}}" nonce="{{cspNonce}}">
 	{{end}}<script type="module" src="{{.Script}}" nonce="{{cspNonce}}"></script>
 </head>

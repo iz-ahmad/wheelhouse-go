@@ -2,10 +2,15 @@ package wheelhouse
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 
+	"go.laravel.com/lang"
 	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/assets"
+	"github.com/iz-ahmad/wheelhouse-go/internal/messages"
+	"github.com/iz-ahmad/wheelhouse-go/internal/theme"
 )
 
 type page struct {
@@ -14,6 +19,34 @@ type page struct {
 	Config string
 	Script string
 	Styles []string
+	// Dir is the text's direction, and Theme is empty to follow the system.
+	Dir, Theme, Favicon string
+	Accent              theme.Tones
+}
+
+// pageSettings is what the page tells the interface.
+type pageSettings struct {
+	Path     string            `json:"path"`
+	APIBase  string            `json:"apiBase"`
+	Brand    string            `json:"brand"`
+	Logo     string            `json:"logo"`
+	DarkLogo string            `json:"darkLogo"`
+	Locale   string            `json:"locale"`
+	Messages map[string]string `json:"messages"`
+}
+
+// base is what every page of the panel needs.
+func base(r *web.Request) page {
+	out := page{Dir: "ltr"}
+	language, _, _ := strings.Cut(strings.ReplaceAll(lang.Locale(r), "_", "-"), "-")
+	if slices.Contains([]string{"ar", "ckb", "dv", "fa", "he", "ps", "sd", "ug", "ur", "yi"}, language) {
+		out.Dir = "rtl"
+	}
+	if chosen := readPreferences(r).Theme; chosen != "system" {
+		out.Theme = chosen
+	}
+
+	return out
 }
 
 // No query strings: lazy chunks import the plain URL, which would load twice.
@@ -32,20 +65,24 @@ func linksTo(path string, entry assets.Entry) links {
 	return to
 }
 
-func (p *Panel[U]) shell(*web.Request) *web.Response {
-	settings, err := json.Marshal(map[string]string{
-		"path":    p.cfg.Path,
-		"apiBase": p.cfg.Path + "/api/v1",
-		"brand":   p.cfg.Brand.Name,
+func (p *Panel[U]) shell(r *web.Request) *web.Response {
+	settings, err := json.Marshal(pageSettings{
+		Path:     p.cfg.Path,
+		APIBase:  p.cfg.Path + "/api/v1",
+		Brand:    p.cfg.Brand.Name,
+		Logo:     p.cfg.Brand.Logo,
+		DarkLogo: p.cfg.Brand.DarkLogo,
+		Locale:   strings.ReplaceAll(lang.Locale(r), "_", "-"),
+		Messages: messages.For(r),
 	})
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return web.View("wheelhouse::shell", page{
-		Title:  p.cfg.Brand.Name,
-		Config: string(settings),
-		Script: p.links.script,
-		Styles: p.links.styles,
-	})
+	view := base(r)
+	view.Title, view.Config = p.cfg.Brand.Name, string(settings)
+	view.Script, view.Styles = p.links.script, p.links.styles
+	view.Favicon, view.Accent = p.cfg.Brand.Favicon, p.accent
+
+	return web.View("wheelhouse::shell", view)
 }

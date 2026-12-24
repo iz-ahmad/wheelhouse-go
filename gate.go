@@ -78,7 +78,10 @@ func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint str
 		return web.Fail(err)
 	}
 
-	return web.View("wheelhouse::notice", page{Title: message, Hint: hint, Styles: g.styles}).WithStatus(status)
+	view := base(r)
+	view.Title, view.Hint, view.Styles = message, hint, g.styles
+
+	return web.View("wheelhouse::notice", view).WithStatus(status)
 }
 
 func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *laravel.Middleware) {
