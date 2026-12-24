@@ -22,6 +22,9 @@ type Config[U auth.Authenticatable] struct {
 	// CanAccess decides who may open the panel. Nil means nobody.
 	CanAccess auth.Ability[U]
 	Resources []resource.Resource
+	// AllowAll lets everyone who may open the panel do everything with
+	// resources that have no policy.
+	AllowAll bool
 }
 
 // Brand is how the panel names itself.
@@ -46,8 +49,6 @@ func (c *Config[U]) check(appName string, found *problems.List) {
 	case strings.ContainsFunc(c.Brand.Name, unicode.IsControl):
 		found.Add("Config.Brand.Name", "the name has a control character.", "Remove it.")
 	}
-
-	checkResources(c.Resources, found)
 }
 
 func checkPath(path string, found *problems.List) string {
