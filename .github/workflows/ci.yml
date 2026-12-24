@@ -95,7 +95,6 @@ jobs:
     services:
       database:
         image: ${{ matrix.image }}
-        # Throwaway containers: each image reads only its own variables.
         env:
           POSTGRES_PASSWORD: secret
           POSTGRES_DB: wheelhouse

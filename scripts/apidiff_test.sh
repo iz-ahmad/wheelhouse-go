@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Tests apidiff.sh against a throwaway module.
 set -euo pipefail
 
-# A git hook exports GIT_DIR and friends, which would point every command below
-# at the real repository.
+# A git hook's GIT_DIR would point at the real repository.
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 

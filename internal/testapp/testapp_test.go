@@ -46,8 +46,7 @@ func TestModelsRoundTripWithTheirRelations(t *testing.T) {
 	}
 }
 
-// CI names each job's database twice, by URL and by dialect, so a lost or
-// mistyped URL can't pass quietly on SQLite.
+// A lost or mistyped URL must not pass quietly on SQLite.
 func TestTheDatabaseIsTheOneAskedFor(t *testing.T) {
 	t.Parallel()
 

@@ -14,8 +14,6 @@ import (
 	"go.laravel.com/laraveltest"
 )
 
-// DatabaseURL is the database the tests run on: WHEELHOUSE_TEST_DATABASE_URL,
-// or an in-memory SQLite database.
 func DatabaseURL() string {
 	if url := os.Getenv("WHEELHOUSE_TEST_DATABASE_URL"); url != "" {
 		return url
@@ -24,8 +22,6 @@ func DatabaseURL() string {
 	return "sqlite::memory:"
 }
 
-// Options are the test application's options with pkg installed. A nil pkg
-// installs no package.
 func Options(pkg laravel.Package) laravel.Options {
 	options := laravel.Options{
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
@@ -38,7 +34,6 @@ func Options(pkg laravel.Package) laravel.Options {
 	return options
 }
 
-// New starts a test application with pkg installed, on a migrated database.
 func New(t testing.TB, pkg laravel.Package, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
