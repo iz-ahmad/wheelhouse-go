@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { Link, useLocation } from 'wouter'
 import type { NavigationItem } from '../api/queries'
 import type { PanelConfig } from '../config'
+import { formatNumber } from '../list/format'
 import { m } from '../messages'
 import { Icon } from '../ui/Icon'
 
@@ -91,7 +92,7 @@ function Item({ item, counts, locale, collapsed, onNavigate }: Omit<Props, 'item
       <span className={collapsed ? 'sr-only' : 'min-w-0 grow truncate'}>{item.label}</span>
       {count !== undefined && (
         <span className={collapsed ? 'sr-only' : 'text-xs text-muted tabular-nums'}>
-          {new Intl.NumberFormat(locale).format(count)}
+          {formatNumber(String(count), locale)}
         </span>
       )}
     </Link>
