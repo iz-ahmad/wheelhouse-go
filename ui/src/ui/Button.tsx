@@ -7,7 +7,7 @@ const variants = {
 }
 
 export const buttonClass = (variant: keyof typeof variants = 'secondary') =>
-  `inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center gap-2 rounded-md border px-3 font-medium disabled:cursor-default disabled:opacity-50 ${variants[variant]}`
+  `inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center gap-2 rounded-md border px-3 font-medium disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 ${variants[variant]}`
 
 export function Button({
   variant,
