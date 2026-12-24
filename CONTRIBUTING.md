@@ -29,6 +29,17 @@ npm --prefix ui run build   # commit dist/ with the change
 node scripts/licenses.mjs   # after a dependency changes
 ```
 
+## Dependency updates
+
+Dependabot's pull requests don't rebuild what we commit, so CI can fail on them until someone does. Check out the branch, run what applies and commit the result to it:
+
+```sh
+GOWORK=off bash scripts/each-module.sh go mod tidy   # Go modules
+npm ci --prefix ui && npm ci --prefix ui/codegen
+npm --prefix ui run types && npm --prefix ui run build   # npm packages
+node scripts/licenses.mjs   # any of them
+```
+
 ## Browser tests
 
 They build `examples/basic`, start it open and closed, and drive it in five projects. Run `npm run build` first if you changed `ui/src`.
