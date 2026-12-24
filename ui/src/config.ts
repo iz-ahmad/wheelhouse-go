@@ -2,6 +2,10 @@ export interface PanelConfig {
   path: string
   apiBase: string
   brand: string
+  logo: string
+  darkLogo: string
+  locale: string
+  messages: Record<string, string>
 }
 
 export function readConfig(root: HTMLElement): PanelConfig {
@@ -13,7 +17,7 @@ export function readConfig(root: HTMLElement): PanelConfig {
   }
 
   if (!isConfig(value)) {
-    throw new Error('wheelhouse: data-config lacks path, apiBase or brand')
+    throw new Error('wheelhouse: data-config lacks a setting')
   }
 
   return value
@@ -24,7 +28,20 @@ function isConfig(value: unknown): value is PanelConfig {
     return false
   }
 
-  return (['path', 'apiBase', 'brand'] as const).every(
-    (key) => key in value && typeof (value as Record<string, unknown>)[key] === 'string',
+  const settings = value as Record<string, unknown>
+
+  return (
+    (['path', 'apiBase', 'brand', 'logo', 'darkLogo', 'locale'] as const).every(
+      (key) => typeof settings[key] === 'string',
+    ) && isTexts(settings.messages)
+  )
+}
+
+function isTexts(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((text) => typeof text === 'string')
   )
 }
