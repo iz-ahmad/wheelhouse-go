@@ -311,9 +311,68 @@ test('offline keeps the search, and Retry finishes it', async ({ page, context, 
   await expect(searchBox(page)).toHaveValue('Jute')
   await expectAccessible(page)
   await shot(page, 'list', 'error')
+  const heading = page.getByRole('heading', { level: 1 })
+  await page.getByRole('button', { name: 'Retry' }).press('Enter')
+  await expect(heading).toBeFocused()
+  await expect(page.getByRole('alert')).toContainText('This list couldn’t load.')
   await context.setOffline(false)
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Retry' }).press('Enter')
   await expect(rows(page)).toContainText(['Jute rug'])
+  await expect(heading).toBeFocused()
+})
+
+test('an empty answer is said aloud', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  // A live region is only heard if it was there before its text changed.
+  const announcer = await count(page).elementHandle()
+
+  await searchBox(page).fill('xyzzy')
+
+  await expect.poll(() => announcer!.textContent()).toBe('No products match “xyzzy”')
+  await page.goto('/admin/products?page=99')
+  await expect(page.getByRole('status').filter({ hasText: 'This page is empty' })).toHaveCount(1)
+})
+
+test('controls follow the address while rows are on their way', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  let release = () => {}
+  let held = Promise.resolve()
+  const hold = () => (held = new Promise<void>((done) => (release = done)))
+  await page.route('**/products/records*', async (route) => {
+    await held
+    await route.continue().catch(() => {})
+  })
+  const perPage = page.getByRole('combobox', { name: 'Rows per page' })
+  const next = page.getByRole('button', { name: 'Next' })
+
+  hold()
+  await perPage.selectOption('50')
+  await expect(perPage).toHaveValue('50')
+  release()
+  await expect(rows(page)).toHaveCount(50)
+
+  hold()
+  await next.click()
+  await next.click()
+  release()
+  await expect(count(page)).toHaveText('51–100 of 128')
+  await page.goBack()
+  await expect(count(page)).toHaveText('1–50 of 128')
+})
+
+test('a locale the browser refuses still gets a panel', async ({ page }) => {
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), locale: 'sr@latin' } })
+  })
+
+  await open(page)
+
+  await expect(rows(page)).toHaveCount(25)
+  // In the drawer on small screens, so hidden there.
+  await expect(page.getByRole('link', { name: /Products/, includeHidden: true }).first()).toContainText('128')
 })
 
 test('a session that ends while listing replaces the page', async ({ page, problems }) => {
