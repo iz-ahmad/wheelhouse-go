@@ -64,6 +64,28 @@
   top: 0.5rem;
 }
 
+/* Badges: each pair is readable in its theme. */
+.tone-neutral {
+  background: var(--wh-sunken);
+  color: var(--wh-ink);
+}
+.tone-positive {
+  background: light-dark(#dcfce7, #143d26);
+  color: light-dark(#14532d, #bbf7d0);
+}
+.tone-warning {
+  background: light-dark(#fef3c7, #453209);
+  color: light-dark(#713f12, #fde68a);
+}
+.tone-negative {
+  background: light-dark(#fee2e2, #4a1d1d);
+  color: light-dark(#8f1d1d, #fecaca);
+}
+.tone-info {
+  background: light-dark(#dbeafe, #1c2e54);
+  color: light-dark(#1e3a8a, #bfdbfe);
+}
+
 .brand-dark {
   display: none;
 }
