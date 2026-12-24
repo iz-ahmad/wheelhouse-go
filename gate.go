@@ -9,6 +9,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/lang"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -79,7 +80,10 @@ func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint str
 	}
 
 	view := base(r)
-	view.Title, view.Hint, view.Styles = message, hint, g.styles
+	view.Title, view.Styles = lang.Get(r, message), g.styles
+	if hint != "" {
+		view.Hint = lang.Get(r, hint)
+	}
 
 	return web.View("wheelhouse::notice", view).WithStatus(status)
 }
