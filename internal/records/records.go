@@ -107,10 +107,22 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 			return group
 		})
 	}
+	described, err := meta.Of(s.ModelType())
+	if err != nil {
+		return Page{}, err
+	}
+	dialect := db.From(ctx).Dialect()
 	for _, column := range distinct([]string{q.Sort, q.Key}) {
-		if q.Desc {
+		// PostgreSQL alone sorts an empty value as the largest.
+		c, _ := described.Column(column)
+		switch {
+		case dialect == db.Postgres && c.Nullable && q.Desc:
+			b = b.OrderByRaw(dialect.Quote(column) + " desc nulls last")
+		case dialect == db.Postgres && c.Nullable:
+			b = b.OrderByRaw(dialect.Quote(column) + " asc nulls first")
+		case q.Desc:
 			b = b.OrderByDesc(column)
-		} else {
+		default:
 			b = b.OrderBy(column)
 		}
 	}
