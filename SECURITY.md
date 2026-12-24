@@ -25,11 +25,14 @@ Every secure default is listed here with the test that proves it.
 | A resource with no policy stops startup, unless `Config.AllowAll` opens it to everyone who may open the panel | `TestAResourceNeedsAPolicy` |
 | A policy that doesn't say which records are visible stops startup | `TestAResourceNeedsAPolicy` |
 | A policy without `ViewAny` refuses everyone | `TestAPolicyAsksTheApplicationsAbilities` |
-| A column holding a secret is never on a screen, derived or written | `TestDerivedScreensNeverNameASecretColumn`, `TestEveryMistakeInAResourceSaysHowToFixIt` |
+| A column named like a secret, or encrypted, is never on a screen, derived or written | `TestEveryCommonSecretNameIsSecret`, `TestDerivedScreensNeverNameASecretColumn`, `TestEveryMistakeInAResourceSaysHowToFixIt` |
+| A model whose key is named like a secret stops startup | `TestASecretKeyStopsStartup` |
+| A method of a resource that Go would never call stops startup, so a policy can't be lost silently | `TestAMethodGoNeverCallsStopsStartup` |
+| A relationship can't read a resource's table through another struct, around its policy | `TestARelationshipToAnotherStructOfAResourcesTableStopsStartup` |
 | Records are read through one query that applies the policy's scope, and no scope means no query | `TestCountingStaysInTheScope`, `TestNoScopeMeansNoRecords`, `TestOnlyThisPackageStartsAQuery` |
 
 ## What the application has to keep true
 
-Secret columns are recognized by their names and by `crypt.Encrypted`. Tag a secret with an unusual name `json:"-"`, and don't name it in `Table` or `Only`.
+Secrets are recognized only by their column and field names, and by `crypt.Encrypted`. Tag a secret with an unusual name `json:"-"`, and don't name it in `Table` or `Only`.
 
 The panel signs in users of the type given to `wheelhouse.New`. Don't sign in a second user type by session anywhere in the application, a route group included: the session holds only an ID, so that type's user would open the panel as whoever has the same ID.
