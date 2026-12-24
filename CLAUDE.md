@@ -25,6 +25,7 @@ Update `docs/plans/progress.md` after each task, and after anything else that ch
 - Never mention agents, AI or AI tools, anywhere in them. No AI attribution or co-author lines anywhere.
 - After a review, add one short comment: the review fixes done, and what is left. Nothing else.
 - Commit messages are always one line: a Conventional Commit subject, as descriptive as it needs to be, with no body.
+- One file per commit. A commit holds several files only when the changes must land together.
 - `gh pr edit` can fail on this repository and leave the old text. Update a body with `gh api -X PATCH repos/iz-ahmad/wheelhouse-go/pulls/N -F body=@file` and read it back.
 
 ## Git
