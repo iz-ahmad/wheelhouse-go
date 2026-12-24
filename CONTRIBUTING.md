@@ -26,6 +26,7 @@ npm ci --prefix ui && npm ci --prefix ui/codegen
 npm --prefix ui run types   # after internal/api/openapi.json changes
 npm --prefix ui run lint && npm --prefix ui run typecheck && npm --prefix ui test
 npm --prefix ui run build   # commit dist/ with the change
+npm --prefix ui run size    # the list's script stays within its budget
 node scripts/licenses.mjs   # after a dependency changes
 ```
 
