@@ -23,7 +23,10 @@ func checkResources(resources []resource.Resource, found *problems.List) {
 		}
 		where += fmt.Sprintf(" (%T)", r)
 
-		m := r.Meta()
+		var m resource.Meta
+		if described, ok := r.(interface{ Meta() resource.Meta }); ok {
+			m = described.Meta()
+		}
 		switch first, taken := slugs[m.Slug]; {
 		case !slugPattern.MatchString(m.Slug):
 			found.Add(where,

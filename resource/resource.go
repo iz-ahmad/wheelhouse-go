@@ -2,13 +2,13 @@
 // model that has screens.
 //
 //	type Posts struct{ resource.Base[models.Post] }
-//
-//	func (Posts) Meta() resource.Meta {
-//		return resource.Meta{Slug: "posts", Label: "Posts"}
-//	}
 package resource
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+)
 
 // Meta is how the panel names a resource.
 type Meta struct {
@@ -18,10 +18,10 @@ type Meta struct {
 	Label string
 }
 
-// Resource is a model the panel manages. Embed [Base] and write Meta.
+// Resource is a model the panel manages. Embed [Base].
 type Resource interface {
-	Meta() Meta
 	ModelType() reflect.Type
+	Records() records.Source
 }
 
 // Base gives a resource its model, T.
@@ -30,4 +30,9 @@ type Base[T any] struct{}
 // ModelType returns T.
 func (Base[T]) ModelType() reflect.Type {
 	return reflect.TypeFor[T]()
+}
+
+// Records reads T's records for the panel.
+func (Base[T]) Records() records.Source {
+	return records.Of[T]()
 }
