@@ -8,12 +8,29 @@ updates:
       go:
         patterns: ["*"]
   - package-ecosystem: npm
-    directories: ["/ui", "/ui/codegen"]
+    directory: /ui
     schedule:
       interval: weekly
     groups:
       npm:
         patterns: ["*"]
+    # Both follow .node-version.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: jsdom
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: /ui/codegen
+    schedule:
+      interval: weekly
+    groups:
+      codegen:
+        patterns: ["*"]
+    # openapi-typescript 7 needs TypeScript 5.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
