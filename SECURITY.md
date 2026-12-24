@@ -30,6 +30,13 @@ Every secure default is listed here with the test that proves it.
 | A method of a resource that Go would never call stops startup, so a policy can't be lost silently | `TestAMethodGoNeverCallsStopsStartup` |
 | A relationship can't read a resource's table through another struct, around its policy | `TestARelationshipToAnotherStructOfAResourcesTableStopsStartup` |
 | Records are read through one query that applies the policy's scope, and no scope means no query | `TestCountingStaysInTheScope`, `TestNoScopeMeansNoRecords`, `TestOnlyThisPackageStartsAQuery` |
+| Records, counts and searches hold only what the policy's scope does | `TestRecordsOutsideTheScopeDontExist`, `TestSearchStaysInsideTheScope` |
+| A resource the user may not open is absent from the menu and refused by the API | `TestARefusedResourceIsAbsentAndClosed` |
+| A related record's name follows its own resource's policy | `TestARelatedNameFollowsItsOwnPolicy` |
+| Secret columns are never read for a list or sent | `TestSecretsAreNeverSelected`, `TestARelatedModelsSecretsStayInTheDatabase`, `TestNoResponseHoldsASecret` |
+| Search is literal, cleaned and limited, and the sort and page size come from a list | `TestSearchIsLiteralAndIgnoresCase`, `TestSearchSurvivesBrokenText`, `TestALongSearchIsRefused`, `TestAnUnknownSortUsesTheDefault`, `TestAnOldLinkStillOpens` |
+| The preferences cookie is encrypted and `HttpOnly`, only known values are read, and another site can't change it | `TestPreferences`, `TestACookieThatIsNotOursMeansTheDefaults`, `TestAnotherSiteCantChangePreferences` |
+| Brand images are paths on this site, and the accent is a color | `TestImagesMustBeOnThisSite`, `TestABadAccentStopsStartup` |
 
 ## What the application has to keep true
 
