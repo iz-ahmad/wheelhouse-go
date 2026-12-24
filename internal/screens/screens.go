@@ -67,6 +67,7 @@ var reserved = []string{"api", "assets", "login", "logout", "pages", "profile", 
 func Build(resources []resource.Resource, opts Options, found *problems.List) []*Screen {
 	var built []*Screen
 	slugs := map[string]string{}
+	wheres := map[*Screen]string{}
 
 	for i, r := range resources {
 		where := fmt.Sprintf("Config.Resources[%d]", i)
@@ -83,7 +84,8 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 			continue
 		}
 
-		b := builder{resource: r, model: model, where: where, found: found}
+		b := builder{resource: r, model: model, where: where, found: found, reported: map[string]bool{}}
+		b.checkEmbedding()
 		b.checkMethods()
 
 		s := b.screen()
@@ -103,6 +105,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		s.Policy = b.policy(opts)
 		s.allowAll = opts.AllowAll
 		built = append(built, s)
+		wheres[s] = where
 	}
 
 	for _, s := range built {
@@ -110,9 +113,20 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 			if c.Relation == nil {
 				continue
 			}
+			// The first resource of the model decides who sees its names.
 			at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Type == c.Relation.Related })
 			if at >= 0 {
 				s.Columns[i].Related = built[at]
+				continue
+			}
+			related, err := meta.Of(c.Relation.Related)
+			if err != nil {
+				continue
+			}
+			if at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Table == related.Table }); at >= 0 {
+				found.Add(wheres[s], fmt.Sprintf("Table: %q reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
+					c.Name, related.Table, related.Type, built[at].Model.Type),
+					fmt.Sprintf("Point the relationship at %s.", built[at].Model.Type))
 			}
 		}
 	}
@@ -149,6 +163,8 @@ type builder struct {
 	model    *meta.Model
 	where    string
 	found    *problems.List
+	// Methods already reported as never called.
+	reported map[string]bool
 }
 
 func (b builder) add(what, fix string) {
@@ -174,7 +190,12 @@ func (b builder) checkMethods() {
 		if bare.Kind() == reflect.Pointer {
 			bare = bare.Elem()
 		}
-		if _, has := t.MethodByName(method.name); has {
+		_, own := reflect.PointerTo(bare).MethodByName(method.name)
+		if !own && embedded(bare, method.name) {
+			b.reported[method.name] = true
+			b.add(method.name+" comes from more than one embedded type, so Go calls neither.",
+				fmt.Sprintf("Write: func (%s) %s() %s", bare.Name(), method.name, method.returns))
+		} else if _, has := t.MethodByName(method.name); has {
 			b.add(method.name+" has the wrong signature, so it is never called.",
 				fmt.Sprintf("Write: func (%s) %s() %s", bare.Name(), method.name, method.returns))
 		} else if _, has := reflect.PointerTo(bare).MethodByName(method.name); has {
@@ -182,6 +203,46 @@ func (b builder) checkMethods() {
 				fmt.Sprintf("Change its receiver to (%s).", bare.Name()))
 		}
 	}
+}
+
+// A named type around Of loses its own methods as soon as Except or Only
+// returns the plain resource.
+func (b builder) checkEmbedding() {
+	t := reflect.TypeOf(b.resource)
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct || isDerived(t) {
+		return
+	}
+	for i := range t.NumField() {
+		if field := t.Field(i); field.Anonymous && isDerived(field.Type) {
+			b.add("it embeds resource.Derived, whose Except and Only drop your methods.",
+				fmt.Sprintf("Embed resource.Base[%s] instead.", b.model.Type))
+		}
+	}
+}
+
+// Whether a type embedded in t, at any depth, has a method of this name.
+func embedded(t reflect.Type, name string) bool {
+	if t.Kind() != reflect.Struct {
+		return false
+	}
+	for i := range t.NumField() {
+		field := t.Field(i)
+		if !field.Anonymous {
+			continue
+		}
+		inner := field.Type
+		if inner.Kind() == reflect.Pointer {
+			inner = inner.Elem()
+		}
+		if _, has := reflect.PointerTo(inner).MethodByName(name); has || embedded(inner, name) {
+			return true
+		}
+	}
+
+	return false
 }
 
 type described interface{ Meta() resource.Meta }
@@ -195,9 +256,9 @@ type trimmed interface {
 func (b builder) policy(opts Options) policy.Policy {
 	declared, has := b.resource.(guarded)
 	if !has {
-		// A Policy method of the wrong shape is already reported.
+		// A Policy method that is never called is already reported.
 		_, misspelled := reflect.PointerTo(reflect.TypeOf(b.resource)).MethodByName("Policy")
-		if _, direct := reflect.TypeOf(b.resource).MethodByName("Policy"); !opts.AllowAll && !direct && !misspelled {
+		if _, direct := reflect.TypeOf(b.resource).MethodByName("Policy"); !opts.AllowAll && !direct && !misspelled && !b.reported["Policy"] {
 			b.add("it has no policy, so nobody could use it.",
 				"Add Policy, or set Config.AllowAll to let everyone who may open the panel use it.")
 		}
@@ -231,9 +292,13 @@ func reason(err error) string {
 	return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "meta: "), "model: ")
 }
 
+// Whether t is resource.Derived itself.
+func isDerived(t reflect.Type) bool {
+	return t.PkgPath() == reflect.TypeFor[resource.Meta]().PkgPath() && strings.HasPrefix(t.Name(), "Derived[")
+}
+
 func nameOf(r resource.Resource) string {
-	t := reflect.TypeOf(r)
-	if t.PkgPath() == reflect.TypeFor[resource.Meta]().PkgPath() && strings.HasPrefix(t.Name(), "Derived[") {
+	if isDerived(reflect.TypeOf(r)) {
 		return "resource.Of[" + r.ModelType().String() + "]"
 	}
 
