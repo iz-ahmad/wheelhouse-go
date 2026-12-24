@@ -13,7 +13,6 @@ import (
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// checkResources records what is wrong with each resource.
 func checkResources(resources []resource.Resource, found *problems.List) {
 	slugs := map[string]resource.Resource{}
 	for i, r := range resources {

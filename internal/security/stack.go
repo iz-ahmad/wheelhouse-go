@@ -12,8 +12,6 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 )
 
-// Find returns the first middleware of type T in stack, whether the stack
-// holds it by value or by pointer.
 func Find[T web.Middleware](stack web.Stack) (T, bool) {
 	for _, m := range stack {
 		if value, ok := m.(T); ok {
@@ -29,9 +27,8 @@ func Find[T web.Middleware](stack web.Stack) (T, bool) {
 	return none, false
 }
 
-// CheckSessions records every session guard in stack that signs in a user type
-// other than U. The session holds a user's ID and no type, so a user of one
-// type would open as whoever of the other has that ID.
+// The session holds only an ID, so another user type's guard would open the
+// panel to its user with that ID.
 func CheckSessions[U auth.Authenticatable](stack web.Stack, found *problems.List) {
 	ours := reflect.TypeFor[auth.Session[U]]()
 	for _, m := range stack {
@@ -49,8 +46,6 @@ func CheckSessions[U auth.Authenticatable](stack web.Stack, found *problems.List
 	}
 }
 
-// CheckStack records every middleware the panel needs that the web group
-// doesn't have.
 func CheckStack(stack web.Stack, found *problems.List) {
 	require[middleware.EncryptCookies](stack, found)
 	require[middleware.StartSession](stack, found)

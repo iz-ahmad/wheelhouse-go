@@ -16,30 +16,22 @@ import (
 	"go.laravel.com/web"
 )
 
-// Field is one input of a form.
 type Field struct {
-	// Name is the input's name: lowercase letters, digits and underscores,
-	// starting with a letter.
-	Name string
-	// Label is what validation messages call the field.
+	// Name is lowercase letters, digits and underscores, starting with a letter.
+	Name  string
 	Label string
-	// Type is what the input is read into.
-	Type reflect.Type
-	// Rules returns the field's rules for one request. It may be nil.
+	Type  reflect.Type
 	Rules func(r *web.Request) []validation.Rule
 }
 
-// Form is a set of fields, ready to validate requests.
 type Form struct {
 	fields []Field
-	// typ is a struct with one field per input. It is made once: Go never
-	// frees a type made at run time.
+	// Built once: Go never frees a type made at run time.
 	typ reflect.Type
 }
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-// New makes a form. It refuses names the framework couldn't validate.
 func New(fields ...Field) (*Form, error) {
 	inputs := make([]reflect.StructField, len(fields))
 	seen := map[string]bool{}
@@ -69,12 +61,8 @@ func New(fields ...Field) (*Form, error) {
 	return &Form{fields: append([]Field(nil), fields...), typ: reflect.StructOf(inputs)}, nil
 }
 
-// Validate checks the request's input against the fields that aren't hidden
-// and returns their values by name. Its error is for web.Fail: it holds the
-// failed rules, or ends a live validation request.
-//
-// For the rest of the request, a hidden field's input reads as null, and what
-// a hidden list or map holds as empty values.
+// Validate returns the visible fields' values. Its error is for web.Fail.
+// Hidden input reads as empty for the rest of the request.
 func (f *Form) Validate(r *web.Request, hidden ...string) (map[string]any, error) {
 	hide := make(map[string]reflect.Type, len(hidden))
 	for _, field := range f.fields {
@@ -82,8 +70,7 @@ func (f *Form) Validate(r *web.Request, hidden ...string) (map[string]any, error
 			hide[field.Name] = field.Type
 		}
 	}
-	// The framework refuses a value of the wrong type even for a field with no
-	// rules, so a hidden field's input has to be replaced before binding.
+	// A wrong type fails binding even without rules.
 	r.Transform(func(key string, value any) any {
 		name, below, nested := strings.Cut(key, ".")
 		typ, hidden := hide[name]
@@ -93,8 +80,7 @@ func (f *Form) Validate(r *web.Request, hidden ...string) (map[string]any, error
 		case !nested:
 			return nil
 		default:
-			// Lists and maps keep their shape, since only what they hold can
-			// be replaced, and the framework refuses a null item.
+			// The framework refuses null items, so lists and maps keep their shape.
 			return blank(typ, below)
 		}
 	})
@@ -120,8 +106,6 @@ func (f *Form) Validate(r *web.Request, hidden ...string) (map[string]any, error
 	return values, nil
 }
 
-// blank is the empty value, as input would carry it, of what a value of type t
-// holds at path, or nil where it holds nothing there.
 func blank(t reflect.Type, path string) any {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -150,14 +134,12 @@ func blank(t reflect.Type, path string) any {
 	return empty
 }
 
-// check gives the framework one field's rules.
 type check struct {
 	field   Field
 	target  any
 	request *web.Request
 }
 
-// FieldSpec implements validation.FieldRules.
 func (c check) FieldSpec() (ptr any, rules []validation.Rule, label, invalid string) {
 	if c.field.Rules != nil {
 		rules = c.field.Rules(c.request)

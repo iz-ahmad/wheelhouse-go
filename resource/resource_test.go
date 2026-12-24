@@ -16,7 +16,6 @@ func TestBaseNamesTheModelButDoesNotDescribeTheResource(t *testing.T) {
 	if got := base.ModelType(); got != reflect.TypeFor[testapp.Post]() {
 		t.Errorf("got %s", got)
 	}
-	// A resource that forgets Meta must not compile as a Resource.
 	if _, ok := any(base).(resource.Resource); ok {
 		t.Error("Base alone is a Resource")
 	}

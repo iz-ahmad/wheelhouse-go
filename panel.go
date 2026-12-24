@@ -18,18 +18,13 @@ type Panel[U auth.Authenticatable] struct {
 	links     links
 }
 
-// New returns the panel for an application whose users are of type U. Each
-// configure function changes the settings read from the environment.
-//
-// U must be the only user type the application signs in by session: a session
-// holds a user's ID and not its type.
+// New returns the panel. U must be the only user type signed in by session,
+// because a session holds a user's ID and not its type.
 func New[U auth.Authenticatable](configure ...func(cfg *Config[U])) *Panel[U] {
 	return &Panel[U]{configure: configure}
 }
 
-// Register installs the panel in an application: its views, its asset route
-// and, in the web middleware group, its pages and API. It returns one error
-// naming every bad setting.
+// Register installs the panel and reports every bad setting in one error.
 func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	env, appName := app.Env(), app.Config().App.Name
 
@@ -59,8 +54,7 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 		route.Get(cfg.Path+"/assets/{file...}", files.Serve).Name("wheelhouse.assets")
 	})
 
-	// The stacks are read while routes are built, after the application has
-	// changed them.
+	// Read late, after the application has changed them.
 	var stacks *laravel.Middleware
 	app.Middleware(func(m *laravel.Middleware) { stacks = m })
 	app.Web(func(route *routing.Router, settings *config.Config) { p.web(route, settings, stacks) })
@@ -68,8 +62,7 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	return nil
 }
 
-// Path is where the panel is served. It is set once the application has
-// started.
+// Path is set once the application has started.
 func (p *Panel[U]) Path() string {
 	return p.cfg.Path
 }

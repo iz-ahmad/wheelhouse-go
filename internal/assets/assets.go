@@ -25,8 +25,7 @@ const (
 	directory    = "assets"
 )
 
-// contentTypes are fixed, so that what a file is served as doesn't depend on
-// the MIME types the server's machine knows.
+// Fixed, so that types don't depend on the server's MIME table.
 var contentTypes = map[string]string{
 	".css":   "text/css; charset=utf-8",
 	".js":    "text/javascript; charset=utf-8",
@@ -34,21 +33,17 @@ var contentTypes = map[string]string{
 	".woff2": "font/woff2",
 }
 
-// suffixes are the compressed encodings, in the order they are preferred, with
-// the suffix of the file that holds each.
+// In order of preference.
 var suffixes = []struct{ encoding, suffix, etag string }{
 	{"br", ".br", "-br"},
 	{"gzip", ".gz", "-gz"},
 }
 
-// Entry is what a page loads to start the interface, as file names below
-// assets/.
 type Entry struct {
 	Script string
 	Styles []string
 }
 
-// Files are a build's asset files, held in memory.
 type Files struct {
 	entry Entry
 	files map[string]file
@@ -56,7 +51,7 @@ type Files struct {
 
 type file struct {
 	contentType string
-	// bodies are by content encoding; "" is the file as it is.
+	// Keyed by content encoding; "" is uncompressed.
 	bodies map[string]body
 }
 
@@ -71,8 +66,7 @@ type chunk struct {
 	Imports []string `json:"imports"`
 }
 
-// New reads a build. entry is the manifest's name for the script that starts
-// the interface, such as "src/main.tsx".
+// New reads a build. entry is its manifest name, such as "src/main.tsx".
 func New(build fs.FS, entry string) (*Files, error) {
 	data, err := fs.ReadFile(build, manifestName)
 	if err != nil {
@@ -107,13 +101,11 @@ func New(build fs.FS, entry string) (*Files, error) {
 	return f, nil
 }
 
-// Entry is what starts the interface.
 func (f *Files) Entry() Entry {
 	return Entry{Script: f.entry.Script, Styles: slices.Clone(f.entry.Styles)}
 }
 
-// read holds every file below assets/ that may be served. Source maps never
-// are, and compressed copies are only served in place of their file.
+// Source maps are never served.
 func (f *Files) read(build fs.FS) error {
 	return fs.WalkDir(build, directory, func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -152,7 +144,6 @@ func (f *Files) read(build fs.FS) error {
 	})
 }
 
-// name turns a manifest's path into a file name below assets/.
 func (f *Files) name(manifestPath string) (string, error) {
 	name := strings.TrimPrefix(manifestPath, directory+"/")
 	if _, ok := f.files[name]; !ok {
@@ -162,7 +153,6 @@ func (f *Files) name(manifestPath string) (string, error) {
 	return name, nil
 }
 
-// styles are the stylesheets of a chunk and of everything it imports.
 func styles(manifest map[string]chunk, name string, seen map[string]bool) []string {
 	if seen[name] {
 		return nil
@@ -177,13 +167,11 @@ func styles(manifest map[string]chunk, name string, seen map[string]bool) []stri
 	return all
 }
 
-// Serve answers with the file named by the route's {file...} wildcard. Every
-// file's name holds a hash of its contents, so browsers keep it for a year.
+// Files are hashed by name, so they are cached for a year.
 func (f *Files) Serve(r *web.Request) *web.Response {
 	found, ok := f.files[r.PathValue("file")]
 	if !ok {
-		// A file asked of an instance that doesn't have it yet must be asked
-		// again, not remembered as missing.
+		// A rolling deploy must not leave a 404 in caches.
 		return web.Abort(http.StatusNotFound).WithHeader("Cache-Control", "no-store")
 	}
 
@@ -204,9 +192,6 @@ func (f *Files) Serve(r *web.Request) *web.Response {
 	}))(r)
 }
 
-// negotiate picks the compressed encoding to send from an Accept-Encoding
-// header, or "" to send the file as it is. An encoding the browser refuses with
-// q=0 is never picked.
 func negotiate(header string, bodies map[string]body) string {
 	quality := map[string]float64{}
 	for part := range strings.SplitSeq(header, ",") {

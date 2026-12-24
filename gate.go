@@ -18,21 +18,15 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/security"
 )
 
-// gate decides who reaches the panel's routes.
 type gate[U auth.Authenticatable] struct {
 	canAccess auth.Ability[U]
-	// debug allows the notice page to say how to open a closed panel.
-	debug bool
-	// broken is why the panel can't be served at all, or nil.
-	broken error
-	// except are the path patterns the application left out of CSRF checks.
-	except []string
-	// styles are the stylesheets of the notice page.
-	styles []string
+	debug     bool
+	broken    error
+	except    []string
+	styles    []string
 }
 
-// newGate checks the web middleware group. It runs while routes are built,
-// which can't fail startup, so what it finds closes every panel route.
+// Route building can't fail startup, so problems found here close the panel.
 func newGate[U auth.Authenticatable](cfg Config[U], debug bool, stack web.Stack, styles []string) gate[U] {
 	var found problems.List
 	security.CheckStack(stack, &found)
@@ -42,7 +36,6 @@ func newGate[U auth.Authenticatable](cfg Config[U], debug bool, stack web.Stack,
 	return gate[U]{canAccess: cfg.CanAccess, debug: debug, broken: found.Err(), except: csrf.Except, styles: styles}
 }
 
-// Handle calls next only for a user who may open the panel.
 func (g gate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	switch {
 	case g.broken != nil:
@@ -66,7 +59,7 @@ func (g gate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	switch {
 	case err == nil:
 		return next(r)
-	// A panel hidden with auth.DenyAsNotFound must not say it is there.
+	// auth.DenyAsNotFound must not reveal the panel.
 	case errors.As(err, &denial) && denial.Status != http.StatusNotFound:
 		return g.refuse(r, denial, denial.Status, closed, "")
 	default:
@@ -80,8 +73,6 @@ func writes(method string) bool {
 	return method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions
 }
 
-// refuse answers an API request with err as JSON, and a browser with the
-// notice page.
 func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint string) *web.Response {
 	if r.ExpectsJSON() {
 		return web.Fail(err)
@@ -90,8 +81,6 @@ func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint str
 	return web.View("wheelhouse::notice", page{Title: message, Hint: hint, Styles: g.styles}).WithStatus(status)
 }
 
-// web registers the panel's pages and API in the web middleware group.
-// stacks are the application's, after all its changes to them.
 func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *laravel.Middleware) {
 	var stack web.Stack
 	if stacks != nil {
@@ -123,7 +112,6 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 	panel.Get(path+"/{rest...}", p.shell)
 }
 
-// signsIn reports whether the web group already authenticates users of type U.
 func signsIn[U auth.Authenticatable](stack web.Stack) bool {
 	_, session := security.Find[auth.Session[U]](stack)
 	_, guard := security.Find[auth.RequestGuard[U]](stack)
