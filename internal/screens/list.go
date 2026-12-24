@@ -47,6 +47,8 @@ type Cell struct {
 	// Value is nil when there is none, or when the user may not see it.
 	Value                 *string
 	Label, Tone, Currency string
+	// Translate says the label is the panel's text and not the record's.
+	Translate bool
 }
 
 // CleanSearch drops what no database can search for, and keeps the start of

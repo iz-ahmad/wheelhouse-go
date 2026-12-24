@@ -52,8 +52,9 @@ func cell(ctx context.Context, c Column, record reflect.Value) Cell {
 	case spec.Badge:
 		out.Value = text(written)
 		out.Label, out.Tone = named(c.Labels, written), named(c.Tones, written)
-		if out.Label == "" && snakeCase.MatchString(written) {
-			out.Label = words(written)
+		out.Translate = out.Label != ""
+		if out.Label == "" && snakeCase.MatchString(*out.Value) {
+			out.Label, out.Translate = words(*out.Value), true
 		} else if out.Label == "" {
 			out.Label = *out.Value
 		}

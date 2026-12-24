@@ -16,6 +16,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 )
 
 const (
@@ -78,10 +79,15 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 	out := api.Resource{Slug: s.Slug, Label: translated(r, s.Label), Sort: s.Sort, PerPage: perPageChoices(), Columns: []api.Column{}}
 	for _, c := range s.Columns {
 		out.Searchable = out.Searchable || c.Searchable
-		out.Columns = append(out.Columns, api.Column{
+		column := api.Column{
 			Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Help: translated(r, c.Help),
 			Sortable: c.Sortable, Since: c.Since,
-		})
+		}
+		// Display's values are text of the application's own.
+		if c.Display != nil {
+			column.Kind, column.Since = string(spec.Text), false
+		}
+		out.Columns = append(out.Columns, column)
 	}
 
 	return web.JSON(out)
@@ -118,8 +124,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	for _, row := range list.Rows {
 		record := api.Record{Key: row.Key, Cells: map[string]api.Cell{}}
 		for name, cell := range row.Cells {
-			// A label that only repeats the value is data, not the panel's text.
-			if cell.Value != nil && cell.Label != *cell.Value {
+			if cell.Translate {
 				cell.Label = translated(r, cell.Label)
 			}
 			record.Cells[name] = api.Cell{Value: cell.Value, Label: cell.Label, Tone: cell.Tone, Currency: cell.Currency}
