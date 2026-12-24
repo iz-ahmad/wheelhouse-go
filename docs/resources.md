@@ -83,7 +83,9 @@ A resource with no policy stops startup unless `AllowAll` is set. A resource's o
 
 ## What is never shown
 
-A text column whose name says it holds a secret (a password, token, API key, one-time code and the like), and every `crypt.Encrypted` field, is never derived, and naming one in `Table` or `Only` stops startup. The check goes by names, so tag a secret with an unusual name `json:"-"` to keep it out of derived screens.
+A column whose name says it holds a secret (a password, token, API key, PIN, one-time code and the like), and every `crypt.Encrypted` field, is never derived, and naming one in `Table` or `Only` stops startup, as does a primary key with such a name. The check goes by names, so tag a secret with an unusual name `json:"-"` to keep it out of derived screens.
+
+A related record's name, such as `category.name`, is shown by the rules of the first resource of its model. A model without a resource has no rules, so whoever sees the list sees the name.
 
 ## Mistakes stop startup
 
