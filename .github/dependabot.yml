@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: gomod
-    directories: ["/"]
+    directories: ["/", "/tools/openapi"]
     schedule:
       interval: weekly
     groups:

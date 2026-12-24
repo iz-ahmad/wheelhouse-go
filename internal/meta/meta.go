@@ -1,0 +1,136 @@
+// Package meta reads what a panel needs to know about a model from its struct,
+// by the framework's own rules: its table, columns and relationships.
+//
+// Everything that mirrors a rule of the framework lives here, and contract
+// tests fail if the framework changes one.
+package meta
+
+import (
+	"database/sql/driver"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+)
+
+// Model is shared between callers; don't change it.
+type Model struct {
+	Type      reflect.Type
+	Table     string
+	Key       Column
+	Columns   []Column
+	Relations []Relation
+}
+
+type Column struct {
+	Name, Field string
+	Index       []int
+	Type        reflect.Type
+	Nullable    bool
+	HasDefault  bool
+}
+
+func (m *Model) Column(name string) (Column, bool) {
+	i := slices.IndexFunc(m.Columns, func(c Column) bool { return c.Name == name })
+	if i < 0 {
+		return Column{}, false
+	}
+
+	return m.Columns[i], true
+}
+
+func (m *Model) Relation(name string) (Relation, bool) {
+	i := slices.IndexFunc(m.Relations, func(r Relation) bool { return r.Name == name })
+	if i < 0 {
+		return Relation{}, false
+	}
+
+	return m.Relations[i], true
+}
+
+// Safe to share between applications: a type never changes.
+var models sync.Map
+
+func Of(t reflect.Type) (*Model, error) {
+	if t == nil || t.Kind() != reflect.Struct {
+		return nil, fmt.Errorf("meta: a model is a struct with an ID field, but %v isn't a struct: use the model's struct type, such as Post", t)
+	}
+	if m, ok := models.Load(t); ok {
+		return m.(*Model), nil
+	}
+
+	m, err := read(t)
+	if err != nil {
+		return nil, err
+	}
+	stored, _ := models.LoadOrStore(t, m)
+
+	return stored.(*Model), nil
+}
+
+func read(t reflect.Type) (m *Model, err error) {
+	// The framework panics on a struct it can't map.
+	defer func() {
+		if p := recover(); p != nil {
+			m, err = nil, fmt.Errorf("meta: %s can't be read as a model: %v", t, p)
+		}
+	}()
+
+	key, err := model.KeyField(t)
+	if err != nil {
+		return nil, fmt.Errorf("meta: %w", err)
+	}
+
+	m = &Model{Type: t, Table: db.TableName(t.Name())}
+	if named, ok := reflect.New(t).Interface().(interface{ TableName() string }); ok {
+		m.Table = named.TableName()
+	}
+
+	for _, f := range db.Fields(t) {
+		field := t.FieldByIndex(f.Index)
+		_, options, _ := strings.Cut(field.Tag.Get("db"), ",")
+		column := Column{
+			Name:       f.Column,
+			Field:      fieldPath(t, f.Index),
+			Index:      slices.Clone(f.Index),
+			Type:       field.Type,
+			Nullable:   nullable(field.Type),
+			HasDefault: slices.Contains(strings.Split(options, ","), "default"),
+		}
+		m.Columns = append(m.Columns, column)
+		if slices.Equal(f.Index, key.Index) {
+			m.Key = column
+		}
+	}
+
+	m.Relations, err = relationsOf(t, m.Key.Name)
+	if err != nil {
+		return nil, err
+	}
+
+	return m, nil
+}
+
+func fieldPath(t reflect.Type, index []int) string {
+	var names []string
+	for i := range index {
+		field := t.FieldByIndex(index[:i+1])
+		if !field.Anonymous {
+			names = append(names, field.Name)
+		}
+	}
+
+	return strings.Join(names, ".")
+}
+
+func nullable(t reflect.Type) bool {
+	if t.Kind() == reflect.Pointer {
+		return true
+	}
+
+	return t.PkgPath() == "database/sql" && strings.HasPrefix(t.Name(), "Null") && t.Implements(reflect.TypeFor[driver.Valuer]())
+}

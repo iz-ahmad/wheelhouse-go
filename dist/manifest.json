@@ -1,0 +1,8 @@
+{
+  "src/main.tsx": {
+    "file": "assets/main-00000000.js",
+    "src": "src/main.tsx",
+    "isEntry": true,
+    "css": ["assets/main-00000000.css"]
+  }
+}

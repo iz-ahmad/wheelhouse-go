@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="{{htmlLang}}">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta property="csp-nonce" nonce="{{cspNonce}}">
+	<title>{{.Title}}</title>
+	{{range .Styles}}<link rel="stylesheet" href="{{.}}" nonce="{{cspNonce}}">
+	{{end}}</head>
+<body>
+	<main>
+		<h1>{{.Title}}</h1>
+		{{with .Hint}}<p>{{.}}</p>{{end}}
+	</main>
+</body>
+</html>

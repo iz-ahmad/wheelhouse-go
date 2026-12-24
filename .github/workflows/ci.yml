@@ -40,6 +40,10 @@ jobs:
         env:
           WHEELHOUSE_TEST_DIALECT: sqlite
         run: bash scripts/each-module.sh go test -race ./...
+      - name: The API description is current
+        run: |
+          go run ./tools/openapi
+          git diff --exit-code internal/api/openapi.json
       - name: Lint
         env:
           GOLANGCI_LINT: golangci-lint-2.16.0-linux-amd64

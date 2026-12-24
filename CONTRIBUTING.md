@@ -13,6 +13,10 @@ golangci-lint run ./...   # v2.16.0
 shellcheck scripts/*.sh
 ```
 
+## The API description
+
+After changing `internal/api`, run `go run ./tools/openapi` from the repository's root and commit `internal/api/openapi.json`. CI fails when it is out of date.
+
 ## Test databases
 
 Tests run on in-memory SQLite unless `WHEELHOUSE_TEST_DATABASE_URL` names another database:

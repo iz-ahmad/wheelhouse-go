@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="{{htmlLang}}">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="csrf-token" content="{{csrfToken}}">
+	<meta property="csp-nonce" nonce="{{cspNonce}}">
+	<title>{{.Title}}</title>
+	{{range .Styles}}<link rel="stylesheet" href="{{.}}" nonce="{{cspNonce}}">
+	{{end}}<script type="module" src="{{.Script}}" nonce="{{cspNonce}}"></script>
+</head>
+<body>
+	<div id="wheelhouse" data-config="{{.Config}}"></div>
+	<noscript>Turn on JavaScript to use this panel.</noscript>
+</body>
+</html>
