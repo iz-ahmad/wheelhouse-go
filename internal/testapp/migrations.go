@@ -50,5 +50,32 @@ func migrations() []db.Migration {
 				}),
 			)
 		},
+	}, {
+		Name: "2026_12_24_000000_create_store_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "categories", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("team_id")
+					t.String("name")
+				}),
+				schema.Create(ctx, "products", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.Text("description").Nullable()
+					t.String("status")
+					t.BigInteger("price_amount")
+					t.String("price_currency")
+					t.BigInteger("category_id").Nullable()
+					t.Decimal("weight", 10, 3).Nullable()
+					t.BigInteger("stock")
+					t.Boolean("active")
+					t.String("api_token").Nullable()
+					t.String("cost_note")
+					t.Date("released_on").Nullable()
+					t.Timestamps()
+				}),
+			)
+		},
 	}}
 }
