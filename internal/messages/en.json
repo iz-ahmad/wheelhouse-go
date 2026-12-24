@@ -1,0 +1,12 @@
+{
+  "badAnswer": "The server answered with something the panel can't read ({status}).",
+  "loadFailed": "The panel couldn’t load.",
+  "loading": "Loading…",
+  "noSettings": "The page has no panel settings. Reload it.",
+  "ready": "wheelhouse-go is ready",
+  "reload": "Reload",
+  "retry": "Retry",
+  "sessionEnded": "Your session has ended. Sign in again, then reload this page.",
+  "tooSlow": "The server is taking too long to answer. Check your connection and try again.",
+  "unreachable": "The server can't be reached. Check your connection."
+}
