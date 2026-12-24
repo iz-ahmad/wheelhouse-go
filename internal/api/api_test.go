@@ -3,7 +3,6 @@ package api_test
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -49,13 +48,12 @@ func TestMeta(t *testing.T) {
 
 		res := client.ActingAs(&user).GetJSON(test.path + "/api/v1/meta")
 		res.AssertOK()
-		var got map[string]string
+		var got api.Meta
 		if err := json.Unmarshal([]byte(res.Body), &got); err != nil {
 			t.Fatal(name, err)
 		}
-		want := map[string]string{"version": wheelhouse.Version, "brand": "Acme", "path": test.path, "locale": test.locale}
-		if !maps.Equal(got, want) {
-			t.Errorf("%s: got %v, want %v", name, got, want)
+		if got.Version != wheelhouse.Version || got.Brand != "Acme" || got.Path != test.path || got.Locale != test.locale {
+			t.Errorf("%s: got %+v", name, got)
 		}
 	}
 }
