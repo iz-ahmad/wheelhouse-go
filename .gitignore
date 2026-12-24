@@ -1,0 +1,12 @@
+# Environment files can hold secrets.
+.env*
+!.env.example
+
+node_modules/
+*.test
+coverage/
+ui/e2e/.shots/
+ui/test-results/
+
+# Design and plans stay on the developer's machine.
+docs/plans/

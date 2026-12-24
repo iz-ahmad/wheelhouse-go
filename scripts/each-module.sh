@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs a command in every Go module of the repository.
+#
+# Usage: scripts/each-module.sh <command> [argument...]
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+mapfile -t modules < <(find . -name go.mod -not -path '*/node_modules/*' -printf '%h\n' | sort)
+for module in "${modules[@]}"; do
+  echo "== $module"
+  (cd "$module" && "$@")
+done

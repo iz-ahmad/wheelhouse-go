@@ -1,0 +1,73 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Laravel Go ${{ matrix.ref }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [latest, 0.x]
+    services:
+      database:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: wheelhouse
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - name: Test
+        id: test
+        continue-on-error: true
+        env:
+          GOWORK: "off"
+          REF: ${{ matrix.ref }}
+        run: |
+          go get "go.laravel.com@$REF"
+          go mod tidy
+          WHEELHOUSE_TEST_DIALECT=sqlite go test -race -count=1 ./...
+          WHEELHOUSE_TEST_DIALECT=postgres \
+          WHEELHOUSE_TEST_DATABASE_URL="postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable" \
+            go test -race -count=1 ./...
+      - name: Open or update the issue
+        if: steps.test.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Nightly: incompatible with Laravel Go ${{ matrix.ref }}"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The nightly run failed: $RUN_URL"
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" \
+            --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+      - name: Fail on a released version
+        if: steps.test.outcome == 'failure' && matrix.ref == 'latest'
+        run: exit 1
