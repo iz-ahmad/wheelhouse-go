@@ -1,0 +1,326 @@
+package wheelhouse_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/webtest"
+
+	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/column"
+	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/policy"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
+)
+
+type shopProducts struct{ resource.Base[testapp.Product] }
+
+func (shopProducts) Meta() resource.Meta {
+	return resource.Meta{Group: "Shop", Icon: "package", Count: true}
+}
+
+type teamCategories struct {
+	resource.Base[testapp.Category]
+}
+
+func (teamCategories) Meta() resource.Meta { return resource.Meta{Count: true} }
+
+func (teamCategories) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Category]{
+		ViewAny: everyone,
+		Scope: func(_ context.Context, q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] {
+			return q.WhereEq("team_id", 1)
+		},
+	}
+}
+
+func everyone() auth.Ability[testapp.User] {
+	return func(context.Context, *testapp.User) error { return nil }
+}
+
+type refusedTags struct{ resource.Base[testapp.Tag] }
+
+func (refusedTags) Meta() resource.Meta { return resource.Meta{Count: true} }
+
+func (refusedTags) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Tag]{AllRecords: true}
+}
+
+type secretProfiles struct{ resource.Base[testapp.Profile] }
+
+func (secretProfiles) Meta() resource.Meta { return resource.Meta{Count: true} }
+
+func (secretProfiles) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Profile]{
+		ViewAny: func() auth.Ability[testapp.User] {
+			return func(context.Context, *testapp.User) error { return auth.DenyAsNotFound() }
+		},
+		AllRecords: true,
+	}
+}
+
+type helpedUsers struct{ resource.Base[testapp.User] }
+
+func (helpedUsers) Table() []column.Column {
+	return []column.Column{column.Text("name").Help("The full name"), column.Text("email").Searchable()}
+}
+
+func store(t *testing.T, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.AllowAll = true
+		cfg.Resources = []resource.Resource{shopProducts{}, teamCategories{}, refusedTags{}, secretProfiles{}, helpedUsers{}}
+	}), with...)
+	user := testapp.User{Name: "Ana", Email: "ana@example.com", Password: "hashed-password-value"}
+	remember := "remember-token-value"
+	user.RememberToken = &remember
+	seed(t, client, &user)
+
+	return client.ActingAs(&user).WithHeader("Sec-Fetch-Site", "same-origin")
+}
+
+func seed[T any](t *testing.T, client *laraveltest.Client, records ...*T) {
+	t.Helper()
+
+	for _, record := range records {
+		if err := model.Create(client.Context(), record); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func goods(name string) *testapp.Product {
+	return &testapp.Product{Name: name, Status: testapp.OutOfStock, Price: testapp.Money{Amount: 1999, Currency: "EUR"}}
+}
+
+// get decodes a successful answer.
+func get[T any](t *testing.T, client *laraveltest.Client, path string) T {
+	t.Helper()
+
+	res := client.GetJSON("/admin/api/v1" + path)
+	res.AssertOK()
+
+	return decode[T](t, res)
+}
+
+func decode[T any](t *testing.T, res *webtest.Response) T {
+	t.Helper()
+
+	var out T
+	if err := json.Unmarshal([]byte(res.Body), &out); err != nil {
+		t.Fatalf("%v: %s", err, res.Body)
+	}
+
+	return out
+}
+
+func TestMetaNamesTheUserAndTheMenu(t *testing.T) {
+	t.Parallel()
+
+	got := get[api.Meta](t, store(t), "/meta")
+
+	want := []api.NavigationItem{
+		{Slug: "products", Label: "Products", Icon: "package", Group: "Shop", Count: true},
+		{Slug: "categories", Label: "Categories", Icon: "table", Count: true},
+		{Slug: "users", Label: "Users", Icon: "table"},
+	}
+	if !slices.Equal(got.Navigation, want) {
+		t.Errorf("got menu %+v", got.Navigation)
+	}
+	if got.User != (api.User{Name: "Ana", Email: "ana@example.com"}) {
+		t.Errorf("got user %+v", got.User)
+	}
+	if got.Preferences != (api.Preferences{Theme: "system", Sidebar: "open"}) {
+		t.Errorf("got preferences %+v", got.Preferences)
+	}
+}
+
+func TestAResourceDescribesItsList(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+	got := get[api.Resource](t, client, "/resources/users")
+
+	want := []api.Column{
+		{Name: "name", Label: "Name", Kind: "text", Help: "The full name"},
+		{Name: "email", Label: "Email", Kind: "text"},
+	}
+	if got.Slug != "users" || got.Label != "Users" || !got.Searchable || got.Sort != "-id" ||
+		!slices.Equal(got.PerPage, []int{10, 25, 50, 100}) || !slices.Equal(got.Columns, want) {
+		t.Errorf("got %+v", got)
+	}
+	if products := get[api.Resource](t, client, "/resources/products"); !products.Columns[0].Sortable {
+		t.Errorf("got %+v", products.Columns[0])
+	}
+}
+
+func TestRecordsAreSentAsCells(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+	seed(t, client, goods("Saw"))
+
+	got := get[api.Records](t, client, "/resources/products/records?sort=name&per_page=10&search=sa")
+
+	if len(got.Data) != 1 || got.Page != 1 || got.PerPage != 10 || got.Total == nil || *got.Total != 1 || got.HasMore || got.Sort != "name" {
+		t.Fatalf("got %+v", got)
+	}
+	cells := got.Data[0].Cells
+	if got.Data[0].Key == "" || *cells["name"].Value != "Saw" || *cells["price"].Value != "1999" || cells["price"].Currency != "EUR" ||
+		cells["status"].Label != "Out of stock" || cells["category.name"].Value != nil {
+		t.Errorf("got %+v", cells)
+	}
+}
+
+func TestARefusedResourceIsAbsentAndClosed(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+
+	for _, item := range get[api.Meta](t, client, "/meta").Navigation {
+		if item.Slug == "tags" || item.Slug == "profiles" {
+			t.Errorf("the menu shows %s", item.Slug)
+		}
+	}
+	for slug := range get[api.Counts](t, client, "/counts").Counts {
+		if slug == "tags" || slug == "profiles" {
+			t.Errorf("the counts hold %s", slug)
+		}
+	}
+	for path, status := range map[string]int{
+		"/resources/tags": http.StatusForbidden, "/resources/tags/records": http.StatusForbidden,
+		"/resources/profiles": http.StatusNotFound, "/resources/profiles/records": http.StatusNotFound,
+		"/resources/nothing": http.StatusNotFound, "/resources/nothing/records": http.StatusNotFound,
+		"/resources/Products": http.StatusNotFound,
+	} {
+		client.GetJSON("/admin/api/v1" + path).AssertStatus(status)
+	}
+}
+
+func TestRecordsOutsideTheScopeDontExist(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+	seed(t, client, &testapp.Category{TeamID: 1, Name: "Mine"}, &testapp.Category{TeamID: 2, Name: "Theirs"})
+
+	for path, total := range map[string]int{"/resources/categories/records": 1, "/resources/categories/records?search=theirs": 0} {
+		res := client.GetJSON("/admin/api/v1" + path)
+		res.AssertOK()
+		got := decode[api.Records](t, res)
+		if strings.Contains(res.Body, "Theirs") || got.Total == nil || *got.Total != total || len(got.Data) != total {
+			t.Errorf("%s: got %s", path, res.Body)
+		}
+	}
+	if got := get[api.Counts](t, client, "/counts").Counts; got["categories"] != 1 || got["products"] != 0 || len(got) != 2 {
+		t.Errorf("got counts %v", got)
+	}
+}
+
+func TestAnOldLinkStillOpens(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+	seed(t, client, goods("a"), goods("b"), goods("c"))
+
+	got := get[api.Records](t, client, "/resources/products/records?sort=gone&per_page=7&page=99")
+
+	if got.Sort != "-created_at" || got.PerPage != 25 || got.Page != 99 || got.Data == nil || len(got.Data) != 0 || got.Total == nil || *got.Total != 3 {
+		t.Errorf("got %+v", got)
+	}
+	for _, page := range []string{"", "0", "-4", "abc", "1.5", "99999999999999999999"} {
+		if got := get[api.Records](t, client, "/resources/products/records?page="+page); got.Page != 1 || len(got.Data) != 3 {
+			t.Errorf("page %q: got page %d with %d records", page, got.Page, len(got.Data))
+		}
+	}
+}
+
+func TestALongSearchIsRefused(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+
+	client.GetJSON("/admin/api/v1/resources/products/records?search=" + strings.Repeat("a", 100)).AssertOK()
+	res := client.GetJSON("/admin/api/v1/resources/products/records?search=" + strings.Repeat("a", 101))
+	res.AssertStatus(http.StatusUnprocessableEntity)
+	if body := decode[api.ErrorBody](t, res); len(body.Errors["search"]) != 1 {
+		t.Errorf("got %s", res.Body)
+	}
+}
+
+func TestNoResponseHoldsASecret(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+	token := "api-token-value"
+	product := goods("Saw")
+	product.APIToken, product.CostNote = &token, "cost-note-value"
+	seed(t, client, product)
+
+	for _, op := range api.Operations() {
+		if op.Method != http.MethodGet {
+			continue
+		}
+		for _, slug := range []string{"products", "users"} {
+			res := client.GetJSON("/admin/api/v1" + strings.ReplaceAll(op.Path, "{resource}", slug))
+			res.AssertOK()
+			for _, secret := range []string{"hashed-password-value", "remember-token-value", token, "cost-note-value", "password", "api_token"} {
+				if strings.Contains(res.Body, secret) {
+					t.Errorf("%s holds %q: %s", op.ID, secret, res.Body)
+				}
+			}
+		}
+	}
+}
+
+func TestLabelsAreTranslated(t *testing.T) {
+	t.Parallel()
+
+	translations := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Translations = fstest.MapFS{"pt_BR.json": {Data: []byte(
+			`{"Products":"Produtos","Shop":"Loja","Name":"Nome","The full name":"O nome completo","Out of stock":"Esgotado"}`)}}
+	})
+	client := store(t, translations, laraveltest.Env(map[string]string{"APP_LOCALE": "pt_BR"}))
+	seed(t, client, goods("Saw"))
+
+	if got := get[api.Meta](t, client, "/meta").Navigation[0]; got.Label != "Produtos" || got.Group != "Loja" {
+		t.Errorf("got %+v", got)
+	}
+	users := get[api.Resource](t, client, "/resources/users")
+	if users.Columns[0].Label != "Nome" || users.Columns[0].Help != "O nome completo" {
+		t.Errorf("got %+v", users.Columns[0])
+	}
+	if got := get[api.Resource](t, client, "/resources/products"); got.Label != "Produtos" {
+		t.Errorf("got %q", got.Label)
+	}
+	if got := get[api.Records](t, client, "/resources/products/records").Data[0].Cells["status"]; got.Label != "Esgotado" || *got.Value != "out_of_stock" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestPagesAreCounted(t *testing.T) {
+	t.Parallel()
+
+	client := store(t)
+	for i := range 11 {
+		seed(t, client, goods(strconv.Itoa(i)))
+	}
+
+	got := get[api.Records](t, client, "/resources/products/records?per_page=10&page=2")
+
+	if len(got.Data) != 1 || got.HasMore || *got.Total != 11 {
+		t.Errorf("got %+v", got)
+	}
+}
