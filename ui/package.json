@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=24.12.0"
   },
+  "budget": {
+    "list": 154877
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/compress.mjs",
@@ -13,6 +16,7 @@
     "lint": "oxlint --deny-warnings",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "size": "node --test scripts/size.test.mjs && node scripts/size.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {

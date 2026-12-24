@@ -171,7 +171,7 @@ jobs:
             echo "Source maps must not ship."
             exit 1
           fi
-          echo "Entry script, gzipped: $(gzip -9 -c dist/assets/main-*.js | wc -c) bytes"
+          npm --prefix ui run size
       - name: Known vulnerabilities
         run: npm audit --prefix ui --omit=dev --audit-level=high
       - name: Licenses
