@@ -1,0 +1,94 @@
+package policy_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/model"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/policy"
+)
+
+type categories = policy.For[testapp.User, testapp.Category]
+
+func viewAny() auth.Ability[testapp.User] {
+	return func(_ context.Context, u *testapp.User) error { return auth.Allow(u.IsAdmin) }
+}
+
+func TestAPolicyAsksTheApplicationsAbilities(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	ana := auth.WithUser(ctx, &testapp.User{ID: 1, IsAdmin: true})
+	ben := auth.WithUser(ctx, &testapp.User{ID: 2})
+
+	if err := (categories{ViewAny: viewAny}).MayViewAny(ana); err != nil {
+		t.Errorf("Ana: %v", err)
+	}
+	for name, p := range map[string]categories{
+		"Ben":          {ViewAny: viewAny},
+		"no ViewAny":   {},
+		"a nil answer": {ViewAny: func() auth.Ability[testapp.User] { return nil }},
+	} {
+		var denial *auth.Denial
+		if err := p.MayViewAny(ben); !errors.As(err, &denial) {
+			t.Errorf("%s: got %v, want a denial", name, err)
+		}
+	}
+}
+
+func TestAPolicysScopeLimitsTheRecords(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, nil)
+	for _, team := range []int64{1, 2} {
+		if err := model.Create(client.Context(), &testapp.Category{TeamID: team, Name: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := auth.WithUser(client.Context(), &testapp.User{ID: 7})
+
+	mine := categories{Scope: func(ctx context.Context, q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] {
+		return q.WhereEq("team_id", auth.User[testapp.User](ctx).ID-6)
+	}}
+	for name, tt := range map[string]struct {
+		policy categories
+		want   int
+	}{"the user's": {mine, 1}, "all": {categories{AllRecords: true}, 2}} {
+		got, err := records.Of[testapp.Category]().Count(ctx, tt.policy.Visible(ctx))
+		if err != nil || got != tt.want {
+			t.Errorf("%s: got %d, %v", name, got, err)
+		}
+	}
+	if _, err := records.Of[testapp.Category]().Count(ctx, (categories{}).Visible(ctx)); err == nil {
+		t.Error("a policy without a scope showed records")
+	}
+}
+
+func TestAPolicyDescribesItself(t *testing.T) {
+	t.Parallel()
+
+	var p policy.Policy = categories{AllRecords: true}
+
+	if p.UserType() != reflect.TypeFor[testapp.User]() || p.ModelType() != reflect.TypeFor[testapp.Category]() {
+		t.Errorf("got %s and %s", p.UserType(), p.ModelType())
+	}
+	if got := p.Problems(); len(got) != 0 {
+		t.Errorf("got %v", got)
+	}
+	all := func(_ context.Context, q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] { return q }
+	for want, broken := range map[string]categories{
+		"Scope is missing: say which records are visible, or set AllRecords": {ViewAny: viewAny},
+		"Scope and AllRecords are both set: keep one":                        {Scope: all, AllRecords: true},
+	} {
+		if got := broken.Problems(); !slices.Equal(got, []string{want}) {
+			t.Errorf("got %v, want %q", got, want)
+		}
+	}
+}
