@@ -1,0 +1,52 @@
+import { Dialog } from '@base-ui/react/dialog'
+import { ChevronRightIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useLocation } from 'wouter'
+import type { NavigationItem } from '../api/queries'
+import { m } from '../messages'
+import { Button, buttonClass } from '../ui/Button'
+
+interface Props {
+  items: NavigationItem[]
+  collapsed: boolean
+  onCollapse: (collapsed: boolean) => void
+  children: ReactNode
+}
+
+export function TopBar({ items, collapsed, onCollapse, children }: Props) {
+  const [location] = useLocation()
+  const current = items.find((item) => location === `/${item.slug}`)
+  const Toggle = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon
+
+  return (
+    <header className="flex min-h-13 items-center gap-2 border-b border-line px-3">
+      <Dialog.Trigger className={`${buttonClass('quiet')} lg:hidden`} aria-label={m('openMenu')}>
+        <MenuIcon aria-hidden="true" className="size-4" />
+      </Dialog.Trigger>
+      <Button
+        variant="quiet"
+        className="max-lg:hidden"
+        aria-label={m(collapsed ? 'expandSidebar' : 'collapseSidebar')}
+        onClick={() => onCollapse(!collapsed)}
+      >
+        <Toggle aria-hidden="true" className="size-4 rtl:-scale-x-100" />
+      </Button>
+      <nav aria-label={m('breadcrumb')} className="min-w-0 grow">
+        {current && (
+          <ol className="flex items-center gap-1.5">
+            {current.group !== '' && (
+              <li className="flex min-w-0 items-center gap-1.5 text-muted max-sm:hidden">
+                <span className="truncate">{current.group}</span>
+                <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 rtl:-scale-x-100" />
+              </li>
+            )}
+            <li aria-current="page" className="truncate">
+              {current.label}
+            </li>
+          </ol>
+        )}
+      </nav>
+      {children}
+    </header>
+  )
+}

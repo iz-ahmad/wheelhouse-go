@@ -3,6 +3,81 @@
 /* The notice page takes its classes from this build. */
 @source '../../views';
 
+@theme inline {
+  --color-page: var(--wh-page);
+  --color-panel: var(--wh-panel);
+  --color-sunken: var(--wh-sunken);
+  --color-line: var(--wh-line);
+  --color-ink: var(--wh-ink);
+  --color-muted: var(--wh-muted);
+  --color-accent: var(--wh-accent, #0f766e);
+  --color-on-accent: var(--wh-on-accent, #ffffff);
+  --color-danger: var(--wh-danger);
+}
+
 :root {
   color-scheme: light dark;
+  --wh-page: light-dark(#ffffff, #18181b);
+  --wh-panel: light-dark(#f7f7f8, #1d1d21);
+  --wh-sunken: light-dark(#ececef, #2a2a30);
+  --wh-line: light-dark(#e1e1e6, #34343c);
+  --wh-ink: light-dark(#18181b, #f4f4f5);
+  --wh-muted: light-dark(#56575f, #a9aab3);
+  --wh-danger: light-dark(#b42318, #ff9a91);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background: var(--wh-page);
+    color: var(--wh-ink);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+  :focus-visible {
+    outline: 2px solid var(--wh-accent, #0f766e);
+    outline-offset: 2px;
+  }
+  /* Focus that was moved for the reader needs no ring. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  top: -10rem;
+  z-index: 30;
+  border-radius: 0.375rem;
+  background: var(--wh-accent, #0f766e);
+  color: var(--wh-on-accent, #ffffff);
+  padding: 0.5rem 0.75rem;
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+.brand-dark {
+  display: none;
+}
+:root[data-theme='dark'] .brand-light {
+  display: none;
+}
+:root[data-theme='dark'] .brand-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .brand-light {
+    display: none;
+  }
+  :root:not([data-theme='light']) .brand-dark {
+    display: block;
+  }
 }

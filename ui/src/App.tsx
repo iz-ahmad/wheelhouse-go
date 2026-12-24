@@ -1,27 +1,70 @@
-import { lazy, Suspense, useState } from 'react'
+import { CSPProvider } from '@base-ui/react/csp-provider'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Router } from 'wouter'
+import { createApi } from './api/client'
+import { ApiContext, createQueryClient, useMeta } from './api/queries'
 import { Boundary } from './Boundary'
+import { Centered } from './Centered'
 import type { PanelConfig } from './config'
+import { Failure } from './Failure'
 import { m } from './messages'
+import { Shell } from './shell/Shell'
 
-// Lazy, so the build has a split chunk.
-const Status = lazy(() => import('./Status'))
+const focus = (element: HTMLElement | null) => element?.focus()
 
 export function App({ config }: { config: PanelConfig }) {
-  // Changing the key remounts Status, which retries.
-  const [attempt, setAttempt] = useState(0)
+  const [ended, setEnded] = useState(false)
+  const [queries] = useState(() => createQueryClient(() => setEnded(true)))
+  const [api] = useState(() => createApi(config.apiBase))
+  const [nonce] = useState(() => document.querySelector<HTMLElement>('meta[property="csp-nonce"]')?.nonce)
+
+  if (ended) {
+    return (
+      <Centered>
+        <Failure title={m('sessionEnded')} action={m('reload')} onAction={() => location.reload()} actionRef={focus} />
+      </Centered>
+    )
+  }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 p-6 text-center">
-      <Boundary>
-        <Suspense fallback={<output>{m('loading')}</output>}>
-          <Status
-            key={attempt}
-            config={config}
-            retried={attempt > 0}
-            onRetry={() => setAttempt((count) => count + 1)}
-          />
-        </Suspense>
-      </Boundary>
-    </main>
+    <Boundary>
+      <CSPProvider nonce={nonce}>
+        <QueryClientProvider client={queries}>
+          <ApiContext value={api}>
+            <Router base={config.path}>
+              <Panel config={config} />
+            </Router>
+          </ApiContext>
+        </QueryClientProvider>
+      </CSPProvider>
+    </Boundary>
+  )
+}
+
+function Panel({ config }: { config: PanelConfig }) {
+  const meta = useMeta()
+  const [retried, setRetried] = useState(false)
+
+  if (meta.data !== undefined) {
+    return <Shell config={config} meta={meta.data} retried={retried} />
+  }
+
+  return (
+    <Centered>
+      {meta.isError ? (
+        <Failure
+          reason={meta.error.message}
+          action={m('retry')}
+          actionRef={retried ? focus : undefined}
+          onAction={() => {
+            setRetried(true)
+            void meta.refetch()
+          }}
+        />
+      ) : (
+        <output>{m('loading')}</output>
+      )}
+    </Centered>
   )
 }
