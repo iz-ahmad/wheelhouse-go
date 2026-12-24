@@ -25,7 +25,7 @@ func derived(model *meta.Model) []column.Column {
 
 	var rest []column.Column
 	for _, r := range model.Relations {
-		if r.Kind != meta.BelongsTo {
+		if r.Kind != meta.BelongsTo || r.Hidden {
 			continue
 		}
 		if related, err := meta.Of(r.Related); err == nil {
@@ -142,20 +142,39 @@ func (b builder) trim(columns []column.Column, except, only []string) []column.C
 	}
 
 	for _, name := range except {
-		if !slices.Contains(b.names(), name) {
-			if _, ok := b.model.Column(name); !ok {
-				b.unknown("Except", name, b.model.Type, "column", b.names())
-				continue
-			}
-		}
-		columns = slices.DeleteFunc(columns, func(c column.Column) bool {
+		target := b.hides(name)
+		matches := func(c column.Column) bool {
 			shown := c.Spec().Name
 
-			return shown == name || strings.HasPrefix(shown, name+".")
-		})
+			return shown == target || strings.HasPrefix(shown, target+".")
+		}
+		if _, ok := b.model.Column(target); !ok && !slices.Contains(b.names(), target) && !slices.ContainsFunc(columns, matches) {
+			b.unknown("Except", name, b.model.Type, "column", b.names())
+			continue
+		}
+		columns = slices.DeleteFunc(columns, matches)
 	}
 
 	return columns
+}
+
+// The column of a table that shows name: money and relationships are shown
+// under one name, whichever of their columns is given.
+func (b builder) hides(name string) string {
+	for _, half := range []string{"_amount", "_currency"} {
+		if prefix, ok := strings.CutSuffix(name, half); ok {
+			if _, _, money := b.model.Money(prefix); money {
+				return prefix
+			}
+		}
+	}
+	for _, r := range b.model.Relations {
+		if r.Kind == meta.BelongsTo && r.ForeignKey == name {
+			return r.Name
+		}
+	}
+
+	return name
 }
 
 func (b builder) pick(columns []column.Column, name string) (column.Column, bool) {
