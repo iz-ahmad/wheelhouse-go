@@ -90,7 +90,7 @@ export function Shell({ config, meta, retried }: Props) {
                   <Route path="/">
                     <Home items={meta.navigation} />
                   </Route>
-                  <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} />}</Route>
+                  <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} locale={meta.locale} />}</Route>
                   <Route>
                     <NotFound />
                   </Route>
