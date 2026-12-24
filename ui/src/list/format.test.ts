@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { formatDate, formatMoney, formatNumber, formatSince } from './format'
+
+const plain = (text: string) => text.replace(/\s/g, ' ')
+
+describe('formatMoney', () => {
+  it.each([
+    ['995', 'EUR', '€9.95'],
+    ['995', 'JPY', '¥995'],
+    ['4250', 'KWD', 'KWD 4.250'],
+    ['5', 'EUR', '€0.05'],
+    ['-5', 'EUR', '-€0.05'],
+    ['123456789012345678', 'EUR', '€1,234,567,890,123,456.78'],
+  ])('writes %s %s with the currency’s own digits', (minor, currency, want) => {
+    expect(plain(formatMoney(minor, currency, 'en'))).toBe(want)
+  })
+
+  it.each([
+    ['995', 'euro', '9.95 euro'],
+    ['995', '', '9.95'],
+  ])('never throws on the currency %s "%s" from the data', (minor, currency, want) => {
+    expect(formatMoney(minor, currency, 'en')).toBe(want)
+  })
+
+  it('shows what is not an amount as it came', () => {
+    expect(formatMoney('free', 'EUR', 'en')).toBe('free')
+  })
+})
+
+describe('formatNumber', () => {
+  it.each([
+    ['1234567', '1,234,567'],
+    ['12345678901234567890', '12,345,678,901,234,567,890'],
+    ['0.123456789', '0.123456789'],
+    ['1234.50', '1,234.50'],
+    ['-12', '-12'],
+    ['NaN', 'NaN'],
+    ['+Inf', '+Inf'],
+    ['', ''],
+  ])('writes %s without losing a digit', (value, want) => {
+    expect(formatNumber(value, 'en')).toBe(want)
+  })
+
+  it('writes an amount of whole units with its currency', () => {
+    expect(formatNumber('1234.5', 'en', 'EUR')).toBe('€1,234.50')
+    expect(formatNumber('1.2345', 'en', 'EUR')).toBe('€1.2345')
+    expect(formatNumber('12', 'en', 'nope!')).toBe('12 nope!')
+  })
+
+  it('follows the locale, and survives one the browser does not know', () => {
+    expect(plain(formatNumber('1234.5', 'de'))).toBe('1.234,5')
+    expect(formatNumber('1234', 'x')).not.toBe('')
+  })
+})
+
+describe('dates', () => {
+  it('shows a calendar date as that day everywhere', () => {
+    expect(formatDate('2026-01-01', 'en')).toBe('Jan 1, 2026')
+    expect(formatDate('soon', 'en')).toBe('soon')
+  })
+
+  const now = new Date('2026-12-24T12:00:00Z')
+
+  it('counts a date in whole days', () => {
+    const noon = new Date(2026, 11, 24, 12)
+
+    expect(formatSince('2026-12-24', noon, 'en', 'day')).toBe('today')
+    expect(formatSince('2026-12-23', noon, 'en', 'day')).toBe('yesterday')
+  })
+
+  it.each([
+    ['2026-12-24T11:59:40Z', 'now'],
+    ['2026-12-24T11:55:00Z', '5 minutes ago'],
+    ['2026-12-24T09:00:00Z', '3 hours ago'],
+    ['2026-12-23T11:00:00Z', 'yesterday'],
+    ['2026-12-14T12:00:00Z', '10 days ago'],
+    ['2026-09-24T12:00:00Z', '3 months ago'],
+    ['2024-12-24T12:00:00Z', '2 years ago'],
+    ['2026-12-27T12:00:00Z', 'in 3 days'],
+    ['never', 'never'],
+  ])('says %s is %s', (iso, want) => {
+    expect(formatSince(iso, now, 'en')).toBe(want)
+  })
+})
