@@ -34,7 +34,7 @@ export function fromInput(kind: Kind, text: string): string | null {
 interface Starting {
   name: string
   kind: Kind
-  default?: string
+  default?: string | null
   currencies?: { code: string; decimals?: number }[]
   currency_input?: string
   blank?: boolean
