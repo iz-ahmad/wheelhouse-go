@@ -6,14 +6,14 @@ import type { UserMenuProps } from './UserMenu'
 
 const load = () => import('./UserMenu')
 
-export const userButtonClass = buttonClass('quiet')
+export const userButtonClass = `${buttonClass('quiet')} min-h-10 px-1.5`
 
 export function UserFace({ user }: { user: Meta['user'] }) {
   const name = user.name || user.email
 
   return (
     <>
-      <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-sunken text-xs font-semibold">
+      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-tint text-xs font-semibold">
         {initials(name)}
       </span>
       <span className="max-w-40 truncate max-sm:sr-only">{name}</span>
