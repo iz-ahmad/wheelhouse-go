@@ -345,3 +345,21 @@ test('controls can be seen in high contrast', async ({ page, browserName }) => {
   ])
   expect(painted).not.toBe(behind)
 })
+
+test('an open choice is picked with the mouse', async ({ page, browserName, ownServer }) => {
+  test.skip(browserName === 'firefox', 'Firefox opens the system’s own list')
+  await open(page, ownServer, '/products/1')
+  const status = page.getByRole('combobox', { name: 'Status' })
+  await expect(status).toHaveValue('live')
+
+  await status.click()
+  await expect(page.getByRole('option', { name: 'Draft' })).toBeInViewport()
+  await expectAccessible(page)
+  await shot(page, 'form', 'open_select')
+  await page.getByRole('option', { name: 'Draft' }).click()
+
+  await expect(status).toHaveValue('draft')
+  await button(page, 'Save').click()
+  await expect(page.getByText('Changes saved.')).toBeVisible()
+  expect((await record(page, ownServer, 1)).status).toMatchObject({ value: 'draft' })
+})
