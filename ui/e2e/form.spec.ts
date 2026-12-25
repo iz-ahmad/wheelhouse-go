@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectAccessible, shot, signIn, test } from './fixtures'
+import { expect, expectAccessible, settled, shot, signIn, test } from './fixtures'
 
 type Who = 'admin' | 'support'
 
@@ -362,4 +362,92 @@ test('an open choice is picked with the mouse', async ({ page, browserName, ownS
   await button(page, 'Save').click()
   await expect(page.getByText('Changes saved.')).toBeVisible()
   expect((await record(page, ownServer, 1)).status).toMatchObject({ value: 'draft' })
+})
+
+test('every shape of layout puts each field on one card', async ({ page }) => {
+  const server = process.env.E2E_OPEN_URL as string
+  const leaf = (name: string) => ({ kind: 'field', field: name })
+  const stack = (...children: object[]) => ({ kind: 'stack', children })
+  const grid = (...children: object[]) => ({ kind: 'grid', columns: 2, children })
+  const shapes = {
+    'a grid at the root': grid(leaf('name'), leaf('weight')),
+    'a field at the root': leaf('name'),
+    'stacks in a grid': grid(stack(leaf('name'), leaf('category')), stack(leaf('weight'))),
+    'a stack in a section': stack({ kind: 'section', title: 'Basics', children: [stack(leaf('name'))] }),
+    'a stack in a tab': stack({ kind: 'tabs', children: [{ kind: 'tab', title: 'One', children: [stack(leaf('name'))] }] }),
+  }
+  let layout: object = {}
+  await page.route('**/resources/products/form', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), layout } })
+  })
+
+  for (const [shape, tree] of Object.entries(shapes)) {
+    layout = tree
+    await open(page, server, '/products/1')
+    await expect(textbox(page, /^Name/)).toBeVisible()
+
+    const bare = await page
+      .locator('main :is(input, textarea)')
+      .evaluateAll((all) => all.filter((one) => !one.closest('[data-card], [aria-hidden=true]')).length)
+
+    expect(bare, shape).toBe(0)
+    await expect(page.locator('[data-card] [data-card]'), shape).toHaveCount(0)
+  }
+})
+
+test('the picker shows what Enter would take in high contrast', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit has no forced colors')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await open(page, process.env.E2E_OPEN_URL as string, '/products/1')
+  await page.getByRole('combobox', { name: /^Category/ }).click()
+  await expect(page.getByRole('option', { name: 'Kitchen' })).toBeVisible()
+
+  await page.keyboard.press('ArrowDown')
+
+  await expect(page.locator('[role=option][data-highlighted]')).toHaveCSS('outline-style', 'solid')
+})
+
+test('a long choice fits a narrow screen', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only where the open list is ours to draw')
+  const long = 'Held back until the supplier confirms the next delivery window in writing'
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.route('**/resources/products/form', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.fields.find((one: { name: string }) => one.name === 'status').options[1].label = long
+    await route.fulfill({ response, json })
+  })
+  await open(page, process.env.E2E_OPEN_URL as string, '/products/1')
+  const status = page.getByRole('combobox', { name: 'Status' })
+  await expect(status).toHaveValue('live')
+  const closed = (await status.boundingBox())!
+
+  expect(closed.height).toBeLessThanOrEqual(40)
+  await status.click()
+  const option = page.getByRole('option', { name: long })
+  await expect(option).toBeVisible()
+  await settled(page)
+  const box = (await option.boundingBox())!
+
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(360)
+})
+
+test('the saving sign waits like every loading state', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products/1')
+  await textbox(page, /^Name/).fill('Held')
+  await page.route('**/resources/products/records/1', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue()
+  })
+
+  await button(page, 'Save').click()
+
+  const sign = page.locator('[data-savebar] svg')
+  await expect(sign).toBeAttached()
+  const delay = await sign.evaluate((icon) => {
+    const style = getComputedStyle(icon.parentElement as Element)
+    return `${style.animationName} ${style.animationDelay}`
+  })
+  expect(delay).toBe('wh-wait 0.15s')
 })
