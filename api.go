@@ -127,7 +127,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 			if cell.Translate {
 				cell.Label = translated(r, cell.Label)
 			}
-			record.Cells[name] = api.Cell{Value: cell.Value, Label: cell.Label, Tone: cell.Tone, Currency: cell.Currency}
+			record.Cells[name] = api.Cell{Value: cell.Value, Label: cell.Label, Tone: cell.Tone, Currency: cell.Currency, Decimals: cell.Decimals}
 		}
 		out.Data = append(out.Data, record)
 	}
