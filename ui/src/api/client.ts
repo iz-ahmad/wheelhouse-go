@@ -14,31 +14,45 @@ export class ApiError extends Error {
   }
 }
 
-type GetPath = { [P in keyof paths]: paths[P] extends { get: object } ? P : never }[keyof paths]
-type PutPath = { [P in keyof paths]: paths[P] extends { put: object } ? P : never }[keyof paths]
+type PathsWith<Method extends string> = {
+  [P in keyof paths]: paths[P] extends Record<Method, object> ? P : never
+}[keyof paths]
+type GetPath = PathsWith<'get'>
+type PostPath = PathsWith<'post'>
+type PutPath = PathsWith<'put'>
+type DeletePath = PathsWith<'delete'>
 
-type Answer<P extends GetPath> = paths[P] extends {
-  get: { responses: { 200: { content: { 'application/json': infer Body } } } }
-}
-  ? Body
+type Operation<P extends keyof paths, Method extends keyof paths[P]> = NonNullable<paths[P][Method]>
+type Json<T> = T extends { content: { 'application/json': infer Body } } ? Body : never
+type Answered<T, Status extends number> = T extends { responses: infer Responses }
+  ? Status extends keyof Responses
+    ? Json<Responses[Status]>
+    : never
   : never
-type PathParams<P extends GetPath> = paths[P] extends { get: { parameters: { path: infer Params } } } ? Params : never
+// A route with nothing to say answers 204.
+type Saved<T> = [Answered<T, 200>] extends [never] ? void : Answered<T, 200>
+type BodyOf<T> = T extends { requestBody?: infer Body } ? Json<NonNullable<Body>> : never
+type ParamsOf<T> = T extends { parameters: { path?: infer Params } } ? Params : never
 export type QueryOf<P extends GetPath> = paths[P] extends { get: { parameters: { query?: infer Query } } } ? Query : never
-type BodyOf<P extends PutPath> = paths[P] extends {
-  put: { requestBody?: { content: { 'application/json': infer Body } } }
-}
-  ? Body
-  : never
 
 export interface GetOptions<P extends GetPath> {
-  params?: PathParams<P>
+  params?: ParamsOf<Operation<P, 'get'>>
   query?: QueryOf<P>
   signal?: AbortSignal
 }
 
+export interface SendOptions<T> {
+  params?: ParamsOf<T>
+  /** Only checks the named inputs, and writes nothing. */
+  validateOnly?: string
+  signal?: AbortSignal
+}
+
 export interface Api {
-  get<P extends GetPath>(path: P, options?: GetOptions<P>): Promise<Answer<P>>
-  put<P extends PutPath>(path: P, body: BodyOf<P>): Promise<void>
+  get<P extends GetPath>(path: P, options?: GetOptions<P>): Promise<Answered<Operation<P, 'get'>, 200>>
+  post<P extends PostPath>(path: P, body: BodyOf<Operation<P, 'post'>>, options?: SendOptions<Operation<P, 'post'>>): Promise<Answered<Operation<P, 'post'>, 201>>
+  put<P extends PutPath>(path: P, body: BodyOf<Operation<P, 'put'>>, options?: SendOptions<Operation<P, 'put'>>): Promise<Saved<Operation<P, 'put'>>>
+  delete<P extends DeletePath>(path: P, options?: SendOptions<Operation<P, 'delete'>>): Promise<void>
 }
 
 export function createApi(apiBase: string, timeout = 20_000): Api {
@@ -72,26 +86,41 @@ export function createApi(apiBase: string, timeout = 20_000): Api {
     return { response, body }
   }
 
+  async function write(
+    method: string,
+    path: string,
+    content: unknown,
+    { params, validateOnly, signal }: SendOptions<object> = {},
+  ): Promise<unknown> {
+    const headers: Record<string, string> = {}
+    if (content !== undefined) {
+      headers['Content-Type'] = 'application/json'
+    }
+    if (validateOnly !== undefined) {
+      headers.Precognition = 'true'
+      headers['Precognition-Validate-Only'] = validateOnly
+    }
+    const init = { method, headers, body: content === undefined ? undefined : JSON.stringify(content) }
+    const { response, body } = await send(address(path, params, undefined), init, signal)
+    if (!response.ok || (body === undefined && response.status !== 204)) {
+      throw failure(response.status, body)
+    }
+
+    return body
+  }
+
   return {
-    async get<P extends GetPath>(path: P, { params, query, signal }: GetOptions<P> = {}): Promise<Answer<P>> {
+    async get(path, { params, query, signal } = {}) {
       const { response, body } = await send(address(path, params, query), {}, signal)
       if (response.ok && body !== undefined) {
-        return body as Answer<P>
+        return body as never
       }
 
       throw failure(response.status, body)
     },
-
-    async put<P extends PutPath>(path: P, content: BodyOf<P>): Promise<void> {
-      const { response, body } = await send(path, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(content),
-      })
-      if (!response.ok) {
-        throw failure(response.status, body)
-      }
-    },
+    post: (path, content, options) => write('POST', path, content, options as SendOptions<object>) as never,
+    put: (path, content, options) => write('PUT', path, content, options as SendOptions<object>) as never,
+    delete: (path, options) => write('DELETE', path, undefined, options as SendOptions<object>) as never,
   }
 }
 
