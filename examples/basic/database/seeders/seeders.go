@@ -3,7 +3,6 @@ package seeders
 
 import (
 	"context"
-	"crypto/rand"
 	"time"
 
 	laravel "go.laravel.com"
@@ -37,7 +36,7 @@ func stamp(ctx context.Context, row db.Values, ago time.Duration) db.Values {
 }
 
 func users(ctx context.Context) error {
-	password, err := hash.Make(ctx, rand.Text())
+	password, err := hash.Make(ctx, "password")
 	if err != nil {
 		return err
 	}
