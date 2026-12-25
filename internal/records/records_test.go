@@ -88,7 +88,7 @@ func TestOnlyThisPackageStartsAQuery(t *testing.T) {
 	// What the rest of the panel may use: nothing here reads a table.
 	harmless := map[string][]string{
 		"go.laravel.com/model": {"Builder", "CreatingHook", "KeyField", "Model"},
-		"go.laravel.com/db":    {"Asc", "ColumnName", "Desc", "Direction", "Fields", "NotFoundError", "TableName"},
+		"go.laravel.com/db":    {"Asc", "ColumnName", "Desc", "Direction", "Fields", "NotFoundError", "Query", "TableName", "Values"},
 	}
 
 	root := "../.."
