@@ -1,0 +1,361 @@
+package wheelhouse_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/eventtest"
+	"go.laravel.com/hash"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/middleware"
+	"go.laravel.com/model"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+	"go.laravel.com/webtest"
+
+	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+)
+
+const (
+	password = "secret-pass"
+	mismatch = "These credentials do not match our records."
+	noAccess = "You don&#39;t have access to this panel."
+)
+
+var csrfValue = regexp.MustCompile(`name="_token" value="([^"]*)"`)
+
+func hashed(t *testing.T, client *laraveltest.Client) string {
+	t.Helper()
+
+	out, err := hash.Make(client.Context(), password)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
+func account(t *testing.T, client *laraveltest.Client, email string, admin bool) testapp.User {
+	t.Helper()
+
+	user := testapp.User{Name: "Ana", Email: email, Password: hashed(t, client), IsAdmin: admin}
+	if err := model.Create(client.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+
+	return user
+}
+
+// enter posts the sign-in form. extra holds more names and values.
+func enter(client *laraveltest.Client, login, password string, extra ...string) *webtest.Response {
+	form := url.Values{"login": {login}, "password": {password}}
+	for i := 0; i+1 < len(extra); i += 2 {
+		form.Set(extra[i], extra[i+1])
+	}
+
+	return client.WithoutRedirects().WithHeader("Sec-Fetch-Site", "same-origin").Post("/admin/login", form)
+}
+
+func TestAGuestSignsInAndReturnsToThePage(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	ana := account(t, client, "ana@example.com", true)
+
+	client.WithoutRedirects().Get("/admin/posts?page=2").AssertRedirect("/admin/login")
+	page := client.Get("/admin/login")
+	page.AssertOK().AssertSeeHTML(`<h1`).AssertSee("Sign in").AssertDontSee("<script")
+	secured(t, page)
+
+	enter(client, " Ana@Example.com ", password).AssertRedirect("/admin/posts?page=2").AssertAuthenticatedAs(&ana)
+	client.Get("/admin").AssertOK()
+	client.WithoutRedirects().Get("/admin/login").AssertRedirect("/admin")
+}
+
+func TestAWrongPasswordAndAnUnknownLoginLookTheSame(t *testing.T) {
+	t.Parallel()
+
+	shown := func(login, secret string) string {
+		client := serve(t, open)
+		account(t, client, "ana@example.com", true)
+		client.Get("/admin/login")
+
+		enter(client, login, secret).AssertRedirect("/admin/login").AssertGuest()
+		page := client.Get("/admin/login")
+		page.AssertOK().AssertSee(mismatch).AssertSee(`value="` + login + `"`).AssertDontSee(secret)
+
+		out := strings.ReplaceAll(page.Body, login, "LOGIN")
+		out = csrfValue.ReplaceAllString(out, "TOKEN")
+
+		return htmlNonce.ReplaceAllString(out, "NONCE")
+	}
+
+	if wrong, unknown := shown("ana@example.com", "not-the-one"), shown("bob@example.com", password); wrong != unknown {
+		t.Fatalf("the pages differ:\n%s\n%s", wrong, unknown)
+	}
+}
+
+func TestSigningInWithoutAccessIsRefused(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", false)
+	events := eventtest.New(client)
+	client.Get("/admin/login")
+
+	enter(client, "ana@example.com", password).AssertRedirect("/admin/login").AssertGuest()
+
+	client.Get("/admin/login").AssertSee(noAccess)
+	if got := events.Dispatched[auth.LoggedIn[testapp.User]](); len(got) != 0 {
+		t.Errorf("signed in %d times", len(got))
+	}
+}
+
+func TestAnAbilityThatFailsNeverSignsIn(t *testing.T) {
+	t.Parallel()
+
+	down := errors.New("db down")
+	client := serve(t, func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return down }
+	}, laraveltest.Env(map[string]string{"APP_DEBUG": "false"}))
+	account(t, client, "ana@example.com", true)
+
+	enter(client, "ana@example.com", password).AssertInternalServerError().AssertReported(down).AssertGuest()
+}
+
+func TestAClosedPanelHasNoSignInPage(t *testing.T) {
+	t.Parallel()
+
+	closed := serve(t, func(*settings) {})
+	account(t, closed, "ana@example.com", true)
+	closed.Get("/admin/login").AssertForbidden().AssertDontSee("<form")
+	enter(closed, "ana@example.com", password).AssertForbidden().AssertGuest()
+
+	broken := serve(t, open, withMiddleware(func(m *laravel.Middleware) { m.Remove(middleware.EncryptCookies{}) }))
+	broken.Get("/admin/login").AssertInternalServerError().AssertDontSee("<form")
+}
+
+func TestSigningInNeedsTheSameSite(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+
+	client.WithHeader("Sec-Fetch-Site", "cross-site").
+		Post("/admin/login", url.Values{"login": {"ana@example.com"}, "password": {password}}).
+		AssertForbidden().AssertHeader("X-CSRF-Error", "token-mismatch").AssertGuest()
+
+	excluded := serve(t, open, withMiddleware(func(m *laravel.Middleware) {
+		m.Web.Remove(middleware.ValidateCSRFToken{})
+		m.Web.Append(middleware.ValidateCSRFToken{Except: []string{"admin/*"}})
+	}))
+	account(t, excluded, "ana@example.com", true)
+	enter(excluded, "ana@example.com", password).AssertInternalServerError().AssertGuest()
+}
+
+func TestAPageLeftOpenStillSignsIn(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	ana := account(t, client, "ana@example.com", true)
+
+	enter(client, "ana@example.com", password).AssertRedirect("/admin").AssertAuthenticatedAs(&ana)
+}
+
+// The framework keeps the last address in the session too, so a cookie has no
+// room for a second copy of a long one.
+func TestALongAddressDoesNotOverflowACookieSession(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, laraveltest.Env(map[string]string{"SESSION_DRIVER": "cookie"}))
+	account(t, client, "ana@example.com", true)
+	client.WithoutRedirects().Get("/admin/posts?page=2").AssertRedirect("/admin/login")
+
+	client.WithoutRedirects().Get("/admin/posts?q=" + strings.Repeat("a", 1200)).AssertRedirect("/admin/login")
+	client.Get("/admin/login").AssertOK()
+
+	enter(client, "ana@example.com", password).AssertAuthenticated()
+}
+
+func TestALongAddressForgetsTheEarlierOne(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+	client.WithoutRedirects().Get("/admin/posts?page=2").AssertRedirect("/admin/login")
+	client.WithoutRedirects().Get("/admin/posts?q=" + strings.Repeat("a", 600)).AssertRedirect("/admin/login")
+
+	enter(client, "ana@example.com", password).AssertRedirect("/admin")
+}
+
+var intendedRoutes = laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+	options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+		route.Get("/host/intend", func(r *web.Request) *web.Response {
+			r.Session().Put("url.intended", "/host")
+
+			return web.Text("kept")
+		})
+		route.Get("/host/intended", func(r *web.Request) *web.Response {
+			value, _ := r.Session().Value[string]("url.intended")
+
+			return web.Text(value)
+		})
+		route.Get("/host/session", func(r *web.Request) *web.Response { return web.Text(r.Session().ID()) })
+	}
+})
+
+func TestTheApplicationsIntendedPageIsLeftAlone(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, intendedRoutes)
+	account(t, client, "ana@example.com", true)
+	client.Get("/host/intend")
+	client.WithoutRedirects().Get("/admin/posts").AssertRedirect("/admin/login")
+
+	enter(client, "ana@example.com", password).AssertRedirect("/admin/posts")
+
+	if got := client.Get("/host/intended").Body; got != "/host" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestBrokenTextIsAnOrdinaryRefusal(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+
+	for name, login := range map[string]string{"a NUL byte": "a\x00b", "broken UTF-8": "a\xffb"} {
+		client.Get("/admin/login")
+		enter(client, login, password).AssertRedirect("/admin/login").AssertGuest()
+		if page := client.Get("/admin/login"); page.Status != http.StatusOK || !strings.Contains(page.Body, mismatch) {
+			t.Errorf("%s: got %d: %s", name, page.Status, page.Body)
+		}
+	}
+
+	enter(client, strings.Repeat("a", 10_000), password).AssertRedirect("/admin/login").AssertGuest()
+	client.Get("/admin/login").AssertSee("The email field must not be greater than 255 characters.")
+}
+
+func TestTheLoginColumnIsTheApplications(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, withMiddleware(func(m *laravel.Middleware) {
+		m.Web.Append(auth.Session[testapp.User]{Username: "name"})
+	}))
+	account(t, client, "ana@example.com", true)
+
+	page := client.Get("/admin/login")
+	page.AssertSee(">Name</label>").AssertSee(`type="text"`).AssertDontSee(`type="email"`)
+
+	enter(client, "Ana", password).AssertRedirect("/admin").AssertAuthenticated()
+}
+
+// member is a user without a remember_token column.
+type member struct {
+	model.Model
+	ID       int64
+	Name     string
+	Email    string
+	Password string
+	IsAdmin  bool
+}
+
+func (member) TableName() string         { return "users" }
+func (m member) AuthIdentifier() string  { return strconv.FormatInt(m.ID, 10) }
+func (m member) AuthPassword() string    { return m.Password }
+func (member) AuthRememberToken() string { return "" }
+
+func forMembers(t *testing.T) (*laraveltest.Client, member) {
+	t.Helper()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *wheelhouse.Config[member]) {
+		cfg.CanAccess = func(context.Context, *member) error { return nil }
+	}))
+	user := member{Name: "Ana", Email: "ana@example.com", Password: hashed(t, client)}
+	if err := model.Create(client.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+
+	return client, user
+}
+
+func TestKeepMeSignedIn(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		extra []string
+		kept  bool
+	}{
+		"ticked":   {[]string{"remember", "1"}, true},
+		"unticked": {nil, false},
+	} {
+		client := serve(t, open)
+		account(t, client, "ana@example.com", true)
+		client.Get("/admin/login").AssertSee("Keep me signed in").AssertSee(`name="remember"`)
+
+		res := enter(client, "ana@example.com", password, test.extra...)
+		if test.kept {
+			res.AssertCookiePresent("remember_web")
+		} else {
+			res.AssertCookieMissing("remember_web")
+		}
+
+		// The session is over by then.
+		after := client.Travel(3 * time.Hour).WithoutRedirects().Get("/admin")
+		if want := map[bool]int{true: http.StatusOK, false: http.StatusFound}[test.kept]; after.Status != want {
+			t.Errorf("%s: got %d, want %d", name, after.Status, want)
+		}
+	}
+
+	client, user := forMembers(t)
+	client.Get("/admin/login").AssertSee("Sign in").AssertDontSee("Keep me signed in").AssertDontSee(`name="remember"`)
+	enter(client, "ana@example.com", password, "remember", "1").
+		AssertRedirect("/admin").AssertCookieMissing("remember_web").AssertAuthenticatedAs(&user)
+}
+
+func TestTheSessionChangesOnSigningIn(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, intendedRoutes)
+	account(t, client, "ana@example.com", true)
+	before := client.Get("/host/session").Body
+	token := csrfValue.FindStringSubmatch(client.Get("/admin/login").Body)
+
+	enter(client, "ana@example.com", password).AssertAuthenticated()
+
+	after := client.Get("/host/session").Body
+	if before == "" || before == after {
+		t.Errorf("the session ID stayed %q", after)
+	}
+	if token == nil || strings.Contains(client.Get("/admin").Body, token[1]) {
+		t.Errorf("the token %v was kept", token)
+	}
+}
+
+func TestTheSignInPageIsTranslated(t *testing.T) {
+	t.Parallel()
+
+	translations := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Translations = fstest.MapFS{"es.json": {Data: []byte(`{
+			"Sign in":"Acceder","Email":"Correo","Password":"Clave","Keep me signed in":"Seguir dentro"}`)}}
+	})
+	client := serve(t, open, translations, laraveltest.Env(map[string]string{"APP_LOCALE": "es"}))
+
+	page := client.Get("/admin/login")
+
+	page.AssertOK().AssertSee("Acceder").AssertSee("Correo").AssertSee("Clave").AssertSee("Seguir dentro").
+		AssertDontSee("Sign in").AssertDontSee(">Email<").AssertDontSee("Password").AssertDontSee("Keep me")
+}
