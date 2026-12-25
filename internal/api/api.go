@@ -74,6 +74,7 @@ type Cell struct {
 	Label    string  `json:"label,omitempty" description:"What a badge says."`
 	Tone     string  `json:"tone,omitempty" enum:"neutral,positive,warning,negative,info"`
 	Currency string  `json:"currency,omitempty" description:"Money's value is in the currency's minor units."`
+	Decimals *int    `json:"decimals,omitempty" description:"How many of the value's digits are decimals, where that isn't ISO 4217's number."`
 }
 
 type ResourceRequest struct {
