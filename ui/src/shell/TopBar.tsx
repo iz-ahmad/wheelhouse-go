@@ -1,6 +1,5 @@
-import { Dialog } from '@base-ui/react/dialog'
 import { ChevronRightIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { useLocation } from 'wouter'
 import type { NavigationItem } from '../api/queries'
 import { m } from '../messages'
@@ -11,19 +10,30 @@ interface Props {
   items: NavigationItem[]
   collapsed: boolean
   onCollapse: (collapsed: boolean) => void
+  menu: { open: boolean; button: Ref<HTMLButtonElement>; onOpen: () => void; onIntent: () => void }
   children: ReactNode
 }
 
-export function TopBar({ items, collapsed, onCollapse, children }: Props) {
+export function TopBar({ items, collapsed, onCollapse, menu, children }: Props) {
   const [location] = useLocation()
   const current = items.find((item) => samePath(location, `/${item.slug}`))
   const Toggle = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon
 
   return (
     <header className="flex min-h-13 items-center gap-2 border-b border-line px-3">
-      <Dialog.Trigger className={`${buttonClass('quiet')} lg:hidden`} aria-label={m('openMenu')}>
+      <button
+        ref={menu.button}
+        type="button"
+        className={`${buttonClass('quiet')} lg:hidden`}
+        aria-label={m('openMenu')}
+        aria-haspopup="dialog"
+        aria-expanded={menu.open}
+        onPointerEnter={menu.onIntent}
+        onFocus={menu.onIntent}
+        onClick={menu.onOpen}
+      >
         <MenuIcon aria-hidden="true" className="size-4" />
-      </Dialog.Trigger>
+      </button>
       <Button
         variant="quiet"
         className="max-lg:hidden"
