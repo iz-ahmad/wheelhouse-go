@@ -5,6 +5,7 @@ package conditions
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"go.laravel.com/numeric"
 
@@ -99,12 +100,18 @@ func holds(c spec.Condition, read func(string) string) bool {
 	}
 }
 
-// Numbers by size; anything else as text, which orders ISO dates.
+// Numbers by size, date-times by the instant, and anything else as text, which
+// orders ISO dates.
 func order(a, b string) int {
 	x, errX := numeric.Parse(a)
 	y, errY := numeric.Parse(b)
 	if errX == nil && errY == nil {
 		return x.Cmp(y)
+	}
+	from, errFrom := time.Parse(time.RFC3339Nano, a)
+	to, errTo := time.Parse(time.RFC3339Nano, b)
+	if errFrom == nil && errTo == nil {
+		return from.Compare(to)
 	}
 
 	return strings.Compare(a, b)
