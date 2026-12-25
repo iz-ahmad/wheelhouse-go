@@ -79,11 +79,14 @@ export async function settled(page: Page): Promise<void> {
 }
 
 export async function expectAccessible(page: Page): Promise<void> {
+  // Something may appear while axe measures, and would be measured half faded.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await settled(page)
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze()
 
+  await page.emulateMedia({ reducedMotion: null })
   expect(results.violations).toEqual([])
 }
 
