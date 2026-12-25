@@ -287,3 +287,61 @@ test('a record that didn’t load can be tried again', async ({ page, problems }
 
   await expect(textbox(page, /^Name/)).toBeVisible()
 })
+
+test('every field sits on a card, and no card in a card', async ({ page }) => {
+  const server = process.env.E2E_OPEN_URL as string
+  for (const [path, who] of [['/products/1', 'admin'], ['/products/new', 'admin'], ['/suppliers/new', 'admin'], ['/users/1', 'support']] as const) {
+    await open(page, server, path, who)
+    await expect(page.locator('main :is(input, select, dd)').first()).toBeAttached()
+
+    const bare = () =>
+      page.locator('main :is(input, select, textarea, dd, [role=combobox])').evaluateAll((all) =>
+        all.filter((one) => !one.closest('[data-card], [aria-hidden=true]')).map((one) => one.outerHTML),
+      )
+
+    // The picker takes its button's place once its script is here.
+    await expect.poll(bare, path).toEqual([])
+    await expect(page.locator('[data-card] [data-card]'), path).toHaveCount(0)
+  }
+})
+
+test('a yes-or-no field is a switch', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/suppliers/new')
+  const active = page.getByRole('switch', { name: 'Active' })
+  await expect(active).toBeVisible()
+  await active.setChecked(false)
+
+  await active.press('Space')
+  await expect(active).toBeChecked()
+  await page.getByText('Active', { exact: true }).click()
+  await expect(active).not.toBeChecked()
+  await active.click()
+  await textbox(page, /^Name/).fill('North Mill')
+  await textbox(page, /email/i).fill('hello@example.com')
+  await textbox(page, /^Country/).fill('SE')
+  await button(page, 'Create').click()
+
+  await expect(heading(page, 'North Mill')).toBeVisible()
+  await page.reload()
+  await expect(active).toBeChecked()
+})
+
+test('controls can be seen in high contrast', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit has no forced colors')
+  const server = process.env.E2E_OPEN_URL as string
+  await page.emulateMedia({ forcedColors: 'active' })
+  await open(page, server, '/suppliers/new')
+
+  await expect(page.getByRole('switch', { name: 'Active' })).toHaveCSS('appearance', 'auto')
+
+  await open(page, server, '/products/1')
+  await textbox(page, /^Name/).focus()
+  await expect(textbox(page, /^Name/)).toHaveCSS('outline-style', 'solid')
+  const line = page.locator('[data-tab-line]')
+  await expect(line).toBeVisible()
+  const [painted, behind] = await line.evaluate((element) => [
+    getComputedStyle(element).backgroundColor,
+    getComputedStyle(element.closest('[data-card]') as Element).backgroundColor,
+  ])
+  expect(painted).not.toBe(behind)
+})
