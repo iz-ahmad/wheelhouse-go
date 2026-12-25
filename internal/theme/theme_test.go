@@ -55,13 +55,17 @@ func TestEveryAccentIsReadable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for name, pair := range map[string][2]string{
-			"text on the light tone": {tones.OnLight, tones.Light},
-			"the light tone on page": {tones.Light, "#ffffff"},
-			"text on the dark tone":  {tones.OnDark, tones.Dark},
-			"the dark tone on page":  {tones.Dark, "#18181b"},
+		for name, pair := range map[string]struct {
+			a, b string
+			want float64
+		}{
+			"text on the light tone":   {tones.OnLight, tones.Light, 4.5},
+			"the light tone on a card": {tones.Light, "#ffffff", 4.5},
+			"text on the dark tone":    {tones.OnDark, tones.Dark, 4.5},
+			"the dark tone on a card":  {tones.Dark, "#18181b", 2},
+			"the dark mark on a card":  {tones.DarkMark, "#18181b", 4.5},
 		} {
-			if got := contrast(t, pair[0], pair[1]); got < 4.5 {
+			if got := contrast(t, pair.a, pair.b); got < pair.want {
 				t.Errorf("%s: %s is %.2f (%v)", accent, name, got, pair)
 			}
 		}
@@ -75,6 +79,24 @@ func TestAReadableAccentIsKept(t *testing.T) {
 
 	if err != nil || tones.Light != "#0f766e" || tones.OnLight != "#ffffff" {
 		t.Errorf("got %+v, %v", tones, err)
+	}
+}
+
+func TestADarkButtonKeepsTheBrandsColorWhereItStandsOut(t *testing.T) {
+	t.Parallel()
+
+	tones, err := theme.Accent("#4F46E5")
+	want := theme.Tones{Light: "#4f46e5", OnLight: "#ffffff", Dark: "#4f46e5", OnDark: "#ffffff", DarkMark: "#7771eb"}
+	if err != nil || tones != want {
+		t.Errorf("got %+v, %v, want %+v", tones, err, want)
+	}
+
+	// Too dark to stand out, or too bright for white text.
+	for _, accent := range []string{"#1e3a8a", "#000000", "#7f1d1d", "#ffff00"} {
+		tones, err := theme.Accent(accent)
+		if err != nil || tones.Dark != tones.DarkMark || tones.OnDark != "#18181b" {
+			t.Errorf("%s: got %+v, %v", accent, tones, err)
+		}
 	}
 }
 

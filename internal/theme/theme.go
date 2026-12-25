@@ -9,45 +9,55 @@ import (
 	"strconv"
 )
 
-// Tones is an accent for each theme, with the color of text on it.
-type Tones struct{ Light, OnLight, Dark, OnDark string }
+// Tones is an accent for each theme, with the color of text on it. DarkMark is
+// the accent for what has to be seen on a dark card, such as an icon.
+type Tones struct{ Light, OnLight, Dark, OnDark, DarkMark string }
 
-// The pages' background in each theme.
+// The cards' background in each theme.
 const (
-	lightPage = "#ffffff"
-	darkPage  = "#18181b"
+	lightCard = "#ffffff"
+	darkCard  = "#18181b"
 )
 
-// The lowest contrast WCAG AA allows for text.
-const readable = 4.5
+const (
+	// The lowest contrast WCAG AA allows for text.
+	readable = 4.5
+	// What sets a button apart from the card.
+	distinct = 2
+)
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 type rgb [3]float64
 
 // Accent darkens the color for the light theme and lightens it for the dark
-// one, only as far as reading needs.
+// one, only as far as reading needs. A dark button keeps the color itself where
+// white text reads on it and it stands out.
 func Accent(hex string) (Tones, error) {
 	if !hexColor.MatchString(hex) {
 		return Tones{}, errors.New("theme: a color is # and six hex digits")
 	}
 	color := parse(hex)
+	light := toward(color, parse("#000000"), parse(lightCard))
+	mark := toward(color, parse("#ffffff"), parse(darkCard))
 
-	return Tones{
-		Light: toward(color, parse("#000000"), parse(lightPage)), OnLight: lightPage,
-		Dark: toward(color, parse("#ffffff"), parse(darkPage)), OnDark: darkPage,
-	}, nil
+	tones := Tones{Light: light, OnLight: lightCard, Dark: mark, OnDark: darkCard, DarkMark: mark}
+	if light == write(color) && contrast(color, parse(darkCard)) >= distinct {
+		tones.Dark, tones.OnDark = light, lightCard
+	}
+
+	return tones, nil
 }
 
-// toward mixes color with end until it can be read on page. Black on the light
-// page and white on the dark one always can.
-func toward(color, end, page rgb) string {
+// toward mixes color with end until it can be read on card. Black on the light
+// card and white on the dark one always can.
+func toward(color, end, card rgb) string {
 	for step := range 101 {
 		var mixed rgb
 		for i := range mixed {
 			mixed[i] = math.Round(color[i] + (end[i]-color[i])*float64(step)/100)
 		}
-		if contrast(mixed, page) >= readable {
+		if contrast(mixed, card) >= readable {
 			return write(mixed)
 		}
 	}
