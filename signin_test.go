@@ -669,6 +669,22 @@ func TestARefusedUserCanSignOut(t *testing.T) {
 	hidden.Get("/admin").AssertNotFound().AssertDontSee("Sign out")
 }
 
+// A form may only lead to this site, and the application's login page may lead
+// to another one, so signing out doesn't redirect there.
+func TestSigningOutBesideTheApplicationsLoginPage(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, theirLogin)
+	account(t, client, "ana@example.com", true)
+	client.Get("/host/enter")
+	client.Get("/admin").AssertOK()
+
+	res := signOut(client)
+
+	res.AssertOK().AssertGuest().AssertSee("You&#39;ve signed out.").AssertSeeHTML(`<a href="/admin/login"`)
+	secured(t, res)
+}
+
 // guard reads the user from the database on every request, as a token would name one.
 var guard = withMiddleware(func(m *laravel.Middleware) {
 	m.Web.Append(auth.Via(func(r *web.Request) (*testapp.User, error) {
