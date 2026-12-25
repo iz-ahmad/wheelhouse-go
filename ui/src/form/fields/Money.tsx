@@ -1,4 +1,5 @@
 import { m } from '../../messages'
+import { SelectBox } from '../../ui/SelectBox'
 import { common, type ControlProps } from './control'
 import { NumberInput } from './Number'
 
@@ -30,7 +31,7 @@ export function Money(props: ControlProps) {
       {/* The input's own class is full width, so its box sets the size. */}
       <div className="w-24 shrink-0">
         {codes ? (
-          <select {...currency} onChange={(event) => onChange(name, event.target.value)}>
+          <SelectBox {...currency} onChange={(event) => onChange(name, event.target.value)}>
             {chosen === '' && <option value="">—</option>}
             {/* A record may hold a code the form no longer offers. */}
             {chosen !== '' && !codes.includes(chosen) && <option value={chosen}>{chosen}</option>}
@@ -39,7 +40,7 @@ export function Money(props: ControlProps) {
                 {code}
               </option>
             ))}
-          </select>
+          </SelectBox>
         ) : (
           <input
             {...currency}
