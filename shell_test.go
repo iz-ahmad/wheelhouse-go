@@ -8,10 +8,13 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
+
+	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 )
 
 var (
@@ -31,6 +34,8 @@ type settingsOnPage struct {
 	Messages map[string]string `json:"messages"`
 	SignIn   string            `json:"signIn"`
 	SignOut  string            `json:"signOut"`
+	// NoticeFor is in milliseconds, and 0 keeps a notice open.
+	NoticeFor int64 `json:"noticeFor"`
 }
 
 func onPage(t *testing.T, body string) settingsOnPage {
@@ -181,4 +186,30 @@ func TestTheTextAroundTheInterfaceIsTranslated(t *testing.T) {
 	signedIn(t, client, false).Get("/admin").AssertForbidden().AssertSee("No tienes acceso a este panel.")
 
 	signedIn(t, client, true).Get("/admin").AssertOK().AssertSee("Cargando…").AssertSee("Activa JavaScript.")
+}
+
+func TestThePageSaysHowLongANoticeStays(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		set  wheelhouse.Notices
+		want int64
+	}{
+		"by default":             {wheelhouse.Notices{}, 4000},
+		"a time of its own":      {wheelhouse.Notices{Duration: 8 * time.Second}, 8000},
+		"kept open":              {wheelhouse.Notices{KeepOpen: true}, 0},
+		"kept open, with a time": {wheelhouse.Notices{Duration: 2 * time.Second, KeepOpen: true}, 0},
+	} {
+		client := signedIn(t, serve(t, func(cfg *settings) {
+			open(cfg)
+			cfg.Notices = test.set
+		}), true)
+
+		res := client.Get("/admin")
+		res.AssertOK()
+
+		if got := onPage(t, res.Body).NoticeFor; got != test.want {
+			t.Errorf("%s: got %d, want %d", name, got, test.want)
+		}
+	}
 }
