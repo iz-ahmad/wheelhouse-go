@@ -2,6 +2,7 @@ package testapp
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strconv"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
+	"go.laravel.com/web"
 )
 
 type User struct {
@@ -136,6 +138,9 @@ func (g *Gadget) Creating(context.Context) error {
 }
 
 func (g *Gadget) Updating(_ context.Context, values db.Values) error {
+	if g.Name == "locked" {
+		return web.Errorf(423, "This one is locked.")
+	}
 	values["trail"] = g.Trail + " updating"
 
 	return nil
@@ -147,6 +152,16 @@ func (g *Gadget) Deleting(context.Context) error {
 	}
 
 	return nil
+}
+
+// Part is held to its category and to its check by the database.
+type Part struct {
+	model.Model
+	ID         int64
+	CategoryID int64
+	Name       string
+	Qty        int64
+	Category   *Category `model:"belongs_to"`
 }
 
 // Fee is money in a small integer, so that an amount can be too large for it.
@@ -167,4 +182,5 @@ type Meeting struct {
 	Fee      Fee `db:",embed"`
 	Online   *bool
 	Deposit  *int64
+	Alias    sql.NullString
 }
