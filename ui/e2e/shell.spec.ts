@@ -31,7 +31,8 @@ test('the shell loads its interface once, compressed', async ({ page }) => {
   const encodings: (string | undefined)[] = []
   page.on('request', (request) => requested.push(new URL(request.url()).pathname))
   page.on('response', (response) => {
-    if (new URL(response.url()).pathname.startsWith('/admin/assets/')) {
+    // A font is compressed by its own format.
+    if (/^\/admin\/assets\/.*\.(js|css)$/.test(new URL(response.url()).pathname)) {
       encodings.push(response.headers()['content-encoding'])
     }
   })
@@ -182,6 +183,16 @@ test('a collapsed sidebar stays collapsed, and still names its links', async ({ 
   await expect(page.getByRole('tooltip').or(page.locator('[data-tooltip]'))).toHaveText('Customers')
   await expectAccessible(page)
   await shot(page, 'shell', 'collapsed')
+  const boxes = async () => [(await customers.boundingBox())!, (await page.locator('[data-tooltip]').boundingBox())!] as const
+  const [link, beside] = await boxes()
+  expect(beside.x).toBeGreaterThanOrEqual(link.x + link.width)
+  await page.mouse.move(600, 400)
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  await customers.hover()
+  await expect(page.locator('[data-tooltip]')).toBeVisible()
+  const [mirrored, before] = await boxes()
+  expect(before.x + before.width).toBeLessThanOrEqual(mirrored.x)
+  await page.evaluate(() => (document.documentElement.dir = 'ltr'))
   await page.getByRole('button', { name: 'Expand sidebar' }).click()
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
 })
