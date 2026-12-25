@@ -91,10 +91,15 @@ export function useDraft({ draftKey, state, together, labels }: Options) {
       drop()
       setOffered(null)
     },
-    /** What the form holds is saved. */
+    /** What the form holds is saved. A draft not yet answered stays. */
     forget: () => {
-      forgotten.current = latest.current.state.values
+      const now = latest.current
+      forgotten.current = now.state.values
+      if (now.offered && !Object.entries(now.offered.values).every(([name, value]) => sameValue(value, now.state.values[name]))) {
+        return
+      }
       drop()
+      setOffered(null)
     },
   }
 }
