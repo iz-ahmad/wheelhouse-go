@@ -212,6 +212,8 @@ export interface components {
             blank_on_new: boolean;
             /** @description What an amount may be in; absent for any. */
             currencies?: components["schemas"]["ApiCurrency"][];
+            /** @description The input that takes an amount's currency. */
+            currency_input?: string;
             /** @description What a new record starts with. */
             default?: null | string;
             help: string;
