@@ -28,7 +28,11 @@ func (Customers) Table() []column.Column {
 
 func (Customers) Policy() policy.Policy {
 	return policy.For[models.User, models.Customer]{
-		ViewAny: policies.ViewAnyCustomer,
+		ViewAny: policies.Staff,
+		View:    policies.Any[models.Customer](policies.Staff),
+		Create:  policies.Staff,
+		Update:  policies.Any[models.Customer](policies.Staff),
+		Delete:  policies.Any[models.Customer](policies.Admins),
 		Scope:   policies.VisibleCustomers,
 	}
 }
