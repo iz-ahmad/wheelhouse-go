@@ -104,8 +104,8 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 	panel = panel.Middleware(guard)
 
 	for _, s := range p.screens {
-		if s.CreateOff != "" {
-			slog.Warn("wheelhouse: records can't be created.", "resource", s.Slug, "reason", s.CreateOff)
+		if why := s.CreateWarning(); why != "" {
+			slog.Warn("wheelhouse: records can't be created.", "resource", s.Slug, "reason", why)
 		}
 	}
 
