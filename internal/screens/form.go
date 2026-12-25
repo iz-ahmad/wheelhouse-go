@@ -11,9 +11,11 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/numeric"
 
+	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/conditions"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+	"github.com/iz-ahmad/wheelhouse-go/layout"
 )
 
 // Form is a resource's form, tied to the model. Fields are in reading order,
@@ -49,17 +51,24 @@ func call(f spec.Field) string {
 	return fmt.Sprintf("field.%s(%q)", fieldConstructors[f.Kind], f.Name)
 }
 
-// form ties the resource's form to the model.
+// form ties the resource's form, written or derived, to the model.
 func (b builder) form(s *Screen, built []*Screen) {
+	var node layout.Node
 	written, ok := b.resource.(formed)
-	if !ok {
-		return
-	}
-	node := written.Form()
-	if node == nil {
-		b.add("Form: it returns nil.", "Return a layout, or remove the method.")
+	if ok {
+		if node = written.Form(); node == nil {
+			b.add("Form: it returns nil.", "Return a layout, or remove the method.")
 
-		return
+			return
+		}
+	} else {
+		fields := b.startingFields(s, built)
+		if len(fields) == 0 {
+			s.CreateOff = "it has no field to fill in."
+
+			return
+		}
+		node = arrange(fields)
 	}
 	root := node.Node()
 
@@ -93,9 +102,34 @@ func (b builder) form(s *Screen, built []*Screen) {
 	}
 	b.conditions(form, inputs)
 	b.units(s, form)
+	if _, table := b.resource.(tabled); ok && !table {
+		matchColumns(s, form)
+	}
 	form.Root = root
 	s.Form = form
-	s.CreateOff = b.createOff(form, false)
+	s.CreateOff = b.createOff(form, !ok)
+}
+
+// startingFields is the derived form of a resource, trimmed as it says.
+func (b builder) startingFields(s *Screen, built []*Screen) []field.Field {
+	var table []Column
+	if _, ok := b.resource.(tabled); ok {
+		table = s.Columns
+	}
+	fields := derivedFields(b.model, func(t reflect.Type) *Screen {
+		at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Type == t })
+		if at < 0 {
+			return nil
+		}
+
+		return built[at]
+	}, table)
+	if t, ok := b.resource.(trimmed); ok {
+		except, only := t.Trim()
+		fields = b.trimFields(fields, except, only)
+	}
+
+	return fields
 }
 
 // walk checks the layout and collects its fields in reading order.
