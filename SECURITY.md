@@ -26,6 +26,9 @@ Every secure default is listed here with the test that proves it.
 | A resource with no policy stops startup, unless `Config.AllowAll` opens it to everyone who may open the panel | `TestAResourceNeedsAPolicy` |
 | A policy that doesn't say which records are visible stops startup | `TestAResourceNeedsAPolicy` |
 | A policy without `ViewAny` refuses everyone | `TestAPolicyAsksTheApplicationsAbilities` |
+| Viewing, creating, updating and deleting a record are each refused without their own ability, and a failing one is an error | `TestARecordsAbilities`, `TestCreatingIsItsOwnAbility`, `TestAllowAllAllowsEveryOperation` |
+| A form never writes a key, a timestamp or a column named like a secret | `TestEveryMistakeInAFormSaysHowToFixIt`, `TestADerivedFormNeverOffersASecret` |
+| A record picker needs the related model's resource, so its policy decides what is offered | `TestEveryMistakeInAFormSaysHowToFixIt`, `TestAForeignKeyWithoutAResourceIsLeftOut` |
 | A column named like a secret, or encrypted, is never on a screen, derived or written | `TestEveryCommonSecretNameIsSecret`, `TestDerivedScreensNeverNameASecretColumn`, `TestEveryMistakeInAResourceSaysHowToFixIt` |
 | A model whose key is named like a secret stops startup | `TestASecretKeyStopsStartup` |
 | A method of a resource that Go would never call stops startup, so a policy can't be lost silently | `TestAMethodGoNeverCallsStopsStartup` |
