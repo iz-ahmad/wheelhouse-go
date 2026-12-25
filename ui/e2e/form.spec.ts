@@ -8,7 +8,7 @@ async function open(page: Page, server: string, path: string, who: Who = 'admin'
   await page.goto(`${server}/admin${path}`)
 }
 
-const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: false })
 const textbox = (page: Page, name: RegExp) => page.getByRole('textbox', { name })
 const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name })
@@ -255,8 +255,21 @@ test('a resource that can’t be created says so', async ({ page }) => {
 
   await expect(heading(page, "You can't create Users")).toBeVisible()
   await expect(button(page, 'Create')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).not.toContainText('create')
   await expectAccessible(page)
   await shot(page, 'form', 'creating_off')
+})
+
+test('a record the user may not view says so, outside the breadcrumb', async ({ page, problems }) => {
+  problems.allowConsole(/status of 403/)
+  // The policy refuses this one record of a resource that is in the menu.
+  await page.route('**/resources/products/records/1', (route) => route.fulfill({ status: 403, json: { message: 'No.' } }))
+  await signIn(page, 'admin')
+  await page.goto('/admin/products/1')
+
+  await expect(heading(page, /^You can.t open/)).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Products')
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).not.toContainText('open')
 })
 
 test('a record that didn’t load can be tried again', async ({ page, problems }) => {
