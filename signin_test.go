@@ -587,3 +587,129 @@ func TestARequestGuardKeepsTheNotice(t *testing.T) {
 	client.Get("/admin/login").AssertNotFound()
 	enter(client, "ana@example.com", password).AssertNotFound().AssertGuest()
 }
+
+func signOut(client *laraveltest.Client) *webtest.Response {
+	return client.WithoutRedirects().WithHeader("Sec-Fetch-Site", "same-origin").Post("/admin/logout", nil)
+}
+
+func TestSigningOut(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	ana := account(t, client, "ana@example.com", true)
+	in := enter(client, "ana@example.com", password, "remember", "1")
+	kept := in.Cookie("remember_web")
+	if kept == nil {
+		t.Fatal("no remember cookie")
+	}
+
+	signOut(client).AssertRedirect("/admin/login").AssertCookieExpired("remember_web").AssertGuest()
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
+
+	stolen := client.NewBrowser()
+	stolen.SetCookie("remember_web", kept.Value)
+	stolen.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
+	var after testapp.User
+	if err := stored(client, &after, ana.ID); err != nil || after.AuthRememberToken() == "" {
+		t.Errorf("the token wasn't changed: %q, %v", after.AuthRememberToken(), err)
+	}
+}
+
+func stored(client *laraveltest.Client, into *testapp.User, id int64) error {
+	found, err := model.Query[testapp.User]().Where("id", "=", id).First(client.Context())
+	*into = found
+
+	return err
+}
+
+func TestSigningOutWithoutARememberColumn(t *testing.T) {
+	t.Parallel()
+
+	client, user := forMembers(t)
+	enter(client, "ana@example.com", password).AssertAuthenticatedAs(&user)
+
+	signOut(client).AssertRedirect("/admin/login").AssertGuest()
+}
+
+func TestSigningOutNeedsAPostFromThisSite(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	ana := account(t, client, "ana@example.com", true)
+	enter(client, "ana@example.com", password)
+
+	client.Get("/admin/logout").AssertAuthenticatedAs(&ana)
+	client.WithHeader("Sec-Fetch-Site", "cross-site").Post("/admin/logout", nil).
+		AssertForbidden().AssertHeader("X-CSRF-Error", "token-mismatch")
+	client.Get("/admin").AssertOK().AssertAuthenticatedAs(&ana)
+}
+
+func TestAGuestSigningOutIsSentToSignIn(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+
+	signOut(client).AssertRedirect("/admin/login").AssertGuest()
+}
+
+func TestARefusedUserCanSignOut(t *testing.T) {
+	t.Parallel()
+
+	client := signedIn(t, serve(t, open), false)
+
+	page := client.Get("/admin")
+	page.AssertForbidden().AssertSee("Signed in as Ana (ana@example.com).").
+		AssertSee(`action="/admin/logout"`).AssertSee(`name="_token"`).AssertSee("Sign out")
+	secured(t, page)
+	signOut(client).AssertRedirect("/admin/login").AssertGuest()
+
+	hidden := signedIn(t, serve(t, func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return auth.DenyAsNotFound() }
+	}), false)
+	hidden.Get("/admin").AssertNotFound().AssertDontSee("Sign out")
+}
+
+// guard reads the user from the database on every request, as a token would name one.
+var guard = withMiddleware(func(m *laravel.Middleware) {
+	m.Web.Append(auth.Via(func(r *web.Request) (*testapp.User, error) {
+		users, err := model.Query[testapp.User]().Limit(1).Get(r)
+		if err != nil || len(users) == 0 {
+			return nil, err
+		}
+
+		return &users[0], nil
+	}).Optional())
+})
+
+func TestBehindARequestGuardThereIsNoSignOut(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, guard)
+	account(t, client, "ana@example.com", false)
+
+	client.Get("/admin").AssertForbidden().AssertDontSee("Sign out").AssertDontSee("<form")
+	signOut(client).AssertNotFound()
+}
+
+func TestThePageKnowsWhereToSignInAndOut(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		with            []laraveltest.Option
+		signIn, signOut string
+	}{
+		"the panel's page":                  {nil, "/admin/login", "/admin/logout"},
+		"the application's page":            {[]laraveltest.Option{theirLogin}, "/admin/login", "/admin/logout"},
+		"a request guard":                   {[]laraveltest.Option{guard}, "", ""},
+		"a request guard with a login page": {[]laraveltest.Option{guard, theirLogin}, "/admin/login", ""},
+	} {
+		client := serve(t, open, test.with...)
+		user := account(t, client, "ana@example.com", true)
+
+		got := onPage(t, client.ActingAs(&user).Get("/admin").Body)
+
+		if got.SignIn != test.signIn || got.SignOut != test.signOut {
+			t.Errorf("%s: got %q and %q", name, got.SignIn, got.SignOut)
+		}
+	}
+}
