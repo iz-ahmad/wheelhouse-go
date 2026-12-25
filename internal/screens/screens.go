@@ -189,6 +189,15 @@ func (s *Screen) MayDelete(ctx context.Context, record any) error {
 	return s.open()
 }
 
+// CreateWarning is CreateOff for a resource that would otherwise create.
+func (s *Screen) CreateWarning() string {
+	if s.Policy != nil && !s.Policy.Has("create") {
+		return ""
+	}
+
+	return s.CreateOff
+}
+
 // MayCreate also refuses a resource whose form can't make a whole record.
 func (s *Screen) MayCreate(ctx context.Context) error {
 	switch {
