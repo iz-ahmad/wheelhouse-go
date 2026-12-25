@@ -181,7 +181,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
         draft.taken()
       } else {
         const labels = [...new Set(merged.taken.flatMap((name) => holder(name)?.label ?? []))]
-        notice(labels.length === 0 ? m('mergedSame') : m('mergedChanged', { fields: labels.join(', ') }))
+        notice(labels.length === 0 ? m('mergedSame') : m('mergedChanged', { fields: labels.join(', ') }), { asks: true })
       }
 
       return

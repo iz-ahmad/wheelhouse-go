@@ -7,6 +7,8 @@ export interface PanelConfig {
   locale: string
   signIn: string
   signOut: string
+  /** Milliseconds a notice stays, and 0 for until it is closed. */
+  noticeFor: number
   messages: Record<string, string>
 }
 
@@ -35,7 +37,9 @@ function isConfig(value: unknown): value is PanelConfig {
   return (
     (['path', 'apiBase', 'brand', 'logo', 'darkLogo', 'locale', 'signIn', 'signOut'] as const).every(
       (key) => typeof settings[key] === 'string',
-    ) && isTexts(settings.messages)
+    ) &&
+    typeof settings.noticeFor === 'number' &&
+    isTexts(settings.messages)
   )
 }
 

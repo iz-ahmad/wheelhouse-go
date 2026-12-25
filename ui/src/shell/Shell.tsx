@@ -86,7 +86,7 @@ export function Shell({ config, meta, retried }: Props) {
 
   return (
     <Page value={page}>
-      <Notices>
+      <Notices lasts={config.noticeFor}>
         <LeaveGuard />
         <Tips />
         <a href="#main" onClick={skip} className="skip-link">
