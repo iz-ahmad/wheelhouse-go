@@ -1,3 +1,4 @@
+import { LoaderCircleIcon } from 'lucide-react'
 import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { ApiError } from '../api/client'
@@ -338,10 +339,10 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     : []
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
       {draft.offered && <DraftOffer saved={draft.offered.saved} locale={locale} onRestore={restore} onDiscard={draft.discard} />}
       {refused && problems.length > 0 && (
-        <div id="form-errors" tabIndex={-1} className="rounded-md border border-danger px-3 py-2">
+        <div id="form-errors" tabIndex={-1} className="card appear border-danger px-4 py-3">
           <h2 className="font-semibold text-danger">{m('checkForm')}</h2>
           <ul className="flex flex-col gap-1">
             {problems.map(({ name, linked }) => (
@@ -374,15 +375,16 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
         open={open}
         onOpen={(path, tab) => setOpen((now) => ({ ...now, [path]: tab }))}
       />
-      <div data-savebar className="sticky bottom-0 z-2 -mx-4 flex flex-col gap-2 border-t border-line bg-page px-4 py-3 sm:-mx-6 sm:px-6">
+      <div data-savebar className="card sticky bottom-4 z-2 flex flex-col gap-2 px-4 py-3 shadow-pop">
         {failure !== undefined && (
           <p role="alert" className="text-danger">
             {m('saveFailed')} {failure}
           </p>
         )}
         {/* The first is what Enter presses. */}
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" aria-disabled={busy || undefined} className={buttonClass('primary')}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" aria-disabled={busy || undefined} className={`${buttonClass('primary')} relative px-8`}>
+            {busy && <LoaderCircleIcon aria-hidden="true" className="wait absolute start-2.5 size-4 motion-safe:animate-spin" />}
             {m(creating ? 'create' : 'save')}
           </button>
           {creating && (
@@ -395,8 +397,8 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
               </Link>
             </>
           )}
-          {busy && <output className="self-center text-muted">{m('saving')}</output>}
-          {draft.saved && <span className="self-center text-muted">{m('draftSaved')}</span>}
+          {busy && <output className="sr-only">{m('saving')}</output>}
+          {draft.saved && <span className="appear ms-auto text-[0.8125rem] text-muted">{m('draftSaved')}</span>}
         </div>
       </div>
       {clash && Conflict && (
