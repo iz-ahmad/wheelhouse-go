@@ -23,6 +23,7 @@ export function loaded(manifest, names) {
 
 const screens = {
   list: ['src/main.tsx', 'src/routes/List.tsx'],
+  form: ['src/main.tsx', 'src/routes/Record.tsx'],
 }
 
 /** What each budgeted screen loads, against its budget. */
