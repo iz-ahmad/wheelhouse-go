@@ -3,7 +3,8 @@
 //	cp .env.example .env && go run . key:generate
 //	go run . migrate --seed && go run . serve
 //
-// Sign in during development with POST /dev/login/admin@example.com.
+// Then sign in at http://127.0.0.1:8000/admin as admin@example.com with the
+// password "password".
 package main
 
 import (
