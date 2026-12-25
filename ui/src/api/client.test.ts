@@ -221,3 +221,20 @@ describe('api writes', () => {
     })
   })
 })
+
+describe('api refusals that carry more', () => {
+  it('keeps the current record of a conflict', async () => {
+    answer(409, '{"message":"Changed.","current":{"key":"1","version":"v2"}}')
+
+    await expect(api.put('/resources/{resource}/records/{key}', {}, { params: { resource: 'products', key: '1' } })).rejects.toMatchObject({
+      status: 409,
+      body: { current: { key: '1', version: 'v2' } },
+    })
+  })
+
+  it('takes a stale token for an ended session', async () => {
+    fetched.mockResolvedValueOnce(new Response('{"message":"CSRF token mismatch."}', { status: 403, headers: { 'X-CSRF-Error': 'token-mismatch' } }))
+
+    await expect(api.delete('/resources/{resource}/records/{key}', { params: { resource: 'products', key: '1' } })).rejects.toMatchObject({ status: 419 })
+  })
+})
