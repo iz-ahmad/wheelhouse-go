@@ -84,7 +84,7 @@ func reference(model *meta.Model, c meta.Column) bool {
 		return true
 	}
 
-	return strings.HasSuffix(c.Name, "_id") && (c.Family == meta.Number || c.Family == meta.Other)
+	return strings.HasSuffix(c.Name, "_id") && (c.Family == meta.Number || c.Family == meta.Enum || c.Family == meta.Other)
 }
 
 // moneyOf says whether c is half of a money struct, and names the pair on its
@@ -113,6 +113,11 @@ func moneyOf(model *meta.Model, c meta.Column) (prefix string, money bool) {
 func of(model *meta.Model, name string, c meta.Column) column.Column {
 	switch c.Family {
 	case meta.Enum:
+		// A key of a string type names a record; it isn't a status.
+		if c.Name == model.Key.Name {
+			return column.Text(name)
+		}
+
 		return column.Badge(name)
 	case meta.Number:
 		return column.Number(name)
@@ -214,7 +219,7 @@ func (b builder) pick(columns []column.Column, name string) (column.Column, bool
 		b.unknown("Only", name, b.model.Type, "column", b.names())
 	case c.Secret:
 		b.secret("Only", name)
-	case orderable(c):
+	case orderable(c) || c.Name == b.model.Key.Name:
 		return of(b.model, name, c).Sortable(), true
 	default:
 		return of(b.model, name, c), true

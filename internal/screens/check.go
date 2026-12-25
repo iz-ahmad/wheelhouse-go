@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"database/sql/driver"
 	"encoding"
 	"fmt"
 	"reflect"
@@ -67,7 +68,7 @@ func (b builder) sort(written string) string {
 		b.unknown("DefaultSort", name, b.model.Type, "column", b.names())
 	case c.Secret:
 		b.secret("DefaultSort", name)
-	case c.Family == meta.Other:
+	case c.Family == meta.Other && c.Name != b.model.Key.Name:
 		b.add(fmt.Sprintf("DefaultSort: %q can't be sorted by.", name), "Name a text, number or date column.")
 	}
 
@@ -202,12 +203,13 @@ func (b builder) joins(source string, r meta.Relation, related *meta.Model) bool
 // What a column's kind needs of the field it shows.
 func (b builder) fit(source, call string, owner *meta.Model, c Column, moneyStruct bool) {
 	family := c.Field.Family
+	isKey := c.Field.Name == owner.Key.Name
 	integer := family == meta.Number && !isFloat(c.Field.Type)
 
 	fits, needs := false, ""
 	switch c.Kind {
 	case spec.Text:
-		fits, needs = family == meta.Text || family == meta.Enum || textual(c.Field.Type) || c.Display != nil, "a string"
+		fits, needs = family == meta.Text || family == meta.Enum || textual(c.Field.Type) || c.Display != nil || isKey && valued(c.Field.Type), "a string"
 	case spec.Number:
 		fits, needs = family == meta.Number, "an integer or a float"
 	case spec.Decimal:
@@ -236,8 +238,11 @@ func (b builder) fit(source, call string, owner *meta.Model, c Column, moneyStru
 	case uuidColumn(owner, c.Field):
 		b.add(fmt.Sprintf("%s: %s is Searchable, but a uuid column can't be searched.", source, call), "Remove Searchable.")
 	}
-	if c.Sortable && c.Relation == nil && !orderable(c.Field) {
+	if c.Sortable && c.Relation == nil && !isKey && !orderable(c.Field) {
 		b.add(fmt.Sprintf("%s: %s is Sortable, but its column can't be ordered.", source, call), "Remove Sortable.")
+	}
+	for _, tone := range unknownTones(c.Tones) {
+		b.add(fmt.Sprintf("%s: %s has the tone %q.", source, call, tone), "Use column.Neutral, Positive, Warning, Negative or Info.")
 	}
 	if c.Since && c.Kind != spec.Date && c.Kind != spec.DateTime {
 		b.add(fmt.Sprintf("%s: %s has Since, which is for dates.", source, call), "Remove it.")
@@ -330,6 +335,29 @@ func suggestion(family meta.Family) string {
 	}
 }
 
+func unknownTones(given map[any]string) []string {
+	var unknown []string
+	for _, tone := range given {
+		switch column.Tone(tone) {
+		case column.Neutral, column.Positive, column.Warning, column.Negative, column.Info:
+		default:
+			unknown = append(unknown, tone)
+		}
+	}
+	slices.Sort(unknown)
+
+	return slices.Compact(unknown)
+}
+
+// Such as a key type that only the database can read and write.
+func valued(t reflect.Type) bool {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+
+	return t.Implements(reflect.TypeFor[driver.Valuer]())
+}
+
 // The database has no order for JSON and the like.
 func orderable(c meta.Column) bool {
 	return c.Family != meta.Other || textual(c.Type)
@@ -352,9 +380,7 @@ func textual(t reflect.Type) bool {
 }
 
 func isFloat(t reflect.Type) bool {
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
+	t = meta.ValueType(t)
 
 	return t.Kind() == reflect.Float32 || t.Kind() == reflect.Float64
 }
