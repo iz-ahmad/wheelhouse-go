@@ -23,6 +23,7 @@ The third.
 
 ## Consequences
 
+- Beside an application's `login` route, signing out answers with a page and a link, not a redirect: `form-action 'self'` blocks a form whose redirects leave the site.
 - The panel keeps a copy of what `auth.Attempt` does, to be checked at each framework release.
 - Behind a request guard the panel offers neither sign-in nor sign-out, even when the guard falls back to the session: whether it does isn't public.
 - Two-factor, password reset and the longer-term limits are still to come.
