@@ -1,37 +1,63 @@
 /* Keeps other files in ui/ from changing the build. */
 @import 'tailwindcss' source('./');
 @import '@fontsource-variable/inter/wght.css';
-/* The notice page takes its classes from this build. */
+/* The server's own pages take their classes from this build. */
 @source '../../views';
 
 @theme inline {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --color-page: var(--wh-page);
-  --color-panel: var(--wh-panel);
+  --color-card: var(--wh-card);
+  --color-hover: var(--wh-hover);
   --color-sunken: var(--wh-sunken);
+  --color-tint: var(--wh-tint);
   --color-line: var(--wh-line);
+  --color-edge: var(--wh-edge);
   --color-ink: var(--wh-ink);
   --color-muted: var(--wh-muted);
   --color-accent: var(--wh-accent, #4f46e5);
   --color-on-accent: var(--wh-on-accent, #ffffff);
+  --color-mark: var(--wh-mark, #4f46e5);
   --color-danger: var(--wh-danger);
+  --color-positive: var(--wh-positive);
+  --shadow-card: 0 1px 2px light-dark(rgb(0 0 0 / 0.05), transparent);
+  --shadow-pop:
+    0 12px 24px -6px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.5)), 0 4px 8px -4px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.5));
+  --default-transition-duration: var(--wh-fast);
+  --default-transition-timing-function: var(--wh-ease);
 }
 
 :root {
   color-scheme: light dark;
-  --wh-page: light-dark(#ffffff, #18181b);
-  --wh-panel: light-dark(#f7f7f8, #1d1d21);
-  --wh-sunken: light-dark(#ececef, #2a2a30);
-  --wh-line: light-dark(#e1e1e6, #34343c);
+  --wh-page: light-dark(#f8f8fa, #0e0e11);
+  --wh-card: light-dark(#ffffff, #18181b);
+  --wh-hover: light-dark(#fafafb, #1e1e22);
+  --wh-sunken: light-dark(#f1f1f4, #27272c);
+  --wh-line: light-dark(#e4e4e9, #2a2a30);
+  --wh-edge: light-dark(#d4d4dc, #3f3f48);
   --wh-ink: light-dark(#18181b, #f4f4f5);
   --wh-muted: light-dark(#56575f, #a9aab3);
   --wh-danger: light-dark(#b42318, #ff9a91);
+  --wh-positive: light-dark(#15803d, #4ade80);
+  --wh-tint: light-dark(
+    color-mix(in oklab, var(--wh-mark, #4f46e5) 8%, var(--wh-page)),
+    color-mix(in oklab, var(--wh-mark, #4f46e5) 14%, var(--wh-page))
+  );
+  --wh-fast: 120ms;
+  --wh-slow: 200ms;
+  --wh-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 :root[data-theme='light'] {
   color-scheme: light;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --wh-fast: 0s;
+    --wh-slow: 0s;
+  }
 }
 
 @layer base {
@@ -42,7 +68,7 @@
     line-height: 1.45;
   }
   :focus-visible {
-    outline: 2px solid var(--wh-accent, #4f46e5);
+    outline: 2px solid var(--wh-mark, #4f46e5);
     outline-offset: 2px;
   }
   /* A focused field doesn't end up under the save bar. */
@@ -58,12 +84,175 @@
   }
 }
 
+/* What the screens and the server's own pages share. */
+@utility card {
+  border: 1px solid var(--wh-line);
+  border-radius: 0.75rem;
+  background: var(--wh-card);
+  box-shadow: var(--shadow-card);
+}
+@utility btn {
+  display: inline-flex;
+  min-height: 2.25rem;
+  min-width: 2.25rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  padding-inline: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--wh-fast) var(--wh-ease),
+    border-color var(--wh-fast) var(--wh-ease),
+    scale var(--wh-fast) var(--wh-ease);
+  &:active {
+    scale: 0.98;
+  }
+  &:disabled,
+  &[aria-disabled='true'] {
+    cursor: default;
+    opacity: 0.5;
+    scale: 1;
+  }
+}
+@utility btn-primary {
+  background: var(--wh-accent, #4f46e5);
+  color: var(--wh-on-accent, #ffffff);
+  box-shadow: var(--shadow-card);
+  /* Away from the text's own lightness, so that it stays readable. */
+  @variant hover {
+    background: color-mix(in oklab, var(--wh-accent, #4f46e5), oklch(from var(--wh-on-accent, #ffffff) calc(1 - l) 0 0) 12%);
+  }
+}
+@utility btn-secondary {
+  border-color: var(--wh-edge);
+  background: var(--wh-card);
+  box-shadow: var(--shadow-card);
+  @variant hover {
+    background: var(--wh-sunken);
+  }
+}
+@utility btn-quiet {
+  @variant hover {
+    background: var(--wh-sunken);
+  }
+}
+@utility btn-danger {
+  background: var(--wh-danger);
+  color: var(--wh-card);
+  box-shadow: var(--shadow-card);
+  @variant hover {
+    background: color-mix(in oklab, var(--wh-danger), var(--wh-ink) 12%);
+  }
+}
+@utility field {
+  min-height: 2.25rem;
+  width: 100%;
+  border: 1px solid var(--wh-edge);
+  border-radius: 0.5rem;
+  background: var(--wh-card);
+  padding-inline: 0.75rem;
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color var(--wh-fast) var(--wh-ease),
+    box-shadow var(--wh-fast) var(--wh-ease);
+  &::placeholder {
+    color: var(--wh-muted);
+  }
+  &:focus-visible {
+    border-color: var(--wh-mark, #4f46e5);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--wh-mark, #4f46e5) 25%, transparent);
+    /* High contrast drops the shadow and shows this. */
+    outline: 2px solid transparent;
+  }
+  &[aria-invalid='true'] {
+    border-color: var(--wh-danger);
+  }
+  &[aria-invalid='true']:focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--wh-danger) 25%, transparent);
+  }
+}
+@utility menu {
+  border: 1px solid var(--wh-line);
+  border-radius: 0.5rem;
+  background: var(--wh-card);
+  box-shadow: var(--shadow-pop);
+}
+@utility menu-item {
+  display: flex;
+  min-height: 2rem;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.375rem;
+  padding-inline: 0.5rem;
+  &[data-highlighted] {
+    background: var(--wh-sunken);
+  }
+}
+
+/* Motion. Base UI marks where a popup starts from and ends. */
+@utility pop {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity var(--pop, var(--wh-fast)) var(--wh-ease),
+    scale var(--pop, var(--wh-fast)) var(--wh-ease);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+@utility fade {
+  transition: opacity var(--wh-slow) var(--wh-ease);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+}
+@utility slide-in {
+  transition: translate var(--wh-slow) var(--wh-ease);
+  &[data-starting-style],
+  &[data-ending-style] {
+    translate: -100% 0;
+    &:dir(rtl) {
+      translate: 100% 0;
+    }
+  }
+}
+@utility appear {
+  transition: opacity var(--wh-fast) var(--wh-ease);
+  @starting-style {
+    opacity: 0;
+  }
+}
+/* A quick answer shows no loading state at all. */
+@utility wait {
+  animation: wh-wait 0s 150ms backwards;
+}
+@keyframes wh-wait {
+  from {
+    opacity: 0;
+  }
+}
+@utility skeleton {
+  display: block;
+  border-radius: 0.375rem;
+  background: var(--wh-sunken);
+  @variant motion-safe {
+    animation: var(--animate-pulse);
+  }
+}
+
 .skip-link {
   position: absolute;
   inset-inline-start: 0.5rem;
   top: -10rem;
   z-index: 30;
-  border-radius: 0.375rem;
+  border-radius: 0.5rem;
   background: var(--wh-accent, #4f46e5);
   color: var(--wh-on-accent, #ffffff);
   padding: 0.5rem 0.75rem;

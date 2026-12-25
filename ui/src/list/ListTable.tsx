@@ -26,14 +26,14 @@ interface Props {
 
 const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
 // The first column stays in sight while the others scroll.
-const pinned = 'first:sticky first:start-0 first:z-1 first:bg-page'
+const pinned = 'first:sticky first:start-0 first:z-1 first:bg-card'
 
 export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, ref }: Props) {
   const caption = useId()
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls has to take the keyboard
-    <section ref={ref} aria-labelledby={caption} tabIndex={0} className="overflow-x-auto rounded-md border border-line">
+    <section ref={ref} aria-labelledby={caption} tabIndex={0} className="card overflow-x-auto">
       <table aria-busy={busy} className={`w-full border-separate border-spacing-0 whitespace-nowrap ${busy && records ? 'opacity-60' : ''}`}>
         <caption id={caption} className="sr-only">
           {label}

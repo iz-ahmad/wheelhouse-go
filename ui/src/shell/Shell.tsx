@@ -93,7 +93,7 @@ export function Shell({ config, meta, retried }: Props) {
         </a>
         <div className="flex min-h-screen">
           <aside
-            className={`flex shrink-0 flex-col gap-4 border-e border-line bg-panel p-2 max-lg:hidden ${collapsed ? 'w-14' : 'w-60'}`}
+            className={`flex shrink-0 flex-col gap-4 border-e border-line bg-page p-2 max-lg:hidden ${collapsed ? 'w-14' : 'w-60'}`}
           >
             <Brand config={config} collapsed={collapsed} />
             <Menu {...menu} collapsed={collapsed} />
