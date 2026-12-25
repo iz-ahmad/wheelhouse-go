@@ -1,6 +1,6 @@
 {
   "src/main.tsx": {
-    "file": "assets/main-DdH0ff-q.js",
+    "file": "assets/main-C27eCUaT.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -8,11 +8,11 @@
       "src/routes/List.tsx"
     ],
     "css": [
-      "assets/main-BERi4Ndf.css"
+      "assets/main-DJmj4UPb.css"
     ]
   },
   "src/routes/List.tsx": {
-    "file": "assets/List-Ct9JUbGz.js",
+    "file": "assets/List-BhF5Mxbp.js",
     "name": "List",
     "src": "src/routes/List.tsx",
     "isDynamicEntry": true,
