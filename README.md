@@ -14,6 +14,16 @@ So far it lists, creates, edits and deletes your models' records, within your ow
 
 Applications that install wheelhouse-go don't need Node.
 
+## Try the sample
+
+```sh
+cd examples/basic
+cp .env.example .env && go run . key:generate
+go run . migrate --seed && go run . serve
+```
+
+Open <http://127.0.0.1:8000/admin> and sign in as `admin@example.com` with the password `password`. `support@example.com` may do less, and `member@example.com` may not open the panel.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
