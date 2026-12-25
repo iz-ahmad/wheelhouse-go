@@ -75,7 +75,7 @@ Any column takes `Label`, `Help`, `Sortable` and `Display`. `Searchable` is for 
 
 A badge value without a label is shown as words: `out_of_stock` reads "Out of stock".
 
-`column.Money` on an integer reads it as ISO 4217 minor units: cents for most currencies, whole yen, thousandths of a Kuwaiti dinar. Go's `number.Cents` shows the dinar in hundredths, so store what this column expects, or use `column.Decimal`.
+`column.Money` on an integer reads it as ISO 4217 minor units: cents for most currencies, whole yen, thousandths of a Kuwaiti dinar. Go's `number.Cents` shows the dinar in hundredths. If that is how you store amounts, add `Cents`: `column.Money("price").Cents()`.
 
 ## The list
 
