@@ -11,11 +11,13 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 )
 
 var (
 	htmlTag    = regexp.MustCompile(`<html[^>]*>`)
 	dataConfig = regexp.MustCompile(`data-config="([^"]*)"`)
+	fontLink   = regexp.MustCompile(`<link rel="preload" href="(/admin/assets/inter-latin-wght-normal-[^"]+\.woff2)" as="font" type="font/woff2" crossorigin>`)
 	styleTag   = regexp.MustCompile(`(?s)<style nonce="([^"]+)">(.*?)</style>`)
 )
 
@@ -116,6 +118,37 @@ func TestThePageCarriesTheBrand(t *testing.T) {
 	// Yellow reads on the dark page and not on the light one.
 	if !strings.Contains(style[2], `--wh-accent:#ffff00`) || strings.HasPrefix(style[2], ":root{--wh-accent:#ffff00") || strings.Contains(style[2], "ZgotmplZ") {
 		t.Errorf("got %s", style[2])
+	}
+}
+
+func TestEveryPagePreloadsTheTextFont(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	guest := client.NewBrowser().Get("/admin/login")
+	member := signedIn(t, client, true).Get("/admin")
+
+	for name, res := range map[string]*webtest.Response{"sign-in": guest, "shell": member} {
+		res.AssertOK()
+		found := fontLink.FindStringSubmatch(res.Body)
+		if found == nil {
+			t.Fatalf("%s: no preloaded font: %s", name, res.Body)
+		}
+		client.Get(found[1]).AssertOK().AssertHeader("Content-Type", "font/woff2")
+	}
+}
+
+func TestTheDefaultAccentIsIndigo(t *testing.T) {
+	t.Parallel()
+
+	res := signedIn(t, serve(t, open), true).Get("/admin")
+
+	style := styleTag.FindStringSubmatch(res.Body)
+	if style == nil || !strings.HasPrefix(style[2], ":root{--wh-accent:#4f46e5;--wh-on-accent:#ffffff;--wh-mark:#4f46e5}") {
+		t.Fatalf("got %v", style)
+	}
+	if got := strings.Count(style[2], "--wh-mark:#7771eb"); got != 2 {
+		t.Errorf("the dark mark is set %d times, want 2: %s", got, style[2])
 	}
 }
 

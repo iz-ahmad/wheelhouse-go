@@ -36,7 +36,7 @@ type Config[U auth.Authenticatable] struct {
 type Brand struct {
 	// Name comes from WHEELHOUSE_BRAND and defaults to the application's name.
 	Name string
-	// Accent is a color such as "#0f766e". The panel adjusts its lightness so
+	// Accent is a color such as "#4f46e5". The panel adjusts its lightness so
 	// that text stays readable.
 	Accent string
 	// Logo, DarkLogo and Favicon are paths on this site, such as
@@ -46,7 +46,7 @@ type Brand struct {
 
 const (
 	defaultPath   = "/admin"
-	defaultAccent = "#0f766e"
+	defaultAccent = "#4f46e5"
 )
 
 var pathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)+$`)
@@ -71,7 +71,7 @@ func (b *Brand) check(found *problems.List) {
 		b.Accent = defaultAccent
 	}
 	if _, err := theme.Accent(b.Accent); err != nil {
-		found.Add("Config.Brand.Accent", fmt.Sprintf("%q isn't a color.", b.Accent), "Write it as six hex digits, such as #0f766e.")
+		found.Add("Config.Brand.Accent", fmt.Sprintf("%q isn't a color.", b.Accent), "Write it as six hex digits, such as #4f46e5.")
 	}
 	for _, image := range []struct{ name, path string }{{"Logo", b.Logo}, {"DarkLogo", b.DarkLogo}, {"Favicon", b.Favicon}} {
 		if image.path != "" && !onThisSite(image.path) {

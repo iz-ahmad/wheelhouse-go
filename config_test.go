@@ -147,7 +147,7 @@ func TestABadAccentStopsStartup(t *testing.T) {
 	for _, accent := range []string{"red", "#fff", `#0f766e;}`} {
 		err := start(nil, wheelhouse.New(func(cfg *settings) { cfg.Brand.Accent = accent }))
 
-		want := "Config.Brand.Accent: " + strconv.Quote(accent) + " isn't a color. Write it as six hex digits, such as #0f766e."
+		want := "Config.Brand.Accent: " + strconv.Quote(accent) + " isn't a color. Write it as six hex digits, such as #4f46e5."
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v", accent, err)
 		}
