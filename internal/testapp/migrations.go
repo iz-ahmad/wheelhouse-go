@@ -81,6 +81,20 @@ func migrations() []db.Migration {
 		Name: "2026_12_25_000000_create_write_tables",
 		Run: func(ctx context.Context) error {
 			return errors.Join(
+				schema.Create(ctx, "offers", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.BigInteger("price_amount").Nullable()
+					t.String("price_currency")
+				}),
+				schema.Create(ctx, "orders", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("total")
+				}),
+				schema.Create(ctx, "shipments", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("order_id")
+				}),
 				schema.Create(ctx, "codes", func(t *schema.Blueprint) {
 					t.String("id").Primary()
 					t.String("name")

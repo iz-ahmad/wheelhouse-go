@@ -191,3 +191,30 @@ type Meeting struct {
 	Deposit  *int64
 	Alias    sql.NullString
 }
+
+// Price is an amount that may be empty, in a currency column that may not.
+type Price struct {
+	Amount   *int64
+	Currency string
+}
+
+type Offer struct {
+	model.Model
+	ID    int64
+	Name  string
+	Price Price `db:",embed"`
+}
+
+// Order has no column to call it by but its key.
+type Order struct {
+	model.Model
+	ID    int64
+	Total int64
+}
+
+type Shipment struct {
+	model.Model
+	ID      int64
+	OrderID int64
+	Order   *Order `model:"belongs_to"`
+}
