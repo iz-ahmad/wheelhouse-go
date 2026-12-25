@@ -5,6 +5,8 @@ export interface PanelConfig {
   logo: string
   darkLogo: string
   locale: string
+  signIn: string
+  signOut: string
   messages: Record<string, string>
 }
 
@@ -31,7 +33,7 @@ function isConfig(value: unknown): value is PanelConfig {
   const settings = value as Record<string, unknown>
 
   return (
-    (['path', 'apiBase', 'brand', 'logo', 'darkLogo', 'locale'] as const).every(
+    (['path', 'apiBase', 'brand', 'logo', 'darkLogo', 'locale', 'signIn', 'signOut'] as const).every(
       (key) => typeof settings[key] === 'string',
     ) && isTexts(settings.messages)
   )
