@@ -9,7 +9,7 @@ import { samePath, within } from './path'
 
 export function Brand({ config, collapsed, onNavigate }: { config: PanelConfig; collapsed?: boolean; onNavigate?: (to: string) => void }) {
   return (
-    <Link href="/" onClick={() => onNavigate?.('/')} className="flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2 font-semibold">
+    <Link href="/" onClick={() => onNavigate?.('/')} className="flex min-h-9 min-w-0 shrink-0 items-center gap-2.5 rounded-lg px-1 font-semibold">
       {config.logo && !collapsed ? (
         <>
           <img src={config.logo} alt={config.brand} className={`max-h-7 ${config.darkLogo ? 'brand-light' : ''}`} />
@@ -17,7 +17,7 @@ export function Brand({ config, collapsed, onNavigate }: { config: PanelConfig; 
         </>
       ) : (
         <>
-          <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent">
+          <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent">
             {Array.from(config.brand)[0]?.toUpperCase()}
           </span>
           <span className={collapsed ? 'sr-only' : 'truncate'}>{config.brand}</span>
@@ -49,13 +49,13 @@ export function Menu({ items, ...props }: Props) {
   const id = useId()
 
   return (
-    <nav aria-label={m('resources')} className="flex flex-col gap-4">
+    <nav aria-label={m('resources')} className="flex flex-col gap-5">
       {grouped(items).map(([group, members], index) => (
         <div key={group}>
           {group !== '' && (
             <p
               id={`${id}-${index}`}
-              className={props.collapsed ? 'sr-only' : 'px-2 pb-1 text-xs font-semibold text-muted wrap-anywhere'}
+              className={props.collapsed ? 'sr-only' : 'px-[11px] pb-1.5 text-xs font-medium text-muted wrap-anywhere'}
             >
               {group}
             </p>
@@ -86,14 +86,13 @@ function Item({ item, counts, locale, collapsed, onNavigate }: Omit<Props, 'item
       onClick={() => onNavigate?.(`/${item.slug}`)}
       data-tip={collapsed ? item.label : undefined}
       data-tip-side="end"
-      className={`relative flex min-h-8 items-center gap-2 rounded-md px-2 ${
-        current ? 'bg-sunken font-semibold before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full before:bg-accent' : 'hover:bg-sunken'
-      } ${collapsed ? 'justify-center' : ''}`}
+      // An icon keeps its place while the sidebar folds.
+      className={`flex min-h-9 items-center gap-2.5 rounded-lg px-[11px] transition-colors ${current ? 'bg-tint font-semibold' : 'hover:bg-sunken'}`}
     >
-      <Icon name={item.icon} />
+      <Icon name={item.icon} className={`size-4.5 ${current ? 'text-mark' : 'text-muted'}`} />
       <span className={collapsed ? 'sr-only' : 'min-w-0 grow truncate'}>{item.label}</span>
       {count !== undefined && (
-        <span className={collapsed ? 'sr-only' : 'text-xs text-muted tabular-nums'}>
+        <span className={collapsed ? 'sr-only' : 'rounded-md bg-sunken px-1.5 text-xs leading-5 font-medium text-muted tabular-nums'}>
           {formatNumber(String(count), locale)}
         </span>
       )}
