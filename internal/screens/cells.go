@@ -53,13 +53,8 @@ func cell(ctx context.Context, c Column, record reflect.Value) Cell {
 		out.Value = text(written)
 	case spec.Badge:
 		out.Value = text(written)
-		out.Label, out.Tone = named(c.Labels, written), named(c.Tones, written)
-		out.Translate = out.Label != ""
-		if out.Label == "" && snakeCase.MatchString(*out.Value) {
-			out.Label, out.Translate = words(*out.Value), true
-		} else if out.Label == "" {
-			out.Label = *out.Value
-		}
+		out.Tone = named(c.Tones, written)
+		out.Label, out.Translate = said(c.Labels, written, *out.Value)
 	case spec.Money, spec.Decimal:
 		out.Currency = c.Column.Currency
 		if c.Currency != nil {
@@ -74,6 +69,19 @@ func cell(ctx context.Context, c Column, record reflect.Value) Cell {
 	}
 
 	return out
+}
+
+// What a value of a few is called: its label, or itself in words. translate
+// says the text is the panel's to translate.
+func said(labels map[any]string, value, shown string) (label string, translate bool) {
+	if label = named(labels, value); label != "" {
+		return label, true
+	}
+	if snakeCase.MatchString(shown) {
+		return words(shown), true
+	}
+
+	return shown, false
 }
 
 // A key of Labels or Tones may be the value's own type or its plain form.
