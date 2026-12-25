@@ -53,7 +53,8 @@ Every secure default is listed here with the test that proves it.
 | No record, form, conflict or validation response holds a secret | `TestNoRecordResponseHoldsASecret` |
 | A draft is offered only to the user who typed it, on the same panel, resource and record | `ui/e2e/drafts.spec.ts`, "another user isn’t offered it"; `ui/src/form/draft.test.ts` |
 | A resource with `NoDrafts` keeps nothing in the browser | `ui/e2e/drafts.spec.ts`, "a resource without drafts stores nothing" |
-| A session that ends while editing covers the form, and another user signing in reloads the page | `ui/e2e/record.spec.ts`, "another user signing in doesn’t see the form" |
+| A session that ends while editing covers the form | `ui/e2e/record.spec.ts`, "another user signing in doesn’t see the form" |
+| A tab left open reloads when someone else has signed in since | `ui/e2e/inflight.spec.ts`, "another user signing in replaces the page on focus", "a user who may not open the panel replaces the page too" |
 
 ## What the application has to keep true
 
