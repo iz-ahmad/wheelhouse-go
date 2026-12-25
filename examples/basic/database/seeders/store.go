@@ -2,6 +2,7 @@ package seeders
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -74,11 +75,27 @@ func products(ctx context.Context) error {
 					"price_amount": nil, "price_currency": nil, "stock": nil,
 				}
 			}
-			rows = append(rows, stamp(ctx, row, time.Duration(i*19+2)*time.Hour))
+			age := time.Duration(i*19+2) * time.Hour
+			stocked(ctx, row, i, status, age)
+			rows = append(rows, stamp(ctx, row, age))
 		}
 	}
 
 	return insert(ctx, "products", rows)
+}
+
+// What only a product's own page shows.
+func stocked(ctx context.Context, row db.Values, i int, status models.ProductStatus, age time.Duration) {
+	row["weight"], row["restocked_at"], row["available_on"] = nil, nil, nil
+	if row["stock"] == nil {
+		return
+	}
+	row["weight"] = fmt.Sprintf("%d.%03d", i%9, (i*125)%1000)
+	// A fraction of a second, which the form's input can't show.
+	row["restocked_at"] = date.Now(ctx).Add(-age / 2).UTC().Truncate(time.Second).Add(123456 * time.Microsecond)
+	if status == models.Draft {
+		row["available_on"] = date.Of(date.Now(ctx).Add(30 * 24 * time.Hour))
+	}
 }
 
 var (

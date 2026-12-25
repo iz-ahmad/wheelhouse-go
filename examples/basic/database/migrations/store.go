@@ -24,6 +24,9 @@ func createStore(ctx context.Context) error {
 		t.BigInteger("price_amount").Nullable()
 		t.String("price_currency").Nullable()
 		t.Integer("stock").Nullable()
+		t.Decimal("weight", 8, 3).Nullable()
+		t.Timestamp("restocked_at").Nullable()
+		t.Date("available_on").Nullable()
 		t.Timestamps()
 	}); err != nil {
 		return err
