@@ -24,6 +24,8 @@ type Model struct {
 	Key       Column
 	Columns   []Column
 	Relations []Relation
+
+	generatesKey, fillsItself bool
 }
 
 type Column struct {
@@ -115,12 +117,46 @@ func read(t reflect.Type) (m *Model, err error) {
 		}
 	}
 
+	m.generatesKey = generatesKey(key)
+	_, m.fillsItself = reflect.New(t).Interface().(model.CreatingHook)
+
 	m.Relations, err = relationsOf(t, m.Key.Name)
 	if err != nil {
 		return nil, err
 	}
 
 	return m, nil
+}
+
+// GeneratesKey says a new record gets its key from the framework or the
+// database, and not from the application.
+func (m *Model) GeneratesKey() bool { return m.generatesKey }
+
+// FillsItself says the model has a Creating hook, which may set what a form
+// doesn't.
+func (m *Model) FillsItself() bool { return m.fillsItself }
+
+// NeedsValue says a new record has to bring a value for c.
+func (m *Model) NeedsValue(c Column) bool {
+	switch {
+	case c.Nullable || c.HasDefault || c.Name == m.Key.Name && m.generatesKey:
+		return false
+	default:
+		return c.Name != "created_at" && c.Name != "updated_at" && c.Name != "deleted_at"
+	}
+}
+
+// The framework's rules for new primary keys.
+func generatesKey(key reflect.StructField) bool {
+	_, options, _ := strings.Cut(key.Tag.Get("db"), ",")
+	for option := range strings.SplitSeq(options, ",") {
+		if option == "uuid" || option == "ulid" || option == "default" {
+			return true
+		}
+	}
+	t := key.Type
+
+	return t.PkgPath() == "uuid" && t.Name() == "UUID" || t.Kind() >= reflect.Int && t.Kind() <= reflect.Uint64
 }
 
 func fieldPath(t reflect.Type, index []int) string {
