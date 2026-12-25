@@ -15,7 +15,8 @@ type Inputs = components['schemas']['ApiInputs']
 
 export function createQueryClient(onSessionEnd: () => void): QueryClient {
   const onError = (error: Error) => {
-    if (error instanceof ApiError && error.status === 401) {
+    // 419 is a stale token: the session is no longer the one this page has.
+    if (error instanceof ApiError && (error.status === 401 || error.status === 419)) {
       onSessionEnd()
     }
   }
@@ -101,12 +102,14 @@ export function useFormSchema(slug: string) {
   })
 }
 
-export function useRecord(slug: string, key: string) {
+/** frozen keeps what is on screen: an edited form doesn't refetch by itself. */
+export function useRecord(slug: string, key: string, frozen: boolean) {
   const api = useApi()
 
   return useQuery({
     queryKey: ['record', slug, key],
     queryFn: ({ signal }) => api.get('/resources/{resource}/records/{key}', { params: { resource: slug, key }, signal }),
+    enabled: !frozen,
   })
 }
 
@@ -136,6 +139,27 @@ export function useSave(slug: string, key: string) {
     onSuccess: (record) => {
       changed(queries)
       queries.setQueryData(['record', slug, key], record)
+    },
+    onError: (error) => {
+      // A conflict brings the record as it is now.
+      if (error instanceof ApiError && error.status === 409) {
+        queries.setQueryData(['record', slug, key], (error.body as components['schemas']['ApiConflict']).current)
+      }
+    },
+  })
+}
+
+export function useDelete(slug: string, key: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => api.delete('/resources/{resource}/records/{key}', { params: { resource: slug, key } }),
+    // Not the record itself: it is still on screen, and asking for it again would answer 404.
+    onSuccess: () => {
+      for (const name of ['records', 'counts', 'options']) {
+        void queries.invalidateQueries({ queryKey: [name] })
+      }
     },
   })
 }

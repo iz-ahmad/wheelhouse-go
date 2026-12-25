@@ -1,13 +1,21 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Trash2Icon } from 'lucide-react'
+import { useState } from 'react'
+import { useLocation } from 'wouter'
 import { ApiError } from '../api/client'
-import { type NavigationItem, useCheck, useFormSchema, useRecord, useSave } from '../api/queries'
+import { type NavigationItem, useCheck, useDelete, useFormSchema, useRecord, useSave } from '../api/queries'
 import { FormView, recordBase } from '../form/FormView'
 import { ReadView } from '../form/ReadView'
 import { m } from '../messages'
 import { useCrumb, useHeading } from '../shell/context'
 import { useNotice } from '../shell/Notices'
-import { Button } from '../ui/Button'
+import { useOnDemand } from '../shell/onDemand'
+import { release } from '../shell/unsaved'
+import { Button, buttonClass } from '../ui/Button'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
+
+const loadConfirm = () => import('../ui/Confirm')
 
 interface Props {
   slug: string
@@ -17,11 +25,18 @@ interface Props {
 }
 
 export default function RecordPage({ slug, recordKey, items, locale }: Props) {
+  const [dirty, setDirty] = useState(false)
   const form = useFormSchema(slug)
-  const record = useRecord(slug, recordKey)
+  const record = useRecord(slug, recordKey, dirty)
   const save = useSave(slug, recordKey)
   const check = useCheck(slug, recordKey)
   const notice = useNotice()
+  const [, navigate] = useLocation()
+  const queries = useQueryClient()
+  const remove = useDelete(slug, recordKey)
+  const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
+  // Undefined until first asked for, so that closing can hand focus back.
+  const [asking, setAsking] = useState<boolean>()
 
   const failure = record.error ?? form.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -52,11 +67,46 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
     )
   }
 
+  const { singular } = form.data
+  const destroy = async () => {
+    if (remove.isPending) {
+      return
+    }
+    try {
+      await remove.mutateAsync()
+    } catch {
+      // The dialog shows why.
+      return
+    }
+    release()
+    navigate(`/${slug}`)
+    notice(m('deleted', { name: singular }))
+    queries.removeQueries({ queryKey: ['record', slug, recordKey] })
+  }
+
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
-      <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold wrap-anywhere">
-        {record.data.title}
-      </h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 grow text-xl font-semibold wrap-anywhere">
+          {record.data.title}
+        </h1>
+        {record.data.can_delete && (
+          <button
+            type="button"
+            className={`${buttonClass()} text-danger`}
+            onPointerEnter={() => void fetchConfirm()}
+            onFocus={() => void fetchConfirm()}
+            onClick={() => {
+              remove.reset()
+              setAsking(true)
+              void fetchConfirm().then((arrived) => arrived || setAsking(undefined))
+            }}
+          >
+            <Trash2Icon aria-hidden="true" className="size-4" />
+            {m('delete')}
+          </button>
+        )}
+      </div>
       {form.data.fields.length === 0 ? (
         <State kind="empty" title={m('noForm')} />
       ) : record.data.can_update ? (
@@ -67,6 +117,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
           listHref={`/${slug}`}
           locale={locale}
           check={check}
+          onDirty={setDirty}
           save={async (values) => {
             const saved = await save.mutateAsync(values)
             notice(m('saved'))
@@ -76,6 +127,20 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
         />
       ) : (
         <ReadView form={form.data} record={record.data} locale={locale} />
+      )}
+      {asking !== undefined && Confirm && (
+        <Confirm
+          open={asking}
+          title={m('deleteTitle', { name: record.data.title })}
+          hint={m('deleteHint')}
+          cancel={m('cancel')}
+          confirm={m('delete')}
+          danger
+          busy={remove.isPending}
+          failure={remove.error?.message}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => void destroy()}
+        />
       )}
     </div>
   )
