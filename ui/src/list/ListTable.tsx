@@ -1,5 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from 'lucide-react'
-import { type Ref, useId } from 'react'
+import { type MouseEvent, type Ref, useId } from 'react'
 import { Link } from 'wouter'
 import type { components } from '../api/schema'
 import { m } from '../messages'
@@ -21,25 +21,27 @@ interface Props {
   now: Date
   /** Where a record's first cell leads, when records can be opened. */
   href: ((key: string) => string) | undefined
+  /** Opens a record from a click on its row, when records can be opened. */
+  onOpen: ((key: string) => void) | undefined
   ref: Ref<HTMLElement>
 }
 
 const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
 // The first column stays in sight while the others scroll.
-const pinned = 'first:sticky first:start-0 first:z-1 first:bg-card'
+const pinned = 'first:sticky first:start-0 first:z-1 first:bg-inherit'
 
-export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, ref }: Props) {
+export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, ref }: Props) {
   const caption = useId()
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls has to take the keyboard
-    <section ref={ref} aria-labelledby={caption} tabIndex={0} className="card overflow-x-auto">
-      <table aria-busy={busy} className={`w-full border-separate border-spacing-0 whitespace-nowrap ${busy && records ? 'opacity-60' : ''}`}>
+    <section ref={ref} aria-labelledby={caption} tabIndex={0} className="overflow-x-auto focus-visible:-outline-offset-2">
+      <table aria-busy={busy} className="w-full border-separate border-spacing-0 whitespace-nowrap">
         <caption id={caption} className="sr-only">
           {label}
         </caption>
         <thead>
-          <tr>
+          <tr className="bg-hover">
             {columns.map((column) => {
               const order = sort === column.name ? 'ascending' : sort === `-${column.name}` ? 'descending' : undefined
               const Arrow = order === 'ascending' ? ArrowUpIcon : order === 'descending' ? ArrowDownIcon : ChevronsUpDownIcon
@@ -51,13 +53,13 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                   scope="col"
                   aria-sort={order}
                   title={column.help || undefined}
-                  className={`border-b border-line px-3 py-1.5 text-xs font-semibold text-muted ${end ? 'text-end' : 'text-start'} ${pinned}`}
+                  className={`border-b border-line px-4 py-2 text-xs font-medium text-muted ${end ? 'text-end' : 'text-start'} ${pinned}`}
                 >
                   {column.sortable ? (
                     <button
                       type="button"
                       onClick={() => onSort(column.name)}
-                      className={`-mx-1.5 inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm px-1.5 font-semibold hover:bg-sunken ${order ? 'text-ink' : ''}`}
+                      className={`-mx-1.5 inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm px-1.5 font-medium transition-colors hover:text-ink ${order ? 'text-ink' : ''}`}
                     >
                       {column.label}
                       <Arrow aria-hidden="true" className={`size-3.5 ${order ? '' : 'opacity-50'}`} />
@@ -73,7 +75,12 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
         {records ? (
           <tbody>
             {records.map((record) => (
-              <tr key={record.key} className="group">
+              // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the first cell's link is the way in for everyone else
+              <tr
+                key={record.key}
+                onClick={onOpen && ((event) => plain(event) && onOpen(record.key))}
+                className={`group bg-card transition-colors hover:bg-hover ${onOpen ? 'cursor-pointer' : ''}`}
+              >
                 {columns.map((column, index) => {
                   const cell = record.cells[column.name]
                   const drawn = <Cell column={column} cell={cell} locale={locale} now={now} />
@@ -81,7 +88,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                   return (
                     <td
                       key={column.name}
-                      className={`border-b border-line px-3 py-1.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${pinned}`}
+                      className={`border-b border-line px-4 py-2.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${pinned}`}
                     >
                       {/* A date told as time ago has its own button. */}
                       {index === 0 && href && !column.since ? (
@@ -102,8 +109,8 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
             {Array.from({ length: expected }, (_, row) => (
               <tr key={row}>
                 {columns.map((column) => (
-                  <td key={column.name} aria-hidden="true" className="border-b border-line px-3 py-1.5">
-                    <span className="my-1 block h-3 w-24 max-w-full rounded-full bg-sunken motion-safe:animate-pulse" />
+                  <td key={column.name} aria-hidden="true" className="border-b border-line px-4 py-2.5">
+                    <span className="skeleton wait my-1 h-3 w-24 max-w-full" />
                   </td>
                 ))}
               </tr>
@@ -114,4 +121,12 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
       {!records && <output className="sr-only">{m('loading')}</output>}
     </section>
   )
+}
+
+/** Whether a click means the row, and not a control in it, its text or a new tab. */
+function plain(event: MouseEvent<HTMLElement>): boolean {
+  const used = event.target instanceof Element && event.target.closest('a, button')
+  const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+
+  return !used && !modified && (getSelection()?.isCollapsed ?? true)
 }
