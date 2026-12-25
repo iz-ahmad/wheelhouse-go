@@ -6,7 +6,9 @@ import { samePath } from './path'
 
 let unsaved = false
 let address = ''
-let ask: ((leave: () => void) => void) | undefined
+let ask: ((leave: () => void, kept: boolean) => void) | undefined
+// Stores the form's draft, and answers whether there now is one.
+let keep: (() => boolean) | undefined
 
 export const isUnsaved = () => unsaved
 
@@ -15,17 +17,23 @@ export const release = () => {
   unsaved = false
 }
 
-export function useUnsaved(dirty: boolean): void {
+export function useUnsaved(dirty: boolean, draft?: () => boolean): void {
   useEffect(() => {
     if (!dirty) {
       return
     }
     unsaved = true
     address = window.location.href
+    keep = draft
 
-    return release
-  }, [dirty])
+    return () => {
+      release()
+      keep = undefined
+    }
+  }, [dirty, draft])
 }
+
+const asks = (leave: () => void) => ask?.(leave, keep?.() ?? false)
 
 /** Sets who asks the reader whether to leave. */
 export function onLeaving(asking: typeof ask) {
@@ -38,7 +46,7 @@ export const guardNavigation: AroundNavHandler = (navigate, to, options) => {
 
     return
   }
-  ask(() => {
+  asks(() => {
     release()
     navigate(to, options)
   })
@@ -59,7 +67,7 @@ window.addEventListener(
     // Back has happened by now: the form's address goes back before asking.
     event.stopImmediatePropagation()
     window.history.pushState(null, '', address)
-    ask(() => {
+    asks(() => {
       release()
       window.history.back()
     })

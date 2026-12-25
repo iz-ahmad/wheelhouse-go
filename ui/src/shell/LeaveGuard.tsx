@@ -7,13 +7,13 @@ const load = () => import('../ui/Confirm')
 
 export function LeaveGuard() {
   const [Confirm, fetch] = useOnDemand(load)
-  const [pending, setPending] = useState<{ leave: () => void; open: boolean }>()
+  const [pending, setPending] = useState<{ leave: () => void; kept: boolean; open: boolean }>()
 
   useEffect(() => {
-    onLeaving((leave) => {
+    onLeaving((leave, kept) => {
       void fetch().then((arrived) => {
         if (arrived) {
-          setPending({ leave, open: true })
+          setPending({ leave, kept, open: true })
         } else if (window.confirm(m('leaveTitle'))) {
           leave()
         }
@@ -32,7 +32,7 @@ export function LeaveGuard() {
     <Confirm
       open={pending.open}
       title={m('leaveTitle')}
-      hint={m('leaveHint')}
+      hint={m(pending.kept ? 'leaveKept' : 'leaveHint')}
       cancel={m('stay')}
       confirm={m('leave')}
       onCancel={close}
