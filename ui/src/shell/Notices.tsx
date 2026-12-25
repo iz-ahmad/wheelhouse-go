@@ -1,4 +1,4 @@
-import { XIcon } from 'lucide-react'
+import { CircleCheckIcon, XIcon } from 'lucide-react'
 import { createContext, type ReactNode, useCallback, useContext, useState } from 'react'
 import { useLocation } from 'wouter'
 import { m } from '../messages'
@@ -36,13 +36,14 @@ export function NoticeArea() {
     // Always there, so that what appears in it is read out.
     <output className="pointer-events-none sticky top-2 z-10 flex justify-end">
       {text !== undefined && (
-        <div data-notice className="pointer-events-auto mb-3 flex max-w-sm items-center gap-2 rounded-md border border-line bg-panel py-1 ps-3 pe-1 shadow-lg">
+        <div data-notice className="card appear pointer-events-auto mb-3 flex max-w-sm items-center gap-2 py-1.5 ps-3 pe-1.5 shadow-pop">
+          <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0 text-positive" />
           <p className="min-w-0 grow wrap-anywhere">{text}</p>
           <button
             type="button"
             aria-label={m('close')}
             onClick={close}
-            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-sunken"
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-sunken"
           >
             <XIcon aria-hidden="true" className="size-4" />
           </button>
