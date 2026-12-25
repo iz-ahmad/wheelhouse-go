@@ -90,6 +90,10 @@ Listeners for the framework's `auth.AttemptingLogin`, `auth.LoginFailed[models.U
 
 "Sign out" is in the user menu, and on the page that refuses a signed-in user. It posts to `{path}/logout`, and ends "Keep me signed in" on the user's other devices too.
 
+It then shows the panel's sign-in page. With a `login` route of your own it says "You've signed out." with a link to sign in, because a browser won't follow a form to another site, where your login may lead.
+
+With the `cookie` session driver, signing out can't recall a copy of the session cookie. [SECURITY.md](../SECURITY.md) says more.
+
 ## Replacing the page
 
 Publish the view and change the copy:
