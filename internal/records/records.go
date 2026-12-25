@@ -23,9 +23,19 @@ func Everything(query any) any {
 	return query
 }
 
-// Source reads one model's records.
+// Source reads and writes one model's records. A record is a *T.
 type Source interface {
 	ModelType() reflect.Type
+	// New is an empty record to fill.
+	New() any
+	// Find reads one record whole, and locks its row when lock is set. A record
+	// the scope leaves out is not found.
+	Find(ctx context.Context, scope Scope, key string, lock bool) (any, error)
+	// Create inserts the record, then writes zeros: the zero values meant for
+	// columns with a database default, which an insert leaves to the database.
+	Create(ctx context.Context, record any, zeros db.Values) error
+	Update(ctx context.Context, record any, values db.Values) error
+	Delete(ctx context.Context, record any) error
 	Count(ctx context.Context, scope Scope) (int, error)
 	List(ctx context.Context, q Query) (Page, error)
 	// ByKeys reads the records whose column is one of keys.
