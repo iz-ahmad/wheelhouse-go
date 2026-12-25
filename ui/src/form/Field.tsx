@@ -1,4 +1,5 @@
 import { m } from '../messages'
+import { BelongsTo, type Related } from './fields/BelongsTo'
 import type { ControlProps } from './fields/control'
 import { DateTime } from './fields/DateTime'
 import { Money } from './fields/Money'
@@ -8,13 +9,22 @@ import { Text } from './fields/Text'
 import { offersNotSet, Toggle } from './fields/Toggle'
 import { inputNames } from './state'
 
-function Control(props: ControlProps & { creating: boolean }) {
+type Props = ControlProps & {
+  creating: boolean
+  slug: string
+  /** What the record says of the one it points at. */
+  related: Related | undefined
+}
+
+function Control(props: Props) {
   switch (props.field.kind) {
     case 'number':
     case 'decimal':
       return <NumberInput {...props} />
     case 'money':
       return <Money {...props} />
+    case 'belongs_to':
+      return <BelongsTo {...props} />
     case 'select':
       return <Select {...props} />
     case 'toggle':
@@ -30,14 +40,14 @@ function Control(props: ControlProps & { creating: boolean }) {
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** One field: its label, its input, what helps to fill it and what is wrong with it. */
-export function Field(props: Omit<ControlProps, 'describedBy'> & { creating: boolean }) {
+export function Field(props: Omit<Props, 'describedBy'>) {
   const { field, id, errorOf, creating } = props
   const help = [field.help, field.kind === 'datetime' ? m('timeZone', { zone: zone() }) : ''].filter(Boolean).join(' ')
   const errors = inputNames(field).flatMap((name) => errorOf(name) ?? [])
   const describedBy = [help && `${id}-help`, errors.length > 0 && `${id}-error`].filter(Boolean).join(' ') || undefined
   const checkbox = field.kind === 'toggle' && !offersNotSet(field, creating)
   const label = (
-    <label htmlFor={id} className="font-medium wrap-anywhere">
+    <label id={`${id}-label`} htmlFor={id} className="font-medium wrap-anywhere">
       {field.label}
       {field.required && <span className="font-normal text-muted"> {m('required')}</span>}
     </label>

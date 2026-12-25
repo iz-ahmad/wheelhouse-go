@@ -61,6 +61,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
         <State kind="empty" title={m('noForm')} />
       ) : record.data.can_update ? (
         <FormView
+          slug={slug}
           form={form.data}
           record={record.data}
           listHref={`/${slug}`}

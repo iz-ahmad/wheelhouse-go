@@ -22,6 +22,7 @@ export const recordBase = (record: RecordDetail): Base => ({
 })
 
 interface Props {
+  slug: string
   form: FormSchema
   /** Undefined while creating. */
   record?: RecordDetail
@@ -32,7 +33,7 @@ interface Props {
   save: (values: Values, another: boolean) => Promise<Base | undefined>
 }
 
-export function FormView({ form, record, listHref, locale, check, save }: Props) {
+export function FormView({ slug, form, record, listHref, locale, check, save }: Props) {
   const creating = record === undefined
   const mode = creating ? 'create' : 'update'
   const [state, dispatch] = useReducer(reduce, undefined, () => {
@@ -66,7 +67,7 @@ export function FormView({ form, record, listHref, locale, check, save }: Props)
   }, [target])
 
   const shown = visible(form.fields, state.values)
-  const editable = (field: FormField) => !field.read_only && (creating || !field.only_on_create) && field.kind !== 'belongs_to'
+  const editable = (field: FormField) => !field.read_only && (creating || !field.only_on_create)
   const holder = (name: string) => form.fields.find((field) => inputNames(field).includes(name))
   const idOf = (name: string) => {
     const field = holder(name)
@@ -182,6 +183,8 @@ export function FormView({ form, record, listHref, locale, check, save }: Props)
         id={`f-${name}`}
         values={state.values}
         creating={creating}
+        slug={slug}
+        related={record?.values[name]}
         errorOf={(input) => state.errors[input]}
         onChange={change}
         onLeave={leave}

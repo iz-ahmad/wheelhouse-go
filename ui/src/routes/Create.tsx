@@ -60,6 +60,7 @@ export default function CreatePage({ slug, locale }: { slug: string; locale: str
         {title}
       </h1>
       <FormView
+        slug={slug}
         form={form.data}
         listHref={`/${slug}`}
         locale={locale}
