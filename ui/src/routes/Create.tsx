@@ -5,7 +5,7 @@ import { FormView } from '../form/FormView'
 import { initialValues } from '../form/values'
 import { inSentence } from '../form/words'
 import { m } from '../messages'
-import { useCrumb, useHeading } from '../shell/context'
+import { useCrumb, useDraftKey, useHeading } from '../shell/context'
 import { useNotice } from '../shell/Notices'
 import { release } from '../shell/unsaved'
 import { Button } from '../ui/Button'
@@ -19,6 +19,7 @@ export default function CreatePage({ slug, locale }: { slug: string; locale: str
   const create = useCreate(slug)
   const check = useCheck(slug)
   const notice = useNotice()
+  const draftKey = useDraftKey(form.data?.drafts, slug, null)
 
   const failure = resource.error ?? form.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -62,6 +63,7 @@ export default function CreatePage({ slug, locale }: { slug: string; locale: str
       </h1>
       <FormView
         slug={slug}
+        draftKey={draftKey}
         form={form.data}
         listHref={`/${slug}`}
         locale={locale}
