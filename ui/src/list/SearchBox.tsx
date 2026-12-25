@@ -46,7 +46,8 @@ export function SearchBox({ value, onSearch, ref }: Props) {
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
+          // With nothing to clear, writing would only send the list back to page 1.
+          if (event.key === 'Escape' && (draft !== '' || written !== '')) {
             event.preventDefault()
             write('')
           }
