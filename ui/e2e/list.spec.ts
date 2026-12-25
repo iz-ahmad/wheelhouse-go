@@ -637,3 +637,17 @@ test('the pages’ controls share one line on a phone', async ({ page }) => {
   expect(await middle('button', 'Previous')).toBe(line)
   expect(await middle('button', 'Next')).toBe(line)
 })
+
+test('a date reached with Tab keeps its tooltip while the table scrolls to it', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit reaches buttons with Tab only when the system setting says so')
+  await page.setViewportSize({ width: 500, height: 700 })
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+
+  await rows(page).first().getByRole('link').focus()
+  await page.keyboard.press('Tab')
+
+  await expect(rows(page).first().getByRole('button', { name: '2 hours ago' })).toBeFocused()
+  await page.waitForTimeout(300)
+  await expect(page.locator('[data-tooltip]')).toBeVisible()
+})
