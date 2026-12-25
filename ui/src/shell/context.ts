@@ -16,6 +16,8 @@ export function useHeading(title: string | undefined) {
   const { brand, visitRef } = useContext(Page)
   const [location] = useLocation()
   const heading = useRef<HTMLHeadingElement>(null)
+  // Once for each page: a record renamed by a save keeps the focus where it is.
+  const focused = useRef<string>(undefined)
 
   useEffect(() => {
     if (title === undefined) {
@@ -24,8 +26,9 @@ export function useHeading(title: string | undefined) {
     document.title = `${title} · ${brand}`
     const visit = visitRef.current
     visit.moved ||= location !== visit.landing
-    if (visit.moved) {
-      heading.current?.focus()
+    if (visit.moved && focused.current !== location && heading.current) {
+      focused.current = location
+      heading.current.focus()
     }
   }, [title, brand, location, visitRef])
 
