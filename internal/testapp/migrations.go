@@ -87,6 +87,18 @@ func migrations() []db.Migration {
 					t.Boolean("active").Default(true)
 					t.Integer("rank").Default(7)
 				}),
+				schema.Create(ctx, "meetings", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.Text("note").Nullable()
+					t.Timestamp("starts_at").Nullable()
+					t.Double("ratio").Nullable()
+					t.Integer("seats")
+					t.Integer("fee_amount")
+					t.String("fee_currency")
+					t.Boolean("online").Nullable()
+					t.BigInteger("deposit").Nullable()
+				}),
 				schema.Create(ctx, "gadgets", func(t *schema.Blueprint) {
 					t.ID()
 					t.String("name")

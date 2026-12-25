@@ -148,3 +148,23 @@ func (g *Gadget) Deleting(context.Context) error {
 
 	return nil
 }
+
+// Fee is money in a small integer, so that an amount can be too large for it.
+type Fee struct {
+	Amount   int16
+	Currency string
+}
+
+// Meeting has the kinds of column that Product lacks.
+type Meeting struct {
+	model.Model
+	ID       int64
+	Name     string
+	Note     *string
+	StartsAt *time.Time
+	Ratio    *float64
+	Seats    uint8
+	Fee      Fee `db:",embed"`
+	Online   *bool
+	Deposit  *int64
+}
