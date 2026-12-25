@@ -72,11 +72,20 @@ export function Layout(props: Props) {
     })
   }
 
-  if (node.kind === 'field') {
-    return props.shown(node.field ?? '') ? props.renderField(node.field ?? '') : null
-  }
   if (node.kind !== 'tabs' && !some(fieldsIn(node))) {
     return null
+  }
+  if (carded && node.kind === 'field') {
+    return props.renderField(node.field ?? '')
+  }
+
+  // A layout may be one field or one grid, with nothing around it to bring a card.
+  if (!carded && (node.kind === 'field' || node.kind === 'grid')) {
+    return (
+      <div data-card className={card}>
+        <Layout {...props} carded />
+      </div>
+    )
   }
 
   switch (node.kind) {
@@ -123,8 +132,11 @@ export function Layout(props: Props) {
         </Tabs.Root>
       )
     case 'side':
-      return <div className="flex min-w-0 flex-col gap-5">{cards(node, path)}</div>
+      return <div className="flex min-w-0 flex-col gap-5">{carded ? inside(node, path) : cards(node, path)}</div>
     default: {
+      if (carded) {
+        return <div className="flex min-w-0 flex-col gap-5">{inside(node, path)}</div>
+      }
       const onSide = (child: FormNode) => child.kind === 'side'
       if (!node.children?.some(onSide)) {
         return <div className="flex min-w-0 flex-col gap-5">{cards(node, path)}</div>
