@@ -9,25 +9,34 @@ import (
 	"slices"
 	"strings"
 
+	"go.laravel.com/db"
+
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/internal/icons"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+	"github.com/iz-ahmad/wheelhouse-go/layout"
 )
 
 type tabled interface{ Table() []column.Column }
+
+type formed interface{ Form() layout.Node }
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // screen is the resource's screen, derived where the resource says nothing.
 func (b builder) screen() *Screen {
-	s := &Screen{Model: b.model, Source: b.resource.Records()}
+	s := &Screen{Model: b.model, Source: b.resource.Records(), Singular: words(db.ColumnName(b.model.Type.Name()))}
 
 	if m, ok := b.resource.(described); ok {
 		written := m.Meta()
 		s.Slug, s.Label, s.Icon, s.Group = written.Slug, written.Label, written.Icon, written.Group
 		s.Count, s.SkipTotal, s.Sort = written.Count, written.SkipTotal, written.DefaultSort
+		s.NoDrafts = written.NoDrafts
+		if written.Singular != "" {
+			s.Singular = written.Singular
+		}
 	}
 	if s.Slug == "" {
 		s.Slug = slugOf(b.model)

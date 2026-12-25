@@ -33,6 +33,13 @@ type Screen struct {
 	Source  records.Source
 	// Policy is nil for a resource opened by AllowAll.
 	Policy policy.Policy
+	// Singular names one record.
+	Singular string
+	NoDrafts bool
+	// Form is nil for a resource with no form.
+	Form *Form
+	// CreateOff is why nothing can be created, or empty.
+	CreateOff string
 
 	allowAll bool
 }
@@ -66,6 +73,7 @@ var reserved = []string{"api", "assets", "login", "logout", "pages", "profile", 
 // that is wrong to found.
 func Build(resources []resource.Resource, opts Options, found *problems.List) []*Screen {
 	var built []*Screen
+	var builders []builder
 	slugs := map[string]string{}
 	wheres := map[*Screen]string{}
 
@@ -109,6 +117,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		s.Policy = b.policy(opts)
 		s.allowAll = opts.AllowAll
 		built = append(built, s)
+		builders = append(builders, b)
 		wheres[s] = where
 	}
 
@@ -134,6 +143,10 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 			}
 		}
 	}
+	// After the loop above, because a form's picker needs the related screen.
+	for i, b := range builders {
+		b.form(built[i], built)
+	}
 
 	return built
 }
@@ -148,6 +161,52 @@ func (s *Screen) MayViewAny(ctx context.Context) error {
 	default:
 		return auth.Deny("This action is unauthorized.")
 	}
+}
+
+// MayView, MayUpdate and MayDelete are MayViewAny's for one record, a pointer
+// to the model.
+func (s *Screen) MayView(ctx context.Context, record any) error {
+	if s.Policy != nil {
+		return s.Policy.MayView(ctx, record)
+	}
+
+	return s.open()
+}
+
+func (s *Screen) MayUpdate(ctx context.Context, record any) error {
+	if s.Policy != nil {
+		return s.Policy.MayUpdate(ctx, record)
+	}
+
+	return s.open()
+}
+
+func (s *Screen) MayDelete(ctx context.Context, record any) error {
+	if s.Policy != nil {
+		return s.Policy.MayDelete(ctx, record)
+	}
+
+	return s.open()
+}
+
+// MayCreate also refuses a resource whose form can't make a whole record.
+func (s *Screen) MayCreate(ctx context.Context) error {
+	switch {
+	case s.CreateOff != "":
+		return auth.Deny("Records can't be created here.")
+	case s.Policy != nil:
+		return s.Policy.MayCreate(ctx)
+	default:
+		return s.open()
+	}
+}
+
+func (s *Screen) open() error {
+	if s.allowAll {
+		return nil
+	}
+
+	return auth.Deny("This action is unauthorized.")
 }
 
 // Visible is which of the resource's records the user in ctx may see.
@@ -185,6 +244,7 @@ func (b builder) checkMethods() {
 	}{
 		{"Meta", "resource.Meta", reflect.TypeFor[described]()},
 		{"Table", "[]column.Column", reflect.TypeFor[tabled]()},
+		{"Form", "layout.Node", reflect.TypeFor[formed]()},
 		{"Policy", "policy.Policy", reflect.TypeFor[guarded]()},
 	} {
 		if t.Implements(method.wanted) {
