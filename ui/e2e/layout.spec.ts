@@ -4,7 +4,7 @@ import { expect, signIn, test } from './fixtures'
 interface State {
   name: string
   path: string
-  who?: 'admin' | 'support' | 'member'
+  who?: 'admin' | 'support' | 'member' | 'guest'
   widths?: number[]
   reach?: (page: Page) => Promise<void>
 }
@@ -46,6 +46,19 @@ const states: State[] = [
   { name: 'read-only', path: '/users/1', who: 'support' },
   { name: 'can’t create', path: '/users/new' },
   { name: 'refused', path: '/products', who: 'member' },
+  { name: 'sign-in', path: '/login', who: 'guest' },
+  {
+    name: 'sign-in with an error',
+    path: '/login',
+    who: 'guest',
+    reach: async (page) => {
+      // Attempts are counted by login, and the browsers share this server.
+      await page.getByLabel('Email').fill(`${test.info().project.name}-with-a-long-address@example.com`)
+      await page.getByLabel('Password').fill('not-the-one')
+      await button(page, 'Sign in').click()
+      await expect(page.getByRole('alert')).toBeVisible()
+    },
+  },
   { name: 'not found', path: '/nothing/1' },
   {
     name: 'delete dialog',
@@ -132,7 +145,9 @@ for (const state of states) {
     problems.allowConsole(/status of (401|403|404|409|422)/)
     const widths = state.widths ?? [360, 768, 1280]
     await page.setViewportSize({ width: widths[0]!, height: 720 })
-    await signIn(page, state.who ?? 'admin')
+    if (state.who !== 'guest') {
+      await signIn(page, state.who ?? 'admin')
+    }
     await page.goto(`/admin${state.path}`)
     await expect(page.getByRole('heading').first()).toBeVisible()
     await state.reach?.(page)
