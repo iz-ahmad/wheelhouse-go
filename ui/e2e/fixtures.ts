@@ -70,7 +70,16 @@ export async function signIn(page: Page, who: 'admin' | 'support' | 'member', se
   expect(response.status()).toBe(204)
 }
 
+/** Waits for what is moving, which axe would measure half faded. */
+export async function settled(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const finite = document.getAnimations().filter((one) => one.effect?.getComputedTiming().endTime !== Infinity)
+    await Promise.allSettled(finite.map((one) => one.finished))
+  })
+}
+
 export async function expectAccessible(page: Page): Promise<void> {
+  await settled(page)
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze()
@@ -87,6 +96,7 @@ const shots: Record<string, string> = {
 export async function shot(page: Page, flow: string, name: string): Promise<void> {
   const variant = shots[test.info().project.name]
   if (process.env.SHOTS === '1' && variant) {
+    await settled(page)
     await page.screenshot({ path: `e2e/.shots/${flow}-${name}-${variant}.png` })
     if (flow !== 'panel_access' && variant === 'mobile-light') {
       await page.emulateMedia({ colorScheme: 'dark' })
