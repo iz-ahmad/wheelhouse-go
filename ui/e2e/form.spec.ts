@@ -256,6 +256,7 @@ test('a resource that can’t be created says so', async ({ page }) => {
   await expect(heading(page, "You can't create Users")).toBeVisible()
   await expect(button(page, 'Create')).toHaveCount(0)
   await expectAccessible(page)
+  await shot(page, 'form', 'creating_off')
 })
 
 test('a record that didn’t load can be tried again', async ({ page, problems }) => {
