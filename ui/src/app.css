@@ -43,6 +43,10 @@
     outline: 2px solid var(--wh-accent, #0f766e);
     outline-offset: 2px;
   }
+  /* A focused field doesn't end up under the save bar. */
+  html:has([data-savebar]) {
+    scroll-padding-bottom: 6rem;
+  }
   /* Focus that was moved for the reader needs no ring. */
   [tabindex='-1']:focus-visible {
     outline: none;
