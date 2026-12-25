@@ -34,7 +34,7 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-20">
-          <Menu.Popup className="min-w-56 rounded-md border border-line bg-page p-1 shadow-lg">
+          <Menu.Popup className="menu pop min-w-56 p-1">
             <Menu.Group className="border-b border-line px-2 py-1.5">
               <Menu.GroupLabel className="font-semibold wrap-anywhere">{name}</Menu.GroupLabel>
               <p className="text-muted wrap-anywhere">{user.email}</p>
@@ -45,7 +45,7 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
                 <Menu.RadioItem
                   key={value}
                   value={value}
-                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 data-highlighted:bg-sunken"
+                  className="menu-item"
                 >
                   <Drawn aria-hidden="true" className="size-4" />
                   <span className="grow">{m(label)}</span>
@@ -64,7 +64,7 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
               <>
                 <Menu.Separator className="my-1 h-px bg-line" />
                 <Menu.Item
-                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 data-highlighted:bg-sunken"
+                  className="menu-item"
                   onClick={() => leaving(() => signOut(signOutTo))}
                 >
                   <LogOutIcon aria-hidden="true" className="size-4" />
