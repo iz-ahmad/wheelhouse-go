@@ -42,7 +42,8 @@ Every secure default is listed here with the test that proves it.
 | The preferences cookie is encrypted and `HttpOnly`, only known values are read, and another site can't change it | `TestPreferences`, `TestACookieThatIsNotOursMeansTheDefaults`, `TestAnotherSiteCantChangePreferences` |
 | Brand images are paths on this site, and the accent is a color | `TestImagesMustBeOnThisSite`, `TestABadAccentStopsStartup` |
 | Reading, saving and deleting a record start from the policy's scope, and a record outside it answers 404 | `TestARecordOutsideTheScopeIs404Everywhere` |
-| A save can't move a record out of what the user may see | `TestARecordCantLeaveTheScope` |
+| A save can't move a record out of what the user may see | `TestARecordCantLeaveTheScope`, `TestASaveThatWouldHideTheRecordIsRolledBack` |
+| An amount is checked against its currency and its column, however a stored currency is written | `TestMoneyIsCheckedInAnyStoredCurrency` |
 | Only the form's fields are written; keys, timestamps and read-only fields sent anyway are ignored | `TestOnlyFormFieldsAreWritten` |
 | Editing a record needs `View` as well as `Update` | `TestEachOperationAsksItsOwnAbility` |
 | A save of a record changed since it was read is refused | `TestAStaleWriteIsRefused`, `TestOfEightWritersOneWins` |
