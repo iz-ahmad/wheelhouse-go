@@ -121,6 +121,22 @@ test('signing out from the menu leaves nothing behind Back', async ({ page, ownS
   await expect(productName(page)).toHaveCount(0)
 })
 
+test('signing out stays on this site when the login page is on another', async ({ page }) => {
+  // This server has a login route of its own, which leads to another one.
+  const server = process.env.E2E_AWAY_URL as string
+  await signIn(page, 'admin', server)
+  await page.goto(`${server}/admin/products`)
+  await expect(heading(page, 'Products')).toBeVisible()
+
+  await signOutFromMenu(page)
+
+  await expect(heading(page, "You've signed out.")).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'sign_in', 'signed_out')
+  await page.getByRole('link', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(`${process.env.E2E_CLOSED_URL}/`)
+})
+
 test('signing out with unsaved changes asks first', async ({ page, ownServer }) => {
   await signIn(page, 'admin', ownServer)
   await page.goto(`${ownServer}/admin/products/1`)
