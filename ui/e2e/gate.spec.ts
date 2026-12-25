@@ -9,11 +9,11 @@ for (const { name, server, who, status, heading } of [
     name: 'guest',
     server: 'E2E_OPEN_URL',
     who: undefined,
-    status: 401,
-    heading: 'Sign in to the application to open this panel.',
+    status: 200,
+    heading: 'Sign in',
   },
 ] as const) {
-  test(`${name.replace('_', ' ')} gets the notice page`, async ({ page, problems }) => {
+  test(`${name.replace('_', ' ')} is answered with a page`, async ({ page, problems }) => {
     problems.allowConsole(/status of 40[13]/)
     const url = process.env[server]
     if (who) {
