@@ -2,6 +2,7 @@ package screens
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"regexp"
 	"slices"
@@ -31,6 +32,9 @@ type submission struct {
 	// What the record being changed has now.
 	current map[string]Value
 	key     any
+	// The inputs sent as the record has them. A record may hold what the rules
+	// refuse today, so these aren't checked by them or written again.
+	untouched map[string]bool
 }
 
 type submissionKey struct{}
@@ -106,6 +110,11 @@ func needs(f Field, creating bool) bool {
 
 func (s *Screen) rules(f Field, creating bool) func(*web.Request) []validation.Rule {
 	return func(r *web.Request) []validation.Rule {
+		// The application's own rules may compare with what did change.
+		if submitted(r).untouched[f.Name] {
+			return append(slices.Clone(f.Rules), rule.Bail)
+		}
+
 		var rules []validation.Rule
 		if f.Required || needs(f, creating) {
 			rules = append(rules, rule.Required)
@@ -161,6 +170,10 @@ func (s *Screen) rules(f Field, creating bool) func(*web.Request) []validation.R
 
 func currencyRules(f Field) func(*web.Request) []validation.Rule {
 	return func(r *web.Request) []validation.Rule {
+		if submitted(r).untouched[currencyName(f)] {
+			return []validation.Rule{rule.Bail}
+		}
+
 		allowed := f.Currencies
 		if current := submitted(r).current[currencyName(f)].Value; current != nil && allowed != nil {
 			allowed = append(slices.Clone(allowed), *current)
@@ -239,8 +252,8 @@ func (a amount) Validate(_ context.Context, f validation.Field) error {
 	}
 	unit := a.field.only()
 	if a.field.Currency != nil {
-		unit = f.Other(currencyName(a.field)).String()
-		if !isCode.MatchString(unit) {
+		// A missing currency is refused on its own input.
+		if unit = f.Other(currencyName(a.field)).String(); unit == "" {
 			return nil
 		}
 	}
@@ -300,13 +313,15 @@ func (s *Screen) Checked(r *web.Request, current any) (db.Values, error) {
 		sub.current = s.Values(record)
 		sub.key = fieldOf(record, s.Model.Key.Index).Interface()
 	}
+	hidden := s.hidden(input, sub)
+	sub.untouched = s.untouched(input, sub, hidden)
 	r = r.WithContext(context.WithValue(r, submissionKey{}, sub))
 
 	checks := s.Form.create
 	if !sub.creating {
 		checks = s.Form.update
 	}
-	valid, err := checks.Validate(r, s.hidden(input, sub)...)
+	valid, err := checks.Validate(r, hidden...)
 	if err != nil {
 		return nil, err
 	}
@@ -314,46 +329,65 @@ func (s *Screen) Checked(r *web.Request, current any) (db.Values, error) {
 	values := db.Values{}
 	for _, f := range s.Form.Fields {
 		given, ok := valid[f.Name]
-		if !ok {
+		if !ok || sub.untouched[f.Name] {
 			continue
 		}
-		s.write(values, f, reflect.ValueOf(given), valid, sub)
+		if err := s.write(values, f, reflect.ValueOf(given), valid, sub); err != nil {
+			return nil, err
+		}
 	}
 
 	return values, nil
 }
 
-// The inputs whose conditions don't hold. A condition reads what was sent, or
-// what the record has for a field that can't be edited here.
-func (s *Screen) hidden(input map[string]any, sub submission) []string {
+// The input as text, or nil when it is empty.
+func sent(given any) *string {
+	switch given := given.(type) {
+	case nil:
+		return nil
+	case string:
+		if text := cleaned(given); text != "" {
+			return &text
+		}
+
+		return nil
+	default:
+		// A JSON number, written without an exponent.
+		value, ok := plain(reflect.ValueOf(given))
+		if !ok {
+			return nil
+		}
+		text := format("", value)
+
+		return &text
+	}
+}
+
+func (s *Screen) conditions() map[string]*spec.Condition {
 	when := map[string]*spec.Condition{}
-	read := map[string]*string{}
 	for _, f := range s.Form.Fields {
 		if f.VisibleWhen != nil {
 			when[f.Name] = f.VisibleWhen
 		}
-		if !editable(f, sub.creating) {
-			read[f.Name] = sub.current[f.Name].Value
+	}
 
-			continue
-		}
-		switch given := input[f.Name].(type) {
-		case nil:
-		case string:
-			if text := cleaned(given); text != "" {
-				read[f.Name] = &text
-			}
-		default:
-			// A JSON number, written without an exponent.
-			if text, ok := plain(reflect.ValueOf(given)); ok {
-				written := format("", text)
-				read[f.Name] = &written
-			}
+	return when
+}
+
+// The inputs whose conditions don't hold. A condition reads what was sent, or
+// what the record has for a field that can't be edited here.
+func (s *Screen) hidden(input map[string]any, sub submission) []string {
+	read := map[string]*string{}
+	for _, f := range s.Form.Fields {
+		if editable(f, sub.creating) {
+			read[f.Name] = sent(input[f.Name])
+		} else {
+			read[f.Name] = sub.current[f.Name].Value
 		}
 	}
 
 	var hidden []string
-	for name, shown := range conditions.Visible(when, read) {
+	for name, shown := range conditions.Visible(s.conditions(), read) {
 		if shown {
 			continue
 		}
@@ -367,9 +401,40 @@ func (s *Screen) hidden(input map[string]any, sub submission) []string {
 	return hidden
 }
 
+// A field that a change brings into view is checked, changed or not.
+func (s *Screen) untouched(input map[string]any, sub submission, hidden []string) map[string]bool {
+	out := map[string]bool{}
+	if sub.creating {
+		return out
+	}
+	read := map[string]*string{}
+	for _, f := range s.Form.Fields {
+		read[f.Name] = sub.current[f.Name].Value
+	}
+	before := conditions.Visible(s.conditions(), read)
+
+	for _, f := range s.Form.Fields {
+		if shown, conditional := before[f.Name]; conditional && !shown || slices.Contains(hidden, f.Name) {
+			continue
+		}
+		// An amount and its currency are one value.
+		names := []string{f.Name}
+		if f.Kind == spec.MoneyField && f.Currency != nil {
+			names = append(names, currencyName(f))
+		}
+		if !slices.ContainsFunc(names, func(name string) bool { return !same(sub, name, sent(input[name])) }) {
+			for _, name := range names {
+				out[name] = true
+			}
+		}
+	}
+
+	return out
+}
+
 // write adds a field's checked input to values, unless there's nothing to
 // change.
-func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map[string]any, sub submission) {
+func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map[string]any, sub submission) error {
 	value, ok := plain(given)
 	target := meta.ValueType(f.Column.Type)
 
@@ -377,11 +442,12 @@ func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map
 		var code *string
 		if f.Currency != nil {
 			code, _ = valid[currencyName(f)].(*string)
-			if !same(sub, currencyName(f), code) {
-				values[f.Currency.Name] = nil
-				if code != nil {
-					values[f.Currency.Name] = reflect.ValueOf(*code).Convert(meta.ValueType(f.Currency.Type)).Interface()
-				}
+			switch {
+			case same(sub, currencyName(f), code):
+			case code == nil:
+				s.empty(values, *f.Currency, currencyName(f), sub)
+			default:
+				values[f.Currency.Name] = reflect.ValueOf(*code).Convert(meta.ValueType(f.Currency.Type)).Interface()
 			}
 		}
 		unit := f.only()
@@ -389,13 +455,16 @@ func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map
 			unit = deref(code)
 		}
 		if !ok {
-			s.empty(values, f, sub)
+			s.empty(values, f.Column, f.Name, sub)
 
-			return
+			return nil
 		}
 		places := currency.Decimals(unit, f.Cents)
 		amount := value.Interface().(numeric.Decimal)
-		stored, _ := minor(amount, places, target)
+		stored, fits := minor(amount, places, target)
+		if !fits {
+			return fmt.Errorf("wheelhouse: %s doesn't fit its column", f.Name)
+		}
 		if before := sub.current[f.Name].Value; !sub.creating && before != nil {
 			was := f.only()
 			if f.Currency != nil {
@@ -403,19 +472,19 @@ func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map
 			}
 			if d, err := numeric.Parse(*before); err == nil {
 				if old, ok := minor(d, currency.Decimals(was, f.Cents), target); ok && old.Equal(stored) {
-					return
+					return nil
 				}
 			}
 		}
 		values[f.Column.Name] = stored.Interface()
 
-		return
+		return nil
 	}
 
 	if !ok {
-		s.empty(values, f, sub)
+		s.empty(values, f.Column, f.Name, sub)
 
-		return
+		return nil
 	}
 	stored := value.Interface()
 	switch written := stored.(type) {
@@ -423,19 +492,18 @@ func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map
 		stored = written.UTC()
 	}
 	if same(sub, f.Name, canonical(reflect.ValueOf(stored), true)) {
-		return
+		return nil
 	}
 	values[f.Column.Name] = stored
+
+	return nil
 }
 
 // An empty input: NULL where the column takes it, and empty text where it
 // doesn't. On a new record, a column with a default keeps it.
-func (s *Screen) empty(values db.Values, f Field, sub submission) {
-	c := f.Column
-	if !sub.creating {
-		if before := sub.current[f.Name].Value; before == nil || strings.TrimSpace(*before) == "" {
-			return
-		}
+func (s *Screen) empty(values db.Values, c meta.Column, name string, sub submission) {
+	if !sub.creating && same(sub, name, nil) {
+		return
 	}
 	switch {
 	case c.Nullable:
@@ -447,16 +515,13 @@ func (s *Screen) empty(values db.Values, f Field, sub submission) {
 }
 
 // Whether text is what the record already has. Surrounding space and line
-// endings are the browser's doing, not a change.
+// endings are the browser's doing, and no value and empty text look alike in
+// an input, so neither is a change.
 func same(sub submission, name string, text *string) bool {
 	if sub.creating {
 		return false
 	}
-	before := sub.current[name].Value
-	if before == nil || text == nil {
-		return before == text
-	}
-	tidy := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	tidy := func(s *string) string { return strings.TrimSpace(strings.ReplaceAll(deref(s), "\r\n", "\n")) }
 
-	return tidy(*before) == tidy(*text)
+	return tidy(sub.current[name].Value) == tidy(text)
 }
