@@ -622,3 +622,18 @@ test('a dropdown says what it holds and takes the keyboard', async ({ page }) =>
   await expect(rows(page)).toHaveCount(50)
   await expect(size).toHaveValue('50')
 })
+
+test('the pages’ controls share one line on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 })
+  await open(page)
+  const middle = async (role: 'combobox' | 'button', name: string) => {
+    const box = (await page.getByRole(role, { name }).boundingBox())!
+    return Math.round(box.y + box.height / 2)
+  }
+  await expect(rows(page)).toHaveCount(25)
+
+  const line = await middle('combobox', 'Rows per page')
+
+  expect(await middle('button', 'Previous')).toBe(line)
+  expect(await middle('button', 'Next')).toBe(line)
+})
