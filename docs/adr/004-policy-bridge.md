@@ -25,5 +25,5 @@ Which records a list shows is not an ability. It is a separate, explicit `Scope`
 - An application's policies work in the panel without adapters.
 - A `*auth.Denial` becomes the notice page with the denial's status. `auth.DenyAsNotFound` becomes the framework's plain 404, so a hidden panel doesn't announce itself.
 - Any other error from an ability is answered as the framework answers that error (a model that isn't found is a 404, most others a reported 500), and is never an open door.
-- A guest is asked to sign in before the ability is asked, so `DenyAsNotFound` hides the panel from signed-in users only.
+- A guest is asked to sign in before the ability is asked, so `DenyAsNotFound` hides the panel from signed-in users only. Signing in on the panel's page asks the ability before the user is signed in ([010](010-sign-in.md)).
 - **`U` must be the only user type the application signs in by session.** The session holds a user's ID and no type, so a second type's sign-in would open the panel as the `U` with that ID. The panel closes when the web group has a session guard for another type. A guard on a route group can't be seen from the panel.
