@@ -77,5 +77,22 @@ func migrations() []db.Migration {
 				}),
 			)
 		},
+	}, {
+		Name: "2026_12_25_000000_create_write_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "widgets", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name").Unique()
+					t.Boolean("active").Default(true)
+					t.Integer("rank").Default(7)
+				}),
+				schema.Create(ctx, "gadgets", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.String("trail")
+				}),
+			)
+		},
 	}}
 }

@@ -1,10 +1,13 @@
 package testapp
 
 import (
+	"context"
+	"errors"
 	"strconv"
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 )
@@ -107,4 +110,41 @@ type Product struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Category    *Category `model:"belongs_to"`
+}
+
+// Widget has database defaults and a unique name.
+type Widget struct {
+	model.Model
+	ID     int64
+	Name   string
+	Active bool  `db:",default"`
+	Rank   int64 `db:",default"`
+}
+
+// Gadget's hooks write what happened to it in Trail.
+type Gadget struct {
+	model.Model
+	ID    int64
+	Name  string
+	Trail string
+}
+
+func (g *Gadget) Creating(context.Context) error {
+	g.Trail = "creating"
+
+	return nil
+}
+
+func (g *Gadget) Updating(_ context.Context, values db.Values) error {
+	values["trail"] = g.Trail + " updating"
+
+	return nil
+}
+
+func (g *Gadget) Deleting(context.Context) error {
+	if g.Name == "keep" {
+		return errors.New("this one stays")
+	}
+
+	return nil
 }
