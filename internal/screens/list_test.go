@@ -623,3 +623,38 @@ func TestAKeyOnlyTheDatabaseReadsIsWrittenByItsValue(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+type inCents struct{ resource.Base[testapp.Product] }
+
+func (inCents) Table() []column.Column {
+	return []column.Column{column.Text("name").Sortable(), column.Money("price").Cents(), column.Money("stock").Currency("KWD").Cents()}
+}
+
+func TestACentsColumnSendsItsDecimals(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	dinar, yen := product("a"), product("b")
+	dinar.Price.Currency, yen.Price.Currency = "KWD", "JPY"
+	create(t, a, dinar, yen)
+
+	got := list(t, a, screen(t, inCents{}), screens.Request{Sort: "name"})
+	plain := list(t, a, screen(t, resource.Of[testapp.Product]()), screens.Request{Sort: "name"})
+
+	for _, tt := range []struct {
+		name string
+		cell screens.Cell
+		want int
+	}{
+		{"dinar", got.Rows[0].Cells["price"], 2},
+		{"yen", got.Rows[1].Cells["price"], 0},
+		{"a column's own currency", got.Rows[1].Cells["stock"], 2},
+	} {
+		if tt.cell.Decimals == nil || *tt.cell.Decimals != tt.want {
+			t.Errorf("%s: got %+v", tt.name, tt.cell)
+		}
+	}
+	if cell := plain.Rows[0].Cells["price"]; cell.Decimals != nil {
+		t.Errorf("without Cents: got %d", *cell.Decimals)
+	}
+}
