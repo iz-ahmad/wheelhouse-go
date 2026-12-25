@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, expectAccessible, shot, signIn, test } from './fixtures'
 
 const products = { level: 1, name: 'Products' } as const
-const ended = 'Your session has ended. Sign in again, then reload this page.'
+const ended = 'Your session has ended.'
 
 const mobile = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
 
@@ -296,7 +296,7 @@ test('an ended session is said in words', async ({ page, problems }) => {
   await page.goto('/admin')
 
   await expect(page.getByRole('alert')).toContainText(ended)
-  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeFocused()
   await shot(page, 'shell', 'session_ended')
 })
 
