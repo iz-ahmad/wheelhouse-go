@@ -249,3 +249,27 @@ test('a price and its currency share their row, inside the window', async ({ pag
     expect(code.x + code.width, `edge at ${width}`).toBeLessThanOrEqual(width)
   }
 })
+
+test('a resource that can’t be created says so', async ({ page }) => {
+  await open(page, process.env.E2E_OPEN_URL as string, '/users/new')
+
+  await expect(heading(page, "You can't create Users")).toBeVisible()
+  await expect(button(page, 'Create')).toHaveCount(0)
+  await expectAccessible(page)
+})
+
+test('a record that didn’t load can be tried again', async ({ page, problems }) => {
+  problems.allowConsole(/status of 500/)
+  const server = process.env.E2E_OPEN_URL as string
+  await signIn(page, 'admin', server)
+  let down = true
+  await page.route('**/resources/products/records/1', (route) => (down ? route.fulfill({ status: 500, json: { message: 'Server Error' } }) : route.continue()))
+  await page.goto(`${server}/admin/products/1`)
+
+  // The query tries again by itself first.
+  await expect(page.getByRole('heading', { name: 'This record couldn’t load.' })).toBeVisible({ timeout: 15_000 })
+  down = false
+  await button(page, 'Retry').click()
+
+  await expect(textbox(page, /^Name/)).toBeVisible()
+})
