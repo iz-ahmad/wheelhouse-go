@@ -21,6 +21,7 @@ The third.
 - Inter comes from the panel's own address, as one variable font per script, and a page loads only the scripts it uses. English loads 47 KB. All of them add 316 KB to the binary.
 - Motion is CSS: 120 ms for what is pressed or opened, 200 ms for what slides. Both become zero for anyone who asks for less motion. A loading state waits 150 ms, so a quick answer never flashes one.
 - One small tooltip replaces the library's. It took 32 KB off the list's script, from 138 KB to 106 KB.
+- A notice closes by itself after 4 seconds, and waits while it is pointed at or has focus. The application sets the time or keeps notices open (`Config.Notices`). A notice that asks the reader to act never closes by itself.
 - Selects stay native. Where the browser lets an open list be styled it matches our menus, and elsewhere it is the system's.
 
 ## Consequences
