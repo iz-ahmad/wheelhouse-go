@@ -5,9 +5,11 @@ export interface PageContext {
   brand: string
   /** Where the reader landed, and whether they have moved since. */
   visitRef: RefObject<{ landing: string; moved: boolean }>
+  /** What the breadcrumb ends with, below a resource. */
+  setCrumb: (text: string | undefined) => void
 }
 
-export const Page = createContext<PageContext>({ brand: '', visitRef: { current: { landing: '/', moved: false } } })
+export const Page = createContext<PageContext>({ brand: '', visitRef: { current: { landing: '/', moved: false } }, setCrumb: () => {} })
 
 /** Titles the document and, after a change of page, moves focus to the heading. */
 export function useHeading(title: string | undefined) {
@@ -28,4 +30,14 @@ export function useHeading(title: string | undefined) {
   }, [title, brand, location, visitRef])
 
   return heading
+}
+
+export function useCrumb(text: string | undefined) {
+  const { setCrumb } = useContext(Page)
+
+  useEffect(() => {
+    setCrumb(text)
+
+    return () => setCrumb(undefined)
+  }, [text, setCrumb])
 }

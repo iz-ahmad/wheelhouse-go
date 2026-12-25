@@ -1,22 +1,24 @@
 import { ChevronRightIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react'
 import type { ReactNode, Ref } from 'react'
-import { useLocation } from 'wouter'
+import { Link, useLocation } from 'wouter'
 import type { NavigationItem } from '../api/queries'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
-import { samePath } from './path'
+import { samePath, within } from './path'
 
 interface Props {
   items: NavigationItem[]
   collapsed: boolean
+  crumb: string | undefined
   onCollapse: (collapsed: boolean) => void
   menu: { open: boolean; button: Ref<HTMLButtonElement>; onOpen: () => void; onIntent: () => void }
   children: ReactNode
 }
 
-export function TopBar({ items, collapsed, onCollapse, menu, children }: Props) {
+export function TopBar({ items, collapsed, crumb, onCollapse, menu, children }: Props) {
   const [location] = useLocation()
-  const current = items.find((item) => samePath(location, `/${item.slug}`))
+  const current = items.find((item) => samePath(location, `/${item.slug}`) || within(location, `/${item.slug}`))
+  const deeper = current !== undefined && !samePath(location, `/${current.slug}`)
   const Toggle = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon
 
   return (
@@ -51,9 +53,23 @@ export function TopBar({ items, collapsed, onCollapse, menu, children }: Props) 
                 <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 rtl:-scale-x-100" />
               </li>
             )}
-            <li aria-current="page" className="truncate">
-              {current.label}
-            </li>
+            {deeper ? (
+              <>
+                <li className="flex min-w-0 items-center gap-1.5">
+                  <Link href={`/${current.slug}`} className="truncate rounded-sm underline-offset-2 hover:underline">
+                    {current.label}
+                  </Link>
+                  <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted rtl:-scale-x-100" />
+                </li>
+                <li aria-current="page" className="min-w-0 truncate">
+                  {crumb}
+                </li>
+              </>
+            ) : (
+              <li aria-current="page" className="truncate">
+                {current.label}
+              </li>
+            )}
           </ol>
         )}
       </nav>

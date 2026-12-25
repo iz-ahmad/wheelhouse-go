@@ -6,14 +6,17 @@ import { m } from '../messages'
 import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
 import { Page, type PageContext } from './context'
+import { Notices } from './Notices'
 import { useOnDemand } from './onDemand'
-import { samePath } from './path'
+import { lastSegment, samePath } from './path'
 import { Brand, Menu } from './Sidebar'
 import { TopBar } from './TopBar'
 import { UserButton } from './UserButton'
 
 const loadDrawer = () => import('./Drawer')
 const List = lazy(() => import('../routes/List'))
+const CreatePage = lazy(() => import('../routes/Create'))
+const RecordPage = lazy(() => import('../routes/Record'))
 
 interface Props {
   config: PanelConfig
@@ -38,7 +41,8 @@ export function Shell({ config, meta, retried }: Props) {
     landing: location === '/' && meta.navigation[0] ? `/${meta.navigation[0].slug}` : location,
     moved: retried,
   })
-  const [page] = useState<PageContext>(() => ({ brand: meta.brand, visitRef }))
+  const [crumb, setCrumb] = useState<string>()
+  const [page] = useState<PageContext>(() => ({ brand: meta.brand, visitRef, setCrumb }))
 
   useEffect(() => {
     const root = document.documentElement
@@ -73,51 +77,60 @@ export function Shell({ config, meta, retried }: Props) {
 
   return (
     <Page value={page}>
-      <a href="#main" onClick={skip} className="skip-link">
-        {m('skip')}
-      </a>
-      <div className="flex min-h-screen">
-        <aside
-          className={`flex shrink-0 flex-col gap-4 border-e border-line bg-panel p-2 max-lg:hidden ${collapsed ? 'w-14' : 'w-60'}`}
-        >
-          <Brand config={config} collapsed={collapsed} />
-          <Menu {...menu} collapsed={collapsed} />
-        </aside>
-        <div className="flex min-w-0 grow flex-col">
-          <TopBar
-            items={meta.navigation}
-            collapsed={collapsed}
-            onCollapse={(to) => choose({ sidebar: to ? 'collapsed' : 'open' })}
-            menu={{ open: drawer, button: menuButton, onOpen: open, onIntent: () => void fetchDrawer() }}
+      <Notices>
+        <a href="#main" onClick={skip} className="skip-link">
+          {m('skip')}
+        </a>
+        <div className="flex min-h-screen">
+          <aside
+            className={`flex shrink-0 flex-col gap-4 border-e border-line bg-panel p-2 max-lg:hidden ${collapsed ? 'w-14' : 'w-60'}`}
           >
-            <UserButton user={meta.user} theme={preferences.theme} onTheme={(theme) => choose({ theme })} notSaved={save.isError} />
-          </TopBar>
-          <main id="main" tabIndex={-1} className="min-w-0 grow p-4 sm:p-6">
-            <Suspense fallback={<output>{m('loading')}</output>}>
-              <Switch>
-                <Route path="/">
-                  <Home items={meta.navigation} />
-                </Route>
-                <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} locale={meta.locale} />}</Route>
-                <Route>
-                  <NotFound />
-                </Route>
-              </Switch>
-            </Suspense>
-          </main>
+            <Brand config={config} collapsed={collapsed} />
+            <Menu {...menu} collapsed={collapsed} />
+          </aside>
+          <div className="flex min-w-0 grow flex-col">
+            <TopBar
+              items={meta.navigation}
+              collapsed={collapsed}
+              crumb={crumb}
+              onCollapse={(to) => choose({ sidebar: to ? 'collapsed' : 'open' })}
+              menu={{ open: drawer, button: menuButton, onOpen: open, onIntent: () => void fetchDrawer() }}
+            >
+              <UserButton user={meta.user} theme={preferences.theme} onTheme={(theme) => choose({ theme })} notSaved={save.isError} />
+            </TopBar>
+            <main id="main" tabIndex={-1} className="min-w-0 grow p-4 sm:p-6">
+              <Suspense fallback={<output>{m('loading')}</output>}>
+                <Switch>
+                  <Route path="/">
+                    <Home items={meta.navigation} />
+                  </Route>
+                  <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} locale={meta.locale} />}</Route>
+                  <Route path="/:resource/new">{({ resource }) => <CreatePage key={resource} slug={resource} locale={meta.locale} />}</Route>
+                  <Route path="/:resource/:key">
+                    {({ resource }) => (
+                      <RecordPage key={location} slug={resource} recordKey={lastSegment()} items={meta.navigation} locale={meta.locale} />
+                    )}
+                  </Route>
+                  <Route>
+                    <NotFound />
+                  </Route>
+                </Switch>
+              </Suspense>
+            </main>
+          </div>
         </div>
-      </div>
-      {Drawer && (
-        <Drawer
-          open={drawer}
-          onClose={() => setDrawer(false)}
-          // The new page takes focus itself.
-          returnFocus={() => !navigated.current}
-          button={menuButton}
-          config={config}
-          menu={{ ...menu, onNavigate: leave }}
-        />
-      )}
+        {Drawer && (
+          <Drawer
+            open={drawer}
+            onClose={() => setDrawer(false)}
+            // The new page takes focus itself.
+            returnFocus={() => !navigated.current}
+            button={menuButton}
+            config={config}
+            menu={{ ...menu, onNavigate: leave }}
+          />
+        )}
+      </Notices>
     </Page>
   )
 }
