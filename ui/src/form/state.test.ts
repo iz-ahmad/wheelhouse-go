@@ -81,3 +81,15 @@ describe('payload', () => {
     expect(sent).not.toHaveProperty('_version')
   })
 })
+
+describe('a merge', () => {
+  it('stands on their values and version, and stays unsaved where mine differ', () => {
+    const theirs = { values: { ...base, note: 'theirs' }, version: 'v2' }
+    const merged = reduce(change(state(), 'name', 'Axe'), { type: 'merged', theirs, values: { ...theirs.values, name: 'Axe' } })
+
+    expect(merged.version).toBe('v2')
+    expect(merged.base.note).toBe('theirs')
+    expect(merged.values.name).toBe('Axe')
+    expect(isDirty(merged)).toBe(true)
+  })
+})

@@ -16,6 +16,8 @@ export type Action =
   | { type: 'errors'; errors: Errors }
   | { type: 'checked'; names: string[]; errors: Errors }
   | { type: 'saved'; values: Values; version: string | null }
+  /** A save was refused because the record changed: these are its values now, and mine on top. */
+  | { type: 'merged'; theirs: { values: Values; version: string | null }; values: Values }
 
 export const start = (values: Values, version: string | null): FormState => ({ base: values, values, errors: {}, version })
 
@@ -32,6 +34,8 @@ export function reduce(state: FormState, action: Action): FormState {
       return { ...state, errors: { ...without(state.errors, action.names), ...action.errors } }
     case 'saved':
       return start(action.values, action.version)
+    case 'merged':
+      return { base: action.theirs.values, values: action.values, errors: {}, version: action.theirs.version }
   }
 }
 
