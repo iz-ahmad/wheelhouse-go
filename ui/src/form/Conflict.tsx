@@ -24,7 +24,7 @@ export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictP
           <AlertDialog.Title className="text-base font-semibold">{m('conflictTitle')}</AlertDialog.Title>
           <AlertDialog.Description className="text-muted">{m('conflictHint')}</AlertDialog.Description>
           {rows.map((row) => (
-            <section key={row.name} className="rounded-md border border-line p-2">
+            <section key={row.name} className="rounded-lg border border-line p-3">
               <h3 className="font-semibold wrap-anywhere">{row.label}</h3>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 wrap-anywhere">
                 <dt className="text-muted">{m('yours')}</dt>
@@ -34,7 +34,7 @@ export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictP
               </dl>
             </section>
           ))}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
             <AlertDialog.Close ref={way} className={buttonClass('quiet')}>
               {m('cancel')}
             </AlertDialog.Close>
