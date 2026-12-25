@@ -164,7 +164,9 @@ func (s *Screen) Create(r *web.Request) (string, error) {
 		}
 		key = keyOf(reflect.ValueOf(record).Elem(), s.Model.Key)
 
-		return s.stays(ctx, key)
+		_, err = s.stays(ctx, key)
+
+		return err
 	})
 	if err != nil {
 		return "", refusal(r, err, false, func() error {
@@ -187,11 +189,18 @@ func (s *Screen) Update(r *web.Request, key string) (Record, error) {
 	if err := s.mayEdit(r, record); err != nil {
 		return Record{}, err
 	}
-	values, err := s.Checked(r, record)
-	if err != nil {
-		return Record{}, err
-	}
+	// Before the rules, so that a changed record is said to be one rather than
+	// have its new values refused. A live check carries no version.
 	version, err := sentVersion(r)
+	if !r.IsPrecognitive() {
+		if err != nil {
+			return Record{}, err
+		}
+		if err := s.unchanged(r, record, version); err != nil {
+			return Record{}, err
+		}
+	}
+	values, err := s.Checked(r, record)
 	if err != nil {
 		return Record{}, err
 	}
@@ -205,19 +214,23 @@ func (s *Screen) Update(r *web.Request, key string) (Record, error) {
 		if err := s.mayEdit(ctx, locked); err != nil {
 			return err
 		}
-		if version != s.Version(reflect.ValueOf(locked).Elem()) {
-			current, err := s.describe(ctx, locked)
-			if err != nil {
-				return err
-			}
-
-			return &Stale{Current: current}
+		if err := s.unchanged(ctx, locked, version); err != nil {
+			return err
 		}
 		if err := s.Source.Update(ctx, locked, values); err != nil {
 			return err
 		}
+		saved, err := s.stays(ctx, key)
+		if err != nil {
+			return err
+		}
+		// Else the answer would refuse a save that was made.
+		seen, err := allowed(s.MayView(ctx, saved))
+		if err == nil && !seen {
+			err = leaving(ctx)
+		}
 
-		return s.stays(ctx, key)
+		return err
 	})
 	if err != nil {
 		return Record{}, refusal(r, err, false, func() error {
@@ -258,14 +271,31 @@ func (s *Screen) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-// A record saved where the user can't see it is not saved.
-func (s *Screen) stays(ctx context.Context, key string) error {
-	_, err := s.Source.Find(ctx, s.Visible(ctx), key, false)
-	if db.IsNotFound(err) {
-		return auth.Deny(lang.Get(ctx, "You can't save this: the record would leave what you may see."))
+// unchanged is nil while the record is still at the version.
+func (s *Screen) unchanged(ctx context.Context, record any, version string) error {
+	if version == s.Version(reflect.ValueOf(record).Elem()) {
+		return nil
+	}
+	current, err := s.describe(ctx, record)
+	if err != nil {
+		return err
 	}
 
-	return err
+	return &Stale{Current: current}
+}
+
+// A record saved where the user can't see it is not saved.
+func (s *Screen) stays(ctx context.Context, key string) (any, error) {
+	record, err := s.Source.Find(ctx, s.Visible(ctx), key, false)
+	if db.IsNotFound(err) {
+		return nil, leaving(ctx)
+	}
+
+	return record, err
+}
+
+func leaving(ctx context.Context) error {
+	return auth.Deny(lang.Get(ctx, "You can't save this: the record would leave what you may see."))
 }
 
 func sentVersion(r *web.Request) (string, error) {
@@ -375,6 +405,25 @@ func set(target, value reflect.Value) error {
 	return nil
 }
 
+// keyed offers the one record whose key was typed, for a model with no text to
+// search.
+func (s *Screen) keyed(ctx context.Context, key string) ([]Option, bool, error) {
+	record, err := s.Source.Find(ctx, s.Visible(ctx), key, false)
+	if db.IsNotFound(err) {
+		return []Option{}, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	value := reflect.ValueOf(record).Elem()
+	option := Option{Value: keyOf(value, s.Model.Key), Label: Text(value, s.Model.Title())}
+	if option.Label == "" {
+		option.Label = option.Value
+	}
+
+	return []Option{option}, false, nil
+}
+
 // Options are the records a relationship's picker offers, and whether there
 // are more.
 func (s *Screen) Options(ctx context.Context, name, search string) ([]Option, bool, error) {
@@ -407,6 +456,8 @@ func (s *Screen) Options(ctx context.Context, name, search string) ([]Option, bo
 	}
 	if title.Family == meta.Text && !uuidColumn(related.Model, title) {
 		query.SearchIn = []string{title.Name}
+	} else if query.Search != "" && owner.Name == related.Model.Key.Name {
+		return related.keyed(ctx, query.Search)
 	}
 	page, err := related.Source.List(ctx, query)
 	if err != nil {
