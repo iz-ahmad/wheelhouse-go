@@ -94,7 +94,7 @@ export function Shell({ config, meta, retried }: Props) {
         </a>
         <div className="flex min-h-screen">
           <aside
-            className={`sticky top-0 flex h-dvh shrink-0 flex-col gap-5 overflow-x-hidden overflow-y-auto p-3 transition-[width] duration-(--wh-slow) max-lg:hidden ${collapsed ? 'w-16' : 'w-64'}`}
+            className={`sticky top-0 flex h-dvh shrink-0 flex-col gap-5 overflow-x-hidden overflow-y-auto p-3 transition-[width] duration-(--wh-slow) max-lg:hidden ${collapsed ? 'w-16 [scrollbar-width:none]' : 'w-64'}`}
           >
             <Brand config={config} collapsed={collapsed} />
             <Menu {...menu} collapsed={collapsed} />
