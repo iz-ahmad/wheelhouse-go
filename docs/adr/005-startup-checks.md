@@ -24,7 +24,7 @@ The third. A check that can't fail startup fails closed: every panel route answe
 | A route the application already has under the panel's path | the framework, at startup | the framework's route conflict |
 | The web group has `EncryptCookies`, `StartSession`, `ValidateCSRFToken` | web route function | panel routes answer 500; the log names the middleware and `bootstrap/app.go` |
 | `ValidateCSRFToken.Except` doesn't match a panel write | each write request | 500; the log names the patterns |
-| `CanAccess` is set | each request | 403 notice page; with `APP_DEBUG` it says to set `Config.CanAccess` |
+| `CanAccess` is set | each request, signing in and out included | 403 notice page; with `APP_DEBUG` it says to set `Config.CanAccess` |
 | Session driver, cache store, production settings | `doctor` command (later milestone) | a report |
 
 ## Consequences
