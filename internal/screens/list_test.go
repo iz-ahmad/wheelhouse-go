@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -114,13 +115,28 @@ func TestSearchSurvivesBrokenText(t *testing.T) {
 	create(t, a, product("Alpha"), product("Beta"))
 	s := screen(t, resource.Of[testapp.Product]())
 
-	for _, search := range []string{"al\x00pha", "al\xffpha", "al\npha"} {
+	for _, search := range []string{"al\x00pha", "al\xffpha"} {
 		if got := values(list(t, a, s, screens.Request{Search: search}), "name"); !slices.Equal(got, []string{"Alpha"}) {
 			t.Errorf("%q: got %v", search, got)
 		}
 	}
 	if got := list(t, a, s, screens.Request{Search: "\x00"}); len(got.Rows) != 2 {
 		t.Errorf("a search of only broken text: got %d rows", len(got.Rows))
+	}
+}
+
+// A paste can carry tabs and line breaks between words.
+func TestSearchReadsPastedBreaksAsSpaces(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	create(t, a, product("Alpha Beta"), product("Alphabet"))
+	s := screen(t, resource.Of[testapp.Product]())
+
+	for _, search := range []string{"alpha\tbeta", "alpha\nbeta", "alpha\r\nbeta", "\talpha beta\n"} {
+		if got := values(list(t, a, s, screens.Request{Search: search}), "name"); !slices.Equal(got, []string{"Alpha Beta"}) {
+			t.Errorf("%q: got %v", search, got)
+		}
 	}
 }
 
@@ -596,4 +612,14 @@ func show(c screens.Cell) string {
 	}
 
 	return fmt.Sprintf("{%s %q %q %q}", value, c.Label, c.Tone, c.Currency)
+}
+
+func TestAKeyOnlyTheDatabaseReadsIsWrittenByItsValue(t *testing.T) {
+	t.Parallel()
+
+	s := build(t, resource.Of[serialled]())[0]
+
+	if got := screens.Text(reflect.ValueOf(serialled{ID: serial{"A-1"}}), s.Model.Key); got != "A-1" {
+		t.Errorf("got %q", got)
+	}
 }

@@ -2,6 +2,7 @@ package screens
 
 import (
 	"context"
+	"database/sql/driver"
 	"encoding"
 	"fmt"
 	"reflect"
@@ -135,6 +136,14 @@ func format(kind spec.Kind, v reflect.Value) string {
 	case encoding.TextMarshaler:
 		if written, err := value.MarshalText(); err == nil {
 			return string(written)
+		}
+	case driver.Valuer:
+		if stored, err := value.Value(); err == nil && stored != nil {
+			if bytes, ok := stored.([]byte); ok {
+				return string(bytes)
+			}
+
+			return format(kind, reflect.ValueOf(stored))
 		}
 	}
 

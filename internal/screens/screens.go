@@ -77,6 +77,10 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		}
 		name := nameOf(r)
 		where += " (" + name + ")"
+		if nilEmbed(r) {
+			found.Add(where, "it embeds a resource through a nil pointer.", "Embed resource.Base by value, not *resource.Base.")
+			continue
+		}
 
 		model, err := meta.Of(r.ModelType())
 		if err != nil {
@@ -267,7 +271,7 @@ func (b builder) policy(opts Options) policy.Policy {
 	}
 
 	p := declared.Policy()
-	if p == nil {
+	if isNil(p) {
 		b.add("Policy returns nil.", "Return a policy, or remove the method.")
 
 		return nil
@@ -305,11 +309,31 @@ func nameOf(r resource.Resource) string {
 	return fmt.Sprintf("%T", r)
 }
 
-func isNil(r resource.Resource) bool {
-	if r == nil {
+func isNil(value any) bool {
+	if value == nil {
 		return true
 	}
-	v := reflect.ValueOf(r)
+	v := reflect.ValueOf(value)
 
 	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
+// Calling a method through a nil embedded resource panics.
+func nilEmbed(r resource.Resource) bool {
+	v := reflect.ValueOf(r)
+	if v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return false
+	}
+	for i := range v.NumField() {
+		field := v.Type().Field(i)
+		if field.Anonymous && field.Type.Kind() == reflect.Pointer && v.Field(i).IsNil() &&
+			field.Type.Implements(reflect.TypeFor[resource.Resource]()) {
+			return true
+		}
+	}
+
+	return false
 }

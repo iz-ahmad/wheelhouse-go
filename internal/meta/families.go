@@ -26,9 +26,9 @@ const (
 	Other    Family = "other"
 )
 
-// FamilyOf looks through a pointer and the database/sql null types.
+// FamilyOf is the family of what t holds.
 func FamilyOf(t reflect.Type) Family {
-	t = valueType(t)
+	t = ValueType(t)
 	switch t {
 	case reflect.TypeFor[numeric.Decimal]():
 		return Decimal
@@ -54,7 +54,8 @@ func FamilyOf(t reflect.Type) Family {
 	}
 }
 
-func valueType(t reflect.Type) reflect.Type {
+// ValueType looks through a pointer and the database/sql null types.
+func ValueType(t reflect.Type) reflect.Type {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -122,7 +123,7 @@ func (m *Model) Money(name string) (amount, currency Column, ok bool) {
 }
 
 func integer(t reflect.Type) bool {
-	kind := valueType(t).Kind()
+	kind := ValueType(t).Kind()
 
 	return kind >= reflect.Int && kind <= reflect.Uint64
 }
