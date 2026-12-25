@@ -3,6 +3,7 @@ package wheelhouse_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -358,4 +359,166 @@ func TestTheSignInPageIsTranslated(t *testing.T) {
 
 	page.AssertOK().AssertSee("Acceder").AssertSee("Correo").AssertSee("Clave").AssertSee("Seguir dentro").
 		AssertDontSee("Sign in").AssertDontSee(">Email<").AssertDontSee("Password").AssertDontSee("Keep me")
+}
+
+func TestGuessingIsLimited(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+	client.Freeze().Get("/admin/login")
+	for range 5 {
+		enter(client, "ana@example.com", "wrong").AssertGuest()
+	}
+
+	enter(client, "ANA@example.com", password).AssertRedirect("/admin/login").AssertGuest()
+	client.Get("/admin/login").AssertSee("Too many login attempts.")
+
+	enter(client.WithIP("203.0.113.7"), "ana@example.com", password).AssertAuthenticated()
+
+	again := serve(t, open)
+	account(t, again, "ana@example.com", true)
+	again.Freeze()
+	for range 5 {
+		enter(again, "ana@example.com", "wrong")
+	}
+	enter(again.Travel(time.Minute), "ana@example.com", password).AssertAuthenticated()
+}
+
+func TestSigningInClearsTheCount(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+	client.Freeze()
+	guess := func() {
+		for range 4 {
+			enter(client, "ana@example.com", "wrong").AssertGuest()
+		}
+	}
+
+	guess()
+	enter(client, "ana@example.com", password).AssertAuthenticated()
+	other := client.NewBrowser()
+	for range 4 {
+		enter(other, "ana@example.com", "wrong").AssertGuest()
+	}
+
+	enter(other, "ana@example.com", password).AssertAuthenticated()
+}
+
+func TestOnePasswordOnManyAccountsIsLimited(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+	client.Freeze()
+	first := client.WithIP("2001:db8:1:2::1")
+	for i := range 30 {
+		enter(first, fmt.Sprintf("user%d@example.com", i), password).AssertGuest()
+	}
+
+	enter(first, "ana@example.com", password).AssertGuest()
+	client.Get("/admin/login").AssertSee("Too many login attempts.")
+	enter(client.WithIP("2001:db8:1:2::2"), "ana@example.com", password).AssertGuest()
+	enter(client.WithIP("2001:db8:1:3::1"), "ana@example.com", password).AssertAuthenticated()
+}
+
+// An attempt the login's limit refuses doesn't use up the network's.
+func TestARefusedAttemptIsNotCountedForTheNetwork(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+	client.Freeze()
+	for range 40 {
+		enter(client, "bob@example.com", "wrong")
+	}
+
+	enter(client, "ana@example.com", password).AssertAuthenticated()
+}
+
+func TestARefusalForNoAccessCounts(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", false)
+	client.Freeze().Get("/admin/login")
+	for range 5 {
+		enter(client, "ana@example.com", password).AssertGuest()
+	}
+
+	enter(client, "ana@example.com", password).AssertGuest()
+
+	client.Get("/admin/login").AssertSee("Too many login attempts.").AssertDontSee(noAccess)
+}
+
+func TestTheCacheNeverHoldsTheLogin(t *testing.T) {
+	t.Parallel()
+
+	key := wheelhouse.LimitKey("ana@example.com", "203.0.113.7")
+
+	if strings.Contains(key, "ana") {
+		t.Errorf("the key %q holds the login", key)
+	}
+	if other := wheelhouse.LimitKey(" ANA@example.com ", "203.0.113.7"); other != key {
+		t.Errorf("got %q and %q", key, other)
+	}
+	if other := wheelhouse.LimitKey("ana@example.com", "198.51.100.1"); other == key {
+		t.Error("two networks share a count")
+	}
+	if long := wheelhouse.LimitKey(strings.Repeat("é", 255), "203.0.113.7"); len(long) > 100 {
+		t.Errorf("the key is %d bytes", len(long))
+	}
+}
+
+func TestTheApplicationHearsOfFailures(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	account(t, client, "ana@example.com", true)
+	member := testapp.User{Name: "Bo", Email: "bo@example.com", Password: hashed(t, client)}
+	if err := model.Create(client.Context(), &member); err != nil {
+		t.Fatal(err)
+	}
+	events := eventtest.New(client)
+	client.Freeze()
+
+	enter(client, "Ana@example.com", "wrong")
+	enter(client, "bo@example.com", password)
+	for range 5 {
+		enter(client, "ana@example.com", "wrong")
+	}
+
+	failed := events.Dispatched[auth.LoginFailed[testapp.User]]()
+	if len(failed) != 6 {
+		t.Fatalf("got %d failures", len(failed))
+	}
+	if failed[0].Login != "ana@example.com" || failed[0].User != nil {
+		t.Errorf("a wrong password: got %+v", failed[0])
+	}
+	if failed[1].User == nil || failed[1].User.Email != "bo@example.com" {
+		t.Errorf("a refused user: got %+v", failed[1])
+	}
+	throttled := events.Dispatched[auth.LoginThrottled]()
+	if len(throttled) != 1 || throttled[0].Login != "ana@example.com" || throttled[0].IP == "" || throttled[0].RetryAfter <= 0 {
+		t.Errorf("got %+v", throttled)
+	}
+	if got := events.Dispatched[auth.AttemptingLogin](); len(got) != 6 {
+		t.Errorf("got %d attempts", len(got))
+	}
+}
+
+func TestAListenerThatFailsChangesNothing(t *testing.T) {
+	t.Parallel()
+
+	down := errors.New("the log is full")
+	client := serve(t, open, laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Listeners = []laravel.Listener{
+			laravel.Listen(func(context.Context, auth.AttemptingLogin) error { return down }),
+		}
+	}))
+	account(t, client, "ana@example.com", true)
+
+	enter(client, "ana@example.com", password).AssertReported(down).AssertAuthenticated()
 }
