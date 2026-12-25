@@ -1,0 +1,196 @@
+package wheelhouse
+
+import (
+	"errors"
+	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/lang"
+	"go.laravel.com/web"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+)
+
+const (
+	defaultPerPage = 25
+	longestSearch  = 100
+)
+
+func perPageChoices() []int { return []int{10, defaultPerPage, 50, 100} }
+
+func (p *Panel[U]) meta(r *web.Request) *web.Response {
+	navigation := []api.NavigationItem{}
+	shown, err := p.visible(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	for _, s := range shown {
+		navigation = append(navigation, api.NavigationItem{
+			Slug: s.Slug, Label: translated(r, s.Label), Icon: s.Icon, Group: translated(r, s.Group), Count: s.Count,
+		})
+	}
+
+	return web.JSON(api.Meta{
+		Version:     Version,
+		Brand:       p.cfg.Brand.Name,
+		Path:        p.cfg.Path,
+		Locale:      strings.ReplaceAll(lang.Locale(r), "_", "-"),
+		User:        signedIn(auth.User[U](r)),
+		Navigation:  navigation,
+		Preferences: readPreferences(r),
+	})
+}
+
+func (p *Panel[U]) counts(r *web.Request) *web.Response {
+	shown, err := p.visible(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	counts := map[string]int{}
+	for _, s := range shown {
+		if !s.Count {
+			continue
+		}
+		count, err := s.Source.Count(r, s.Visible(r))
+		if err != nil {
+			return web.Fail(err)
+		}
+		counts[s.Slug] = count
+	}
+
+	return web.JSON(api.Counts{Counts: counts})
+}
+
+func (p *Panel[U]) resource(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+
+	out := api.Resource{Slug: s.Slug, Label: translated(r, s.Label), Sort: s.Sort, PerPage: perPageChoices(), Columns: []api.Column{}}
+	for _, c := range s.Columns {
+		out.Searchable = out.Searchable || c.Searchable
+		column := api.Column{
+			Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Help: translated(r, c.Help),
+			Sortable: c.Sortable, Since: c.Since,
+		}
+		// Display's values are text of the application's own.
+		if c.Display != nil {
+			column.Kind, column.Since = string(spec.Text), false
+		}
+		out.Columns = append(out.Columns, column)
+	}
+
+	return web.JSON(out)
+}
+
+func (p *Panel[U]) records(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+
+	query := r.URL.Query()
+	search := query.Get("search")
+	if utf8.RuneCountInString(search) > longestSearch {
+		return web.Invalid("search", lang.Get(r, "Search for :max characters or fewer.", "max", longestSearch))
+	}
+	page, err := strconv.Atoi(query.Get("page"))
+	if err != nil || page < 1 {
+		page = 1
+	}
+	perPage, err := strconv.Atoi(query.Get("per_page"))
+	if err != nil || !slices.Contains(perPageChoices(), perPage) {
+		perPage = defaultPerPage
+	}
+
+	request := screens.Request{Search: search, Sort: query.Get("sort"), Page: r.Page(perPage)}
+	request.Page.Number = page
+	list, err := s.List(r, request)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	out := api.Records{Data: []api.Record{}, Page: page, PerPage: perPage, Total: list.Total, HasMore: list.More, Sort: list.Sort}
+	for _, row := range list.Rows {
+		record := api.Record{Key: row.Key, Cells: map[string]api.Cell{}}
+		for name, cell := range row.Cells {
+			if cell.Translate {
+				cell.Label = translated(r, cell.Label)
+			}
+			record.Cells[name] = api.Cell{Value: cell.Value, Label: cell.Label, Tone: cell.Tone, Currency: cell.Currency}
+		}
+		out.Data = append(out.Data, record)
+	}
+
+	return web.JSON(out)
+}
+
+// screen is the resource the request names, if the user may open it.
+func (p *Panel[U]) screen(r *web.Request) (*screens.Screen, *web.Response) {
+	at := slices.IndexFunc(p.screens, func(s *screens.Screen) bool { return s.Slug == r.PathValue("resource") })
+	if at < 0 {
+		return nil, web.Abort(http.StatusNotFound)
+	}
+	if err := p.screens[at].MayViewAny(r); err != nil {
+		return nil, web.Fail(err)
+	}
+
+	return p.screens[at], nil
+}
+
+// The resources the user may open. A refusal hides one; any other error is
+// the request's.
+func (p *Panel[U]) visible(r *web.Request) ([]*screens.Screen, error) {
+	var shown []*screens.Screen
+	for _, s := range p.screens {
+		err := s.MayViewAny(r)
+		var denial *auth.Denial
+		switch {
+		case err == nil:
+			shown = append(shown, s)
+		case !errors.As(err, &denial):
+			return nil, err
+		}
+	}
+
+	return shown, nil
+}
+
+func translated(r *web.Request, text string) string {
+	if text == "" {
+		return ""
+	}
+
+	return lang.Get(r, text)
+}
+
+// signedIn names the user by their model's title column.
+func signedIn[U auth.Authenticatable](user *U) api.User {
+	out := api.User{Name: (*user).AuthIdentifier()}
+
+	model, err := meta.Of(reflect.TypeFor[U]())
+	if err != nil {
+		return out
+	}
+	value := reflect.ValueOf(user).Elem()
+	if title := model.Title(); title.Name != model.Key.Name {
+		if name := screens.Text(value, title); name != "" {
+			out.Name = name
+		}
+	}
+	if email, ok := model.Column("email"); ok && !email.Secret && !email.Hidden {
+		out.Email = screens.Text(value, email)
+	}
+
+	return out
+}

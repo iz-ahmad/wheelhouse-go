@@ -11,7 +11,15 @@ function root(config?: string): HTMLElement {
 
 describe('readConfig', () => {
   it('returns the settings the page carries', () => {
-    const config = { path: '/admin', apiBase: '/admin/api/v1', brand: 'Acme "Admin" <3' }
+    const config = {
+      path: '/admin',
+      apiBase: '/admin/api/v1',
+      brand: 'Acme "Admin" <3',
+      logo: '',
+      darkLogo: '',
+      locale: 'en',
+      messages: { retry: 'Reintentar' },
+    }
 
     expect(readConfig(root(JSON.stringify(config)))).toEqual(config)
   })
@@ -21,6 +29,10 @@ describe('readConfig', () => {
     ['broken JSON', '{"path":'],
     ['not an object', '"/admin"'],
     ['a missing setting', '{"path":"/admin","brand":"Acme"}'],
+    [
+      'messages that are not texts',
+      '{"path":"/a","apiBase":"/a","brand":"A","logo":"","darkLogo":"","locale":"en","messages":{"retry":1}}',
+    ],
   ])('says what is wrong with %s', (_name, value) => {
     expect(() => readConfig(root(value))).toThrow(/data-config/)
   })

@@ -1,0 +1,234 @@
+package screens
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"unicode"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/pagination"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+)
+
+// How much of a search is used.
+const longestSearch = 200
+
+// Request is what a list was asked for. Nothing in it is trusted.
+type Request struct {
+	Search string
+	// Sort is a column's name, with "-" in front for descending.
+	Sort string
+	Page pagination.Page
+}
+
+// List is one page of a resource's records.
+type List struct {
+	Rows []Row
+	// Total is nil for a resource with SkipTotal.
+	Total *int
+	More  bool
+	// Sort is the order used.
+	Sort string
+}
+
+// Row is one record.
+type Row struct {
+	Key   string
+	Cells map[string]Cell
+}
+
+// Cell is one value, ready to show.
+type Cell struct {
+	// Value is nil when there is none, or when the user may not see it.
+	Value                 *string
+	Label, Tone, Currency string
+	// Translate says the label is the panel's text and not the record's.
+	Translate bool
+}
+
+// CleanSearch drops what no database can search for, reads tabs and line
+// breaks as spaces, and keeps the start of a very long text.
+func CleanSearch(text string) string {
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case !unicode.IsControl(r):
+			return r
+		case unicode.IsSpace(r):
+			return ' '
+		default:
+			return -1
+		}
+	}, strings.ReplaceAll(strings.ToValidUTF8(text, ""), "\r\n", "\n"))
+	runes := []rune(strings.TrimSpace(text))
+
+	return strings.TrimSpace(string(runes[:min(len(runes), longestSearch)]))
+}
+
+// List reads a page of the records the user in ctx may see. The caller says
+// whether they may open the list at all.
+func (s *Screen) List(ctx context.Context, req Request) (List, error) {
+	sort, column, desc := s.order(req.Sort)
+
+	query := records.Query{
+		Scope:     s.Visible(ctx),
+		Search:    CleanSearch(req.Search),
+		Sort:      column,
+		Key:       s.Model.Key.Name,
+		Desc:      desc,
+		Page:      req.Page,
+		SkipTotal: s.SkipTotal,
+	}
+	for _, c := range s.Columns {
+		switch {
+		case c.Relation != nil:
+			query.Columns = append(query.Columns, c.Relation.ForeignKey)
+		default:
+			query.Columns = append(query.Columns, c.Field.Name)
+			if c.Currency != nil {
+				query.Columns = append(query.Columns, c.Currency.Name)
+			}
+			if c.Searchable {
+				query.SearchIn = append(query.SearchIn, c.Field.Name)
+			}
+		}
+	}
+
+	page, err := s.Source.List(ctx, query)
+	if err != nil {
+		return List{}, err
+	}
+	related, err := s.related(ctx, page.Records)
+	if err != nil {
+		return List{}, err
+	}
+
+	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort}
+	for i, record := range page.Records {
+		value := reflect.ValueOf(record).Elem()
+		row := Row{Key: keyOf(value, s.Model.Key), Cells: map[string]Cell{}}
+		for _, c := range s.Columns {
+			from := value
+			if c.Relation != nil {
+				from = related[c.Relation.Name][foreignKey(s.Model, value, c.Relation)]
+			}
+			row.Cells[c.Name] = cell(ctx, c, from)
+		}
+		list.Rows[i] = row
+	}
+
+	return list, nil
+}
+
+// order takes the requested sort only if the list offers it.
+func (s *Screen) order(requested string) (sort, column string, desc bool) {
+	name, desc := strings.CutPrefix(requested, "-")
+	if at := slices.IndexFunc(s.Columns, func(c Column) bool { return c.Name == name && c.Sortable && c.Relation == nil }); at >= 0 {
+		return requested, s.Columns[at].Field.Name, desc
+	}
+
+	name, desc = strings.CutPrefix(s.Sort, "-")
+	if amount, _, money := s.Model.Money(name); money {
+		name = amount.Name
+	}
+
+	return s.Sort, name, desc
+}
+
+// related reads each relationship's records for a page in one query, keyed by
+// the column the foreign keys point at.
+func (s *Screen) related(ctx context.Context, page []any) (map[string]map[string]reflect.Value, error) {
+	found := map[string]map[string]reflect.Value{}
+	for _, c := range s.Columns {
+		if c.Relation == nil || found[c.Relation.Name] != nil {
+			continue
+		}
+		found[c.Relation.Name] = map[string]reflect.Value{}
+
+		var keys []any
+		seen := map[string]bool{}
+		for _, record := range page {
+			value := reflect.ValueOf(record).Elem()
+			key := foreignKey(s.Model, value, c.Relation)
+			if key != "" && !seen[key] {
+				seen[key] = true
+				field, _ := s.Model.Column(c.Relation.ForeignKey)
+				v, _ := plain(fieldOf(value, field.Index))
+				keys = append(keys, v.Interface())
+			}
+		}
+		if len(keys) == 0 {
+			continue
+		}
+
+		model, err := meta.Of(c.Relation.Related)
+		if err != nil {
+			return nil, err
+		}
+		var columns []string
+		for _, other := range s.Columns {
+			if other.Relation != nil && other.Relation.Name == c.Relation.Name {
+				columns = append(columns, other.Field.Name)
+				if other.Currency != nil {
+					columns = append(columns, other.Currency.Name)
+				}
+			}
+		}
+
+		related, err := relatedRecords(ctx, c, columns, keys)
+		if err != nil {
+			return nil, err
+		}
+		owner, ok := model.Column(c.Relation.OwnerKey)
+		if !ok {
+			continue
+		}
+		for _, record := range related {
+			value := reflect.ValueOf(record).Elem()
+			found[c.Relation.Name][keyOf(value, owner)] = value
+		}
+	}
+
+	return found, nil
+}
+
+// A model with a resource is shown by that resource's rules.
+func relatedRecords(ctx context.Context, c Column, columns []string, keys []any) ([]any, error) {
+	if c.Related == nil {
+		return records.RelatedByKeys(ctx, c.Relation.Related, c.Relation.OwnerKey, columns, keys)
+	}
+
+	err := c.Related.MayViewAny(ctx)
+	var denial *auth.Denial
+	switch {
+	case errors.As(err, &denial):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return c.Related.Source.ByKeys(ctx, c.Related.Visible(ctx), c.Relation.OwnerKey, columns, keys)
+}
+
+// foreignKey is empty when the record points at nothing.
+func foreignKey(model *meta.Model, record reflect.Value, relation *meta.Relation) string {
+	field, ok := model.Column(relation.ForeignKey)
+	if !ok {
+		return ""
+	}
+
+	return keyOf(record, field)
+}
+
+func keyOf(record reflect.Value, field meta.Column) string {
+	v, ok := plain(fieldOf(record, field.Index))
+	if !ok {
+		return ""
+	}
+
+	return format("", v)
+}

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the records shown in the menu. */
+        get: operations["counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta": {
         parameters: {
             query?: never;
@@ -11,8 +28,59 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Describe the panel. */
+        /** Describe the panel, the user and the menu. */
         get: operations["meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Remember the user's theme and sidebar. */
+        put: operations["preferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resources/{resource}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Describe a resource's list. */
+        get: operations["resource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resources/{resource}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a resource's records. */
+        get: operations["records"];
         put?: never;
         post?: never;
         delete?: never;
@@ -25,6 +93,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApiCell: {
+            /** @description Money's value is in the currency's minor units. */
+            currency?: string;
+            /** @description What a badge says. */
+            label?: string;
+            /** @enum {string} */
+            tone?: "neutral" | "positive" | "warning" | "negative" | "info";
+            /** @description Null when there is none, or the user may not see it. */
+            value: null | string;
+        };
+        ApiColumn: {
+            help: string;
+            /** @enum {string} */
+            kind: "text" | "number" | "decimal" | "money" | "badge" | "boolean" | "date" | "datetime";
+            label: string;
+            name: string;
+            /** @description Show how long ago the date was. */
+            since: boolean;
+            sortable: boolean;
+        };
+        ApiCounts: {
+            /** @description Records per resource. */
+            counts: {
+                [key: string]: number;
+            };
+        };
         ApiErrorBody: {
             /** @description What is wrong with each input, on 422. */
             errors?: {
@@ -37,10 +131,59 @@ export interface components {
             brand: string;
             /** @description The request's language, such as en or pt-BR. */
             locale: string;
+            /** @description The resources the user may open. */
+            navigation: components["schemas"]["ApiNavigationItem"][];
             /** @description Where the panel is served. */
             path: string;
+            preferences: components["schemas"]["ApiPreferences"];
+            user: components["schemas"]["ApiUser"];
             /** @description The panel's version. */
             version: string;
+        };
+        ApiNavigationItem: {
+            /** @description Whether to show how many records there are. */
+            count: boolean;
+            /** @description The menu's heading, or empty. */
+            group: string;
+            icon: string;
+            label: string;
+            slug: string;
+        };
+        ApiPreferences: {
+            /** @enum {string} */
+            sidebar: "open" | "collapsed";
+            /** @enum {string} */
+            theme: "system" | "light" | "dark";
+        };
+        ApiRecord: {
+            /** @description By column name. */
+            cells: {
+                [key: string]: components["schemas"]["ApiCell"];
+            };
+            key: string;
+        };
+        ApiRecords: {
+            data: components["schemas"]["ApiRecord"][];
+            has_more: boolean;
+            page: number;
+            per_page: number;
+            /** @description The order used. */
+            sort: string;
+            /** @description Null when the resource doesn't count. */
+            total: null | number;
+        };
+        ApiResource: {
+            columns: components["schemas"]["ApiColumn"][];
+            label: string;
+            per_page: number[];
+            searchable: boolean;
+            slug: string;
+            /** @description The default order: a column, with - in front for descending. */
+            sort: string;
+        };
+        ApiUser: {
+            email: string;
+            name: string;
         };
     };
     responses: never;
@@ -51,6 +194,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiCounts"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     meta: {
         parameters: {
             query?: never;
@@ -80,6 +261,171 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiPreferences"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    resource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResource"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    records: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Another size than the resource's means 25. */
+                per_page?: number;
+                /** @description A sortable column, with - in front for descending. */
+                sort?: string;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiRecords"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

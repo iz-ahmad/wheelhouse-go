@@ -2,9 +2,7 @@ package wheelhouse_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"html"
 	"net/http"
 	"regexp"
 	"strings"
@@ -156,16 +154,9 @@ func TestCanAccessDecidesWhoOpensThePanel(t *testing.T) {
 		res.AssertOK()
 		secured(t, res)
 
-		found := regexp.MustCompile(`<div id="wheelhouse" data-config="([^"]*)"`).FindStringSubmatch(res.Body)
-		if found == nil {
-			t.Fatalf("%s: no root element in %s", path, res.Body)
-		}
-		var page map[string]string
-		if err := json.Unmarshal([]byte(html.UnescapeString(found[1])), &page); err != nil {
-			t.Fatal(err)
-		}
-		if page["path"] != "/admin" || page["apiBase"] != "/admin/api/v1" || page["brand"] != `Acme "Admin" <3` || len(page) != 3 {
-			t.Errorf("%s: got config %v", path, page)
+		res.AssertSee(`<div id="wheelhouse" data-config="`)
+		if page := onPage(t, res.Body); page.Path != "/admin" || page.APIBase != "/admin/api/v1" || page.Brand != `Acme "Admin" <3` {
+			t.Errorf("%s: got config %+v", path, page)
 		}
 	}
 }

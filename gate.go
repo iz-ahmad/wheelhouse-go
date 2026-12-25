@@ -9,6 +9,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/lang"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -78,7 +79,13 @@ func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint str
 		return web.Fail(err)
 	}
 
-	return web.View("wheelhouse::notice", page{Title: message, Hint: hint, Styles: g.styles}).WithStatus(status)
+	view := base(r)
+	view.Title, view.Styles = lang.Get(r, message), g.styles
+	if hint != "" {
+		view.Hint = lang.Get(r, hint)
+	}
+
+	return web.View("wheelhouse::notice", view).WithStatus(status)
 }
 
 func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *laravel.Middleware) {
@@ -97,7 +104,13 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 
 	path := p.cfg.Path
 	endpoints := panel.Prefix(path + "/api/v1").JSON()
-	handlers := map[string]web.Handler{"meta": p.meta}
+	handlers := map[string]web.Handler{
+		"meta":        p.meta,
+		"counts":      p.counts,
+		"resource":    p.resource,
+		"records":     p.records,
+		"preferences": p.savePreferences,
+	}
 	for _, op := range api.Operations() {
 		endpoints.Match([]string{op.Method}, op.Path, handlers[op.ID]).Name("wheelhouse.api." + op.ID)
 	}

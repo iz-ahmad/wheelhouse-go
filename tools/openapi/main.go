@@ -43,8 +43,11 @@ func run() error {
 		}
 		context.SetID(op.ID)
 		context.SetSummary(op.Summary)
-		context.AddRespStructure(op.Response, openapi.WithHTTPStatus(http.StatusOK))
-		for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		if op.Request != nil {
+			context.AddReqStructure(op.Request)
+		}
+		context.AddRespStructure(op.Response, openapi.WithHTTPStatus(op.Status))
+		for _, status := range append([]int{http.StatusUnauthorized, http.StatusForbidden}, op.Errors...) {
 			context.AddRespStructure(api.ErrorBody{}, openapi.WithHTTPStatus(status))
 		}
 		if err := reflector.AddOperation(context); err != nil {

@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/auth"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
+	"github.com/iz-ahmad/wheelhouse-go/internal/theme"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
@@ -27,13 +28,22 @@ type Config[U auth.Authenticatable] struct {
 	AllowAll bool
 }
 
-// Brand is how the panel names itself.
+// Brand is how the panel names and colors itself.
 type Brand struct {
 	// Name comes from WHEELHOUSE_BRAND and defaults to the application's name.
 	Name string
+	// Accent is a color such as "#0f766e". The panel adjusts its lightness so
+	// that text stays readable.
+	Accent string
+	// Logo, DarkLogo and Favicon are paths on this site, such as
+	// "/images/logo.svg".
+	Logo, DarkLogo, Favicon string
 }
 
-const defaultPath = "/admin"
+const (
+	defaultPath   = "/admin"
+	defaultAccent = "#0f766e"
+)
 
 var pathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)+$`)
 
@@ -49,6 +59,28 @@ func (c *Config[U]) check(appName string, found *problems.List) {
 	case strings.ContainsFunc(c.Brand.Name, unicode.IsControl):
 		found.Add("Config.Brand.Name", "the name has a control character.", "Remove it.")
 	}
+	c.Brand.check(found)
+}
+
+func (b *Brand) check(found *problems.List) {
+	if b.Accent == "" {
+		b.Accent = defaultAccent
+	}
+	if _, err := theme.Accent(b.Accent); err != nil {
+		found.Add("Config.Brand.Accent", fmt.Sprintf("%q isn't a color.", b.Accent), "Write it as six hex digits, such as #0f766e.")
+	}
+	for _, image := range []struct{ name, path string }{{"Logo", b.Logo}, {"DarkLogo", b.DarkLogo}, {"Favicon", b.Favicon}} {
+		if image.path != "" && !onThisSite(image.path) {
+			found.Add("Config.Brand."+image.name, fmt.Sprintf("%q isn't a path on this site.", image.path), `Use one such as "/images/logo.svg".`)
+		}
+	}
+}
+
+// A browser reads "//host" and "/\host" as another site, and drops the control
+// characters that would hide them.
+func onThisSite(path string) bool {
+	return strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") &&
+		!strings.Contains(path, `\`) && !strings.ContainsFunc(path, unicode.IsControl)
 }
 
 func checkPath(path string, found *problems.List) string {

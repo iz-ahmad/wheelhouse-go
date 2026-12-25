@@ -11,6 +11,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
+	"github.com/iz-ahmad/wheelhouse-go/internal/theme"
 )
 
 // Panel is the admin panel package. Install it with laravel.Options.Packages.
@@ -19,6 +20,7 @@ type Panel[U auth.Authenticatable] struct {
 	cfg       Config[U]
 	links     links
 	screens   []*screens.Screen
+	accent    theme.Tones
 }
 
 // New returns the panel. U must be the only user type signed in by session,
@@ -46,6 +48,11 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	if err := found.Err(); err != nil {
 		return err
 	}
+	accent, err := theme.Accent(cfg.Brand.Accent)
+	if err != nil {
+		return err
+	}
+	p.accent = accent
 
 	files, pages, err := embedded()
 	if err != nil {

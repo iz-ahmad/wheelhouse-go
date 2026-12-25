@@ -19,6 +19,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - The interface says so, with a way back, when the server is too slow or a script fails to load.
 - Screens derived from a model (`resource.Of`), trimmed with `Except` and `Only`, or written with `Meta`, `Table` and `Policy`, and checked at startup. See `docs/resources.md`.
 - List columns (`column`), and policies over the application's own abilities (`policy.For`).
+- The list API: a resource's columns and records, searched, sorted and paged within the policy's scope, with counts for the menu.
+- The user's theme and sidebar choice, kept in a cookie.
+- `Config.Brand` takes an accent color, logos and a favicon.
+- The page knows the chosen theme and the text's direction, and the interface's text can be translated in the application's `lang` files.
 
 ### Changed
 
