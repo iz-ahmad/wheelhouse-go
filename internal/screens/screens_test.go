@@ -43,7 +43,7 @@ func TestAScreenFromTheModelAlone(t *testing.T) {
 
 	s := build(t, resource.Of[testapp.Product]())[0]
 
-	if s.Slug != "products" || s.Label != "Products" || s.Icon != "table" || s.Sort != "-created_at" || s.Group != "" || s.Count || s.SkipTotal {
+	if s.Slug != "products" || s.Label != "Products" || s.Icon != "package" || s.Sort != "-created_at" || s.Group != "" || s.Count || s.SkipTotal {
 		t.Errorf("got %+v", s)
 	}
 	want := []string{"name(text)", "category.name(text)", "status(badge)", "price(money)", "weight(decimal)", "stock(number)", "created_at(datetime)"}
@@ -161,12 +161,24 @@ func (grouped) Meta() resource.Meta {
 	return resource.Meta{Group: "Shop", DefaultSort: "-price", Count: true, SkipTotal: true}
 }
 
+type labelled struct{ resource.Base[testapp.Product] }
+
+func (labelled) Meta() resource.Meta { return resource.Meta{Icon: "store"} }
+
+func TestAWrittenIconIsKept(t *testing.T) {
+	t.Parallel()
+
+	if got := build(t, labelled{})[0].Icon; got != "store" {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestAPartlyWrittenMeta(t *testing.T) {
 	t.Parallel()
 
 	s := build(t, grouped{})[0]
 
-	if s.Slug != "products" || s.Label != "Products" || s.Icon != "table" || s.Group != "Shop" || s.Sort != "-price" || !s.Count || !s.SkipTotal {
+	if s.Slug != "products" || s.Label != "Products" || s.Icon != "package" || s.Group != "Shop" || s.Sort != "-price" || !s.Count || !s.SkipTotal {
 		t.Errorf("got %+v", s)
 	}
 }
