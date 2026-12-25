@@ -31,6 +31,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - A size budget for the script the list and the form load, checked in CI.
 - Pages to create, read, edit and delete records: errors by their fields and live checks, a picker for related records, conflicts with another person's save, a question before leaving, and a form that survives an ended session.
 - Unsaved changes are kept in the browser for a week and offered when the form opens again, unless a resource sets `NoDrafts`.
+- Signing in: the application's `login` route when it has one, else the panel's own page, forced with `Config.OwnSignIn`. Guests return to the page they asked for. See `docs/sign-in.md`.
+- Signing out, from the user menu and from the page that refuses a signed-in user.
+- An ended session offers signing in again, in a new tab when a form has unsaved changes.
 
 ### Changed
 
@@ -39,5 +42,6 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Security
 
 - A resource without a policy stops startup unless `Config.AllowAll` is set.
+- Sign-in attempts are limited per login and network, and per network.
 - Columns named like secrets, and encrypted ones, are never on a screen.
 - Requires `golang.org/x/net` 0.64.0 or later, which fixes GO-2026-7051.
