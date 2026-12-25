@@ -33,7 +33,7 @@ export default function CreatePage({ slug, locale }: { slug: string; locale: str
         : // Named only once its heading is on the page to take focus.
           resource.data && form.data && m('newOne', { name: inSentence(resource.data.singular, locale) })
   const heading = useHeading(title)
-  useCrumb(title)
+  useCrumb(denied ? undefined : title)
 
   if (status === 404) {
     return <NotFound />
