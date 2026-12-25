@@ -189,6 +189,19 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 
 Every field is optional. The name defaults to `WHEELHOUSE_BRAND`, then the application's, and the accent to indigo. The panel adjusts the accent's lightness in each theme so that text stays readable. Images are paths on your site.
 
+## How long notices stay
+
+After a record is saved, created or deleted, the panel says so in a notice that closes by itself after 4 seconds. The time doesn't run while the notice is pointed at or has keyboard focus. Change it, or keep notices open until they are closed:
+
+```go
+wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+	cfg.Notices.Duration = 8 * time.Second // from 1 second to 1 hour
+	cfg.Notices.KeepOpen = true            // or leave them until closed
+})
+```
+
+A notice that asks you to do something, such as checking a record someone else changed, always stays.
+
 ## Translate the interface
 
 The panel's text follows your application's locale. Translate it in your `lang/<locale>.json`, keyed by the English text, as you do your own:
