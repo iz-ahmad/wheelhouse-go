@@ -2,6 +2,7 @@ import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from 're
 import { Route, Switch, useLocation } from 'wouter'
 import { type Meta, type Preferences, useCounts, useSavePreferences } from '../api/queries'
 import type { PanelConfig } from '../config'
+import { browserStorage, pruneDrafts } from '../form/draft'
 import { m } from '../messages'
 import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
@@ -43,7 +44,12 @@ export function Shell({ config, meta, retried }: Props) {
     moved: retried,
   })
   const [crumb, setCrumb] = useState<string>()
-  const [page] = useState<PageContext>(() => ({ brand: meta.brand, visitRef, setCrumb }))
+  const [page] = useState<PageContext>(() => ({ brand: meta.brand, visitRef, owner: { path: config.path, user: meta.user.id }, setCrumb }))
+
+  useEffect(() => {
+    const storage = browserStorage()
+    if (storage) pruneDrafts(storage, new Date())
+  }, [])
 
   useEffect(() => {
     const root = document.documentElement
