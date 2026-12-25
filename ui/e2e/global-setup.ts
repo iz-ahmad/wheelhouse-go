@@ -67,6 +67,10 @@ export default async function setup(): Promise<() => Promise<void>> {
     servers.push(server)
     process.env[`E2E_${name}_URL`] = server.url
   }
+  // Never served: a test that writes starts its own server on a copy.
+  const template = join(directory, 'template.sqlite')
+  migrate(binary, environment(template, 0))
+  process.env.E2E_TEMPLATE = template
   process.env.E2E_BINARY = binary
   process.env.E2E_NEXT_BINARY = next
 
