@@ -1,5 +1,6 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from 'lucide-react'
 import { type Ref, useId } from 'react'
+import { Link } from 'wouter'
 import type { components } from '../api/schema'
 import { m } from '../messages'
 import { Cell } from './Cell'
@@ -18,6 +19,8 @@ interface Props {
   busy: boolean
   locale: string
   now: Date
+  /** Where a record's first cell leads, when records can be opened. */
+  href: ((key: string) => string) | undefined
   ref: Ref<HTMLElement>
 }
 
@@ -25,7 +28,7 @@ const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
 // The first column stays in sight while the others scroll.
 const pinned = 'first:sticky first:start-0 first:z-1 first:bg-page'
 
-export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, ref }: Props) {
+export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, ref }: Props) {
   const caption = useId()
 
   return (
@@ -71,14 +74,26 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
           <tbody>
             {records.map((record) => (
               <tr key={record.key} className="group">
-                {columns.map((column) => (
-                  <td
-                    key={column.name}
-                    className={`border-b border-line px-3 py-1.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${pinned}`}
-                  >
-                    <Cell column={column} cell={record.cells[column.name]} locale={locale} now={now} />
-                  </td>
-                ))}
+                {columns.map((column, index) => {
+                  const cell = record.cells[column.name]
+                  const drawn = <Cell column={column} cell={cell} locale={locale} now={now} />
+
+                  return (
+                    <td
+                      key={column.name}
+                      className={`border-b border-line px-3 py-1.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${pinned}`}
+                    >
+                      {/* A date told as time ago has its own button. */}
+                      {index === 0 && href && !column.since ? (
+                        <Link href={href(record.key)} className="block w-fit rounded-sm font-medium underline-offset-2 hover:underline">
+                          {cell?.value ? drawn : record.key}
+                        </Link>
+                      ) : (
+                        drawn
+                      )}
+                    </td>
+                  )
+                })}
               </tr>
             ))}
           </tbody>

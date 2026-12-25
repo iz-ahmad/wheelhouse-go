@@ -1,9 +1,10 @@
 import { Tooltip } from '@base-ui/react/tooltip'
 import { useRef } from 'react'
-import { useLocation } from 'wouter'
+import { Link, useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
 import { ApiError } from '../api/client'
 import { type NavigationItem, useRecords, useResource } from '../api/queries'
+import { inSentence } from '../form/words'
 import { formatRange } from '../list/format'
 import { ListTable } from '../list/ListTable'
 import { firstPage, type ListState, nextSort, readState, writeState } from '../list/listState'
@@ -11,7 +12,7 @@ import { Pagination } from '../list/Pagination'
 import { SearchBox } from '../list/SearchBox'
 import { m } from '../messages'
 import { useHeading } from '../shell/context'
-import { Button } from '../ui/Button'
+import { Button, buttonClass } from '../ui/Button'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
 
@@ -79,9 +80,16 @@ export default function List({ slug, items, locale }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {label !== undefined && (
-        <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold wrap-anywhere">
-          {label}
-        </h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 ref={heading} tabIndex={-1} className="grow text-xl font-semibold wrap-anywhere">
+            {label}
+          </h1>
+          {resource.data?.can_create && (
+            <Link href={`/${slug}/new`} className={buttonClass('primary')}>
+              {m('newOne', { name: inSentence(resource.data.singular, locale) })}
+            </Link>
+          )}
+        </div>
       )}
       {resource.data?.searchable && (
         <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
@@ -139,6 +147,7 @@ export default function List({ slug, items, locale }: Props) {
             busy={waiting || records.isPlaceholderData}
             locale={locale}
             now={new Date(page?.readAt ?? 0)}
+            href={resource.data.can_view ? (key) => `/${slug}/${encodeURIComponent(key)}` : undefined}
           />
           {!waiting && (
             <Pagination
