@@ -236,11 +236,11 @@ func TestCreatingIsOffWhenARequiredColumnIsMissing(t *testing.T) {
 func TestAllowAllAllowsEveryOperation(t *testing.T) {
 	t.Parallel()
 
-	open := build(t, resource.Of[testapp.Category]())[0]
+	open := build(t, resource.Of[testapp.Tag]())[0]
 	var found problems.List
-	closed := screens.Build([]resource.Resource{resource.Of[testapp.Category]()},
+	closed := screens.Build([]resource.Resource{resource.Of[testapp.Tag]()},
 		screens.Options{UserType: reflect.TypeFor[testapp.User]()}, &found)[0]
-	record := &testapp.Category{}
+	record := &testapp.Tag{}
 	ctx := context.Background()
 
 	for name, ask := range map[string]func(*screens.Screen) error{
