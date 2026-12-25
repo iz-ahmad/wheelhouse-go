@@ -92,3 +92,78 @@ func TestAPolicyDescribesItself(t *testing.T) {
 		}
 	}
 }
+
+func TestARecordsAbilities(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	ana := auth.WithUser(ctx, &testapp.User{ID: 1, IsAdmin: true})
+	failed := errors.New("the check couldn't run")
+
+	admins := func(*testapp.Category) auth.Ability[testapp.User] { return viewAny() }
+	broken := func(*testapp.Category) auth.Ability[testapp.User] {
+		return func(context.Context, *testapp.User) error { return failed }
+	}
+	record := &testapp.Category{}
+
+	for operation, ask := range map[string]func(categories, any) error{
+		"view":   func(p categories, r any) error { return p.MayView(ana, r) },
+		"update": func(p categories, r any) error { return p.MayUpdate(ana, r) },
+		"delete": func(p categories, r any) error { return p.MayDelete(ana, r) },
+	} {
+		set := func(ability func(*testapp.Category) auth.Ability[testapp.User]) categories {
+			return map[string]categories{"view": {View: ability}, "update": {Update: ability}, "delete": {Delete: ability}}[operation]
+		}
+		var denial *auth.Denial
+		if err := ask(set(admins), record); err != nil {
+			t.Errorf("%s, allowed: %v", operation, err)
+		}
+		if err := ask(categories{}, record); !errors.As(err, &denial) {
+			t.Errorf("%s without an ability: got %v", operation, err)
+		}
+		if err := ask(set(broken), record); !errors.Is(err, failed) {
+			t.Errorf("%s with a failing check: got %v", operation, err)
+		}
+		for _, wrong := range []any{nil, testapp.Category{}, &testapp.Tag{}, (*testapp.Category)(nil)} {
+			if err := ask(set(admins), wrong); err == nil || errors.As(err, &denial) {
+				t.Errorf("%s of a %T: got %v, want an error", operation, wrong, err)
+			}
+		}
+	}
+}
+
+func TestCreatingIsItsOwnAbility(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	ana := auth.WithUser(ctx, &testapp.User{ID: 1, IsAdmin: true})
+
+	if err := (categories{Create: viewAny}).MayCreate(ana); err != nil {
+		t.Error(err)
+	}
+	var denial *auth.Denial
+	if err := (categories{ViewAny: viewAny}).MayCreate(ana); !errors.As(err, &denial) {
+		t.Errorf("without Create: got %v", err)
+	}
+}
+
+func TestAPolicySaysWhichAbilitiesItHas(t *testing.T) {
+	t.Parallel()
+
+	record := func(*testapp.Category) auth.Ability[testapp.User] { return viewAny() }
+	p := categories{AllRecords: true, View: record, Create: viewAny, Update: record}
+
+	for operation, want := range map[string]bool{"view": true, "create": true, "update": true, "delete": false, "other": false} {
+		if got := p.Has(operation); got != want {
+			t.Errorf("%s: got %v", operation, got)
+		}
+	}
+	for name, p := range map[string]categories{"update": {AllRecords: true, Update: record}, "delete": {AllRecords: true, Delete: record}} {
+		if got := p.Problems(); len(got) != 1 || got[0] != "View is missing, so the record's page couldn't open" {
+			t.Errorf("%s without view: got %v", name, got)
+		}
+	}
+	if got := p.Problems(); got != nil {
+		t.Errorf("got %v", got)
+	}
+}
