@@ -20,6 +20,7 @@ describe('readConfig', () => {
       locale: 'en',
       signIn: '/admin/login',
       signOut: '',
+      noticeFor: 4000,
       messages: { retry: 'Reintentar' },
     }
 
@@ -33,7 +34,11 @@ describe('readConfig', () => {
     ['a missing setting', '{"path":"/admin","brand":"Acme"}'],
     [
       'messages that are not texts',
-      '{"path":"/a","apiBase":"/a","brand":"A","logo":"","darkLogo":"","locale":"en","signIn":"","signOut":"","messages":{"retry":1}}',
+      '{"path":"/a","apiBase":"/a","brand":"A","logo":"","darkLogo":"","locale":"en","signIn":"","signOut":"","noticeFor":4000,"messages":{"retry":1}}',
+    ],
+    [
+      'a notice time that is not a number',
+      '{"path":"/a","apiBase":"/a","brand":"A","logo":"","darkLogo":"","locale":"en","signIn":"","signOut":"","noticeFor":"4","messages":{}}',
     ],
   ])('says what is wrong with %s', (_name, value) => {
     expect(() => readConfig(root(value))).toThrow(/data-config/)
