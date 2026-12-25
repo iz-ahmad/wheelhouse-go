@@ -93,22 +93,24 @@ type Form struct {
 }
 
 type FormField struct {
-	Name         string          `json:"name" required:"true"`
-	Label        string          `json:"label" required:"true"`
-	Kind         string          `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to"`
-	Help         string          `json:"help" required:"true"`
-	Placeholder  string          `json:"placeholder" required:"true"`
-	Required     bool            `json:"required" required:"true"`
-	ReadOnly     bool            `json:"read_only" required:"true"`
-	OnlyOnCreate bool            `json:"only_on_create" required:"true"`
-	Min          *float64        `json:"min,omitempty"`
-	Max          *float64        `json:"max,omitempty"`
-	Options      []Choice        `json:"options,omitempty" description:"A select's."`
-	Currencies   []Currency      `json:"currencies,omitempty" description:"What an amount may be in; absent for any."`
-	Default      *string         `json:"default,omitempty" description:"What a new record starts with."`
-	Blank        bool            `json:"blank" required:"true" description:"A toggle also offers not set."`
-	BlankOnNew   bool            `json:"blank_on_new" required:"true" description:"A toggle offers not set for a new record, which the database then fills."`
-	VisibleWhen  *spec.Condition `json:"visible_when,omitempty"`
+	Name         string     `json:"name" required:"true"`
+	Label        string     `json:"label" required:"true"`
+	Kind         string     `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to"`
+	Help         string     `json:"help" required:"true"`
+	Placeholder  string     `json:"placeholder" required:"true"`
+	Required     bool       `json:"required" required:"true"`
+	ReadOnly     bool       `json:"read_only" required:"true"`
+	OnlyOnCreate bool       `json:"only_on_create" required:"true"`
+	Min          *float64   `json:"min,omitempty"`
+	Max          *float64   `json:"max,omitempty"`
+	Options      []Choice   `json:"options,omitempty" description:"A select's."`
+	Currencies   []Currency `json:"currencies,omitempty" description:"What an amount may be in; absent for any."`
+	// CurrencyInput is absent for an amount in one fixed currency.
+	CurrencyInput string          `json:"currency_input,omitempty" description:"The input that takes an amount's currency."`
+	Default       *string         `json:"default,omitempty" description:"What a new record starts with."`
+	Blank         bool            `json:"blank" required:"true" description:"A toggle also offers not set."`
+	BlankOnNew    bool            `json:"blank_on_new" required:"true" description:"A toggle offers not set for a new record, which the database then fills."`
+	VisibleWhen   *spec.Condition `json:"visible_when,omitempty"`
 }
 
 type Choice struct {

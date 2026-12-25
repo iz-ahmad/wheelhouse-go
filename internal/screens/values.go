@@ -28,6 +28,16 @@ type Value struct {
 // A money struct's currency is a second input, beside the amount.
 func currencyName(f Field) string { return f.Name + "_currency" }
 
+// CurrencyInput is the name of the input for an amount's currency, or empty
+// when it has none.
+func (f Field) CurrencyInput() string {
+	if f.Kind != spec.MoneyField || f.Currency == nil {
+		return ""
+	}
+
+	return currencyName(f)
+}
+
 // Choice is one of a select's options.
 type Choice struct {
 	Value, Label string

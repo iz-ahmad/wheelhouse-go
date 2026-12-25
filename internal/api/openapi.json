@@ -220,6 +220,10 @@
             },
             "type": "array"
           },
+          "currency_input": {
+            "description": "The input that takes an amount's currency.",
+            "type": "string"
+          },
           "default": {
             "description": "What a new record starts with.",
             "type": [
