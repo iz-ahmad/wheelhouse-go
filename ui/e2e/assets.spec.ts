@@ -25,6 +25,8 @@ test('a new build is loaded by its new name', async ({ page, problems }) => {
     await signIn(page, 'admin', server.url)
     await open()
     const old = await entry()
+    // The old page would go on fetching ahead from the new server.
+    await page.goto('about:blank')
     await server.stop()
 
     server = await serve(process.env.E2E_NEXT_BINARY ?? '', port, env, directory)
