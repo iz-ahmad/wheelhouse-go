@@ -129,6 +129,43 @@ test('the whole shell works from the keyboard', async ({ page, browserName }) =>
   await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeFocused()
 })
 
+test('a trailing slash still marks the current page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  await open(page, '/admin/products/')
+
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByText('Products')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: /Products/ })).toHaveAttribute('aria-current', 'page')
+})
+
+test('choosing the current page in the drawer keeps the focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await open(page)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  const trigger = page.getByRole('button', { name: 'Open menu' })
+  await trigger.click()
+
+  await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: /Products/ }).click()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
+
+test('Back brings the search back to its box', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open(page)
+  const box = page.getByRole('searchbox', { name: 'Search' })
+  await box.fill('Jute')
+  await expect(page).toHaveURL(/search=Jute/)
+  await page.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: /Products/ }).click()
+  await expect(box).toHaveValue('')
+
+  await page.goBack()
+
+  await expect(box).toHaveValue('Jute')
+})
+
 test('a collapsed sidebar stays collapsed, and still names its links', async ({ page }) => {
   test.skip(mobile(page), 'small screens have a drawer')
   await open(page)
