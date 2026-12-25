@@ -182,6 +182,16 @@ func (p *Panel[U]) signOut(r *web.Request) *web.Response {
 		}
 	}
 
+	// The browser holds a form to this site, redirects included, and the
+	// application's login page may lead to another one. So it is a link.
+	if p.gate.signInWith(r) == applicationsPage {
+		view := p.frame().page(r)
+		view.Title = lang.Get(r, "You've signed out.")
+		view.SignInAgain = p.cfg.Path + "/login"
+
+		return web.View("wheelhouse::notice", view)
+	}
+
 	return web.Redirect(p.cfg.Path + "/login")
 }
 

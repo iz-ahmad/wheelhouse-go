@@ -8,6 +8,9 @@
 		<h1 class="text-lg font-semibold wrap-anywhere">{{.Title}}</h1>
 		{{with .Hint}}<p>{{.}}</p>{{end}}
 		{{with .SignedInAs}}<p class="text-muted wrap-anywhere">{{.}}</p>{{end}}
+		{{with .SignInAgain}}
+		<a href="{{.}}" class="inline-flex min-h-8 items-center justify-center rounded-md border border-transparent bg-accent px-3 font-medium text-on-accent hover:brightness-90">{{__ "Sign in"}}</a>
+		{{end}}
 		{{with .SignOut}}
 		<form method="POST" action="{{.}}">
 			{{csrfField}}

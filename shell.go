@@ -25,6 +25,7 @@ type page struct {
 	Brand               Brand
 	SignIn              *signInFields
 	SignedInAs, SignOut string
+	SignInAgain         string
 }
 
 // frame is how the panel's own pages look.
