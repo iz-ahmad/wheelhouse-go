@@ -25,8 +25,8 @@ func Ne(field string, value any) Condition { return compare("ne", field, value) 
 // In holds when the field has one of the values.
 func In(field string, values ...any) Condition { return compare("in", field, values...) }
 
-// Gt holds when the field is over the value: numbers by size, dates and other
-// text by order.
+// Gt holds when the field is over the value: numbers by size, date-times by the
+// instant, dates and other text by order.
 func Gt(field string, value any) Condition { return compare("gt", field, value) }
 
 // Gte holds when the field is the value or over it.
