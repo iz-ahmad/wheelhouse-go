@@ -35,6 +35,32 @@ test('products are listed with their values written out', async ({ page }) => {
   await shot(page, 'list', 'products')
 })
 
+test('a date’s tooltip can be pointed at and dismissed', async ({ page }) => {
+  await open(page)
+  const since = rows(page).first().getByRole('button', { name: '2 hours ago' })
+  const tooltip = page.locator('[data-tooltip]')
+  await expect(since).toHaveAccessibleDescription(/\d{4}/)
+
+  if (!test.info().project.use.hasTouch) {
+    await since.hover()
+    await expect(tooltip).toContainText(/\d{4}/)
+    const bubble = (await tooltip.boundingBox())!
+    await page.mouse.move(bubble.x + bubble.width / 2, bubble.y + bubble.height / 2, { steps: 5 })
+    await page.waitForTimeout(300)
+    await expect(tooltip).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tooltip).toBeHidden()
+    await page.mouse.move(0, 0)
+  }
+
+  await header(page, 'Created').getByRole('button').focus()
+  await page.keyboard.press('Tab')
+  await since.focus()
+  await expect(tooltip).toBeVisible()
+  await since.blur()
+  await expect(tooltip).toBeHidden()
+})
+
 test('search finds what was typed, and stays in the address', async ({ page }) => {
   await open(page)
   await expect(rows(page)).toHaveCount(25)
