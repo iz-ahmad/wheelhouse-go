@@ -20,8 +20,8 @@ export function Pagination({ range, page, perPage, hasMore, locale, onPage, onPe
   return (
     <nav aria-label={m('pagination')} className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
       <p className="text-muted tabular-nums">{range}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-muted">
+      <div className="flex items-center gap-2 max-sm:w-full">
+        <label className="flex grow items-center gap-2 text-muted">
           {m('rowsPerPage')}
           <SelectBox value={perPage} onChange={(event) => onPerPage(Number(event.target.value))}>
             {pageSizes.map((size) => (
@@ -34,10 +34,10 @@ export function Pagination({ range, page, perPage, hasMore, locale, onPage, onPe
         {/* aria-disabled keeps the focus on a button that has just run out. */}
         <Button aria-disabled={page <= 1} onClick={() => page > 1 && onPage(page - 1)}>
           <ChevronLeftIcon aria-hidden="true" className="size-4 rtl:-scale-x-100" />
-          {m('previous')}
+          <span className="max-sm:sr-only">{m('previous')}</span>
         </Button>
         <Button aria-disabled={!hasMore} onClick={() => hasMore && onPage(page + 1)}>
-          {m('next')}
+          <span className="max-sm:sr-only">{m('next')}</span>
           <ChevronRightIcon aria-hidden="true" className="size-4 rtl:-scale-x-100" />
         </Button>
       </div>
