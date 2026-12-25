@@ -1,0 +1,427 @@
+package screens
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/lang"
+	"go.laravel.com/pagination"
+	"go.laravel.com/web"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+)
+
+// Record is one record, as its page and its form show it.
+type Record struct {
+	Key, Title string
+	// Version is sent back with a save.
+	Version              string
+	Values               map[string]Value
+	MayUpdate, MayDelete bool
+}
+
+// Stale is a save of a record that was changed after it was read.
+type Stale struct{ Current Record }
+
+func (*Stale) Error() string { return "This record was changed after you opened it." }
+
+// StatusCode is 409 Conflict.
+func (*Stale) StatusCode() int { return http.StatusConflict }
+
+// Refused is a write refused as a whole, not for one field.
+type Refused struct{ Message string }
+
+func (r *Refused) Error() string { return r.Message }
+
+// StatusCode is 422 Unprocessable Content.
+func (*Refused) StatusCode() int { return http.StatusUnprocessableEntity }
+
+// Option is a record a picker offers.
+type Option struct{ Value, Label string }
+
+const (
+	optionsPerSearch = 20
+	// How often a write is tried again after a deadlock.
+	writeAttempts = 3
+)
+
+// PostgreSQL's and MySQL's codes for text that doesn't fit its column.
+var unstorable = []string{"22001", "22021", "1406"}
+
+var versionText = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// Record reads a record the user may view.
+func (s *Screen) Record(ctx context.Context, key string) (Record, error) {
+	record, err := s.Source.Find(ctx, s.Visible(ctx), key, false)
+	if err != nil {
+		return Record{}, err
+	}
+	if err := s.MayView(ctx, record); err != nil {
+		return Record{}, err
+	}
+
+	return s.describe(ctx, record)
+}
+
+func (s *Screen) describe(ctx context.Context, record any) (Record, error) {
+	value := reflect.ValueOf(record).Elem()
+	out := Record{Key: keyOf(value, s.Model.Key), Version: s.Version(value), Values: s.Values(value)}
+	if out.Title = Text(value, s.Model.Title()); out.Title == "" {
+		out.Title = out.Key
+	}
+
+	if s.Form != nil {
+		for _, f := range s.Form.Fields {
+			if f.Relation == nil || out.Values[f.Name].Value == nil {
+				continue
+			}
+			input, err := f.linked(ctx, value, out.Values[f.Name])
+			if err != nil {
+				return Record{}, err
+			}
+			out.Values[f.Name] = input
+		}
+	}
+
+	var err error
+	if out.MayUpdate, err = allowed(s.MayUpdate(ctx, record)); err != nil {
+		return Record{}, err
+	}
+	out.MayDelete, err = allowed(s.MayDelete(ctx, record))
+
+	return out, err
+}
+
+func allowed(err error) (bool, error) {
+	var denial *auth.Denial
+	if errors.As(err, &denial) {
+		return false, nil
+	}
+
+	return err == nil, err
+}
+
+// linked names the record a relationship points at, or says it is hidden.
+func (f Field) linked(ctx context.Context, record reflect.Value, input Value) (Value, error) {
+	key, ok := plain(fieldOf(record, f.Column.Index))
+	if !ok {
+		return input, nil
+	}
+	title := f.Related.Model.Title()
+	found, err := f.pickable(ctx, []string{title.Name}, key.Interface())
+	switch {
+	case err != nil:
+		return input, err
+	case len(found) == 0:
+		input.Hidden = true
+	default:
+		if input.Label = Text(reflect.ValueOf(found[0]).Elem(), title); input.Label == "" {
+			input.Label = *input.Value
+		}
+	}
+
+	return input, nil
+}
+
+// pickable reads the related record with the key, if the user may see it.
+func (f Field) pickable(ctx context.Context, columns []string, key any) ([]any, error) {
+	if seen, err := allowed(f.Related.MayViewAny(ctx)); !seen {
+		return nil, err
+	}
+
+	return f.Related.Source.ByKeys(ctx, f.Related.Visible(ctx), f.Relation.OwnerKey, columns, []any{key})
+}
+
+// Create makes a record from the request's inputs and returns its key.
+func (s *Screen) Create(r *web.Request) (string, error) {
+	if err := s.MayCreate(r); err != nil {
+		return "", err
+	}
+	values, err := s.Checked(r, nil)
+	if err != nil {
+		return "", err
+	}
+
+	var key string
+	err = db.TransactionWithAttempts(r, writeAttempts, func(ctx context.Context) error {
+		record := s.Source.New()
+		zeros, err := s.fill(record, values)
+		if err != nil {
+			return err
+		}
+		if err := s.Source.Create(ctx, record, zeros); err != nil {
+			return err
+		}
+		key = keyOf(reflect.ValueOf(record).Elem(), s.Model.Key)
+
+		return s.stays(ctx, key)
+	})
+	if err != nil {
+		return "", refusal(r, err, false, func() error {
+			_, err := s.Checked(r, nil)
+
+			return err
+		})
+	}
+
+	return key, nil
+}
+
+// Update saves the request's inputs, unless the record was changed since the
+// version they were made from.
+func (s *Screen) Update(r *web.Request, key string) (Record, error) {
+	record, err := s.Source.Find(r, s.Visible(r), key, false)
+	if err != nil {
+		return Record{}, err
+	}
+	if err := s.mayEdit(r, record); err != nil {
+		return Record{}, err
+	}
+	values, err := s.Checked(r, record)
+	if err != nil {
+		return Record{}, err
+	}
+	version, err := sentVersion(r)
+	if err != nil {
+		return Record{}, err
+	}
+
+	err = db.TransactionWithAttempts(r, writeAttempts, func(ctx context.Context) error {
+		// The transaction's first read, so that MySQL sees the latest row.
+		locked, err := s.Source.Find(ctx, s.Visible(ctx), key, true)
+		if err != nil {
+			return err
+		}
+		if err := s.mayEdit(ctx, locked); err != nil {
+			return err
+		}
+		if version != s.Version(reflect.ValueOf(locked).Elem()) {
+			current, err := s.describe(ctx, locked)
+			if err != nil {
+				return err
+			}
+
+			return &Stale{Current: current}
+		}
+		if err := s.Source.Update(ctx, locked, values); err != nil {
+			return err
+		}
+
+		return s.stays(ctx, key)
+	})
+	if err != nil {
+		return Record{}, refusal(r, err, false, func() error {
+			_, err := s.Checked(r, record)
+
+			return err
+		})
+	}
+
+	return s.Record(r, key)
+}
+
+func (s *Screen) mayEdit(ctx context.Context, record any) error {
+	if err := s.MayView(ctx, record); err != nil {
+		return err
+	}
+
+	return s.MayUpdate(ctx, record)
+}
+
+// Delete removes a record the user may delete.
+func (s *Screen) Delete(ctx context.Context, key string) error {
+	err := db.TransactionWithAttempts(ctx, writeAttempts, func(ctx context.Context) error {
+		record, err := s.Source.Find(ctx, s.Visible(ctx), key, true)
+		if err != nil {
+			return err
+		}
+		if err := s.MayDelete(ctx, record); err != nil {
+			return err
+		}
+
+		return s.Source.Delete(ctx, record)
+	})
+	if err != nil {
+		return refusal(ctx, err, true, nil)
+	}
+
+	return nil
+}
+
+// A record saved where the user can't see it is not saved.
+func (s *Screen) stays(ctx context.Context, key string) error {
+	_, err := s.Source.Find(ctx, s.Visible(ctx), key, false)
+	if db.IsNotFound(err) {
+		return auth.Deny(lang.Get(ctx, "You can't save this: the record would leave what you may see."))
+	}
+
+	return err
+}
+
+func sentVersion(r *web.Request) (string, error) {
+	input, err := r.JSON[map[string]any]()
+	if err != nil {
+		return "", err
+	}
+	version, _ := input["_version"].(string)
+	if !versionText.MatchString(version) {
+		return "", &Refused{Message: lang.Get(r, "Reload the page and try again.")}
+	}
+
+	return version, nil
+}
+
+// refusal says what the database refused in the panel's words, never its own.
+// check runs the rules again, for a value taken since they passed.
+func refusal(ctx context.Context, err error, deleting bool, check func() error) error {
+	message := ""
+	switch db.FailureOf(err) {
+	case db.UniqueViolation:
+		if check != nil {
+			if failed := check(); failed != nil {
+				return failed
+			}
+		}
+		message = "Another record already has one of these values."
+	case db.ForeignKeyViolation:
+		message = "Something this record points at no longer exists."
+		if deleting {
+			message = "Other records use this one, so it can't be deleted."
+		}
+	case db.CheckViolation, db.InvalidValue:
+		message = "The database can't store one of these values."
+	default:
+		var query *db.QueryError
+		if !errors.As(err, &query) || !slices.Contains(unstorable, query.Code) {
+			return err
+		}
+		message = "The database can't store one of these values."
+	}
+
+	return &Refused{Message: lang.Get(ctx, message)}
+}
+
+// fill sets a new record's fields. It returns the zero values, which the
+// database's defaults would otherwise replace.
+func (s *Screen) fill(record any, values db.Values) (db.Values, error) {
+	into := reflect.ValueOf(record).Elem()
+	zeros := db.Values{}
+	for name, value := range values {
+		column, ok := s.Model.Column(name)
+		if !ok || value == nil {
+			continue
+		}
+		if err := set(fieldAt(into, column), reflect.ValueOf(value)); err != nil {
+			return nil, fmt.Errorf("wheelhouse: setting %s.%s: %w", s.Model.Type, column.Field, err)
+		}
+		if column.HasDefault && reflect.ValueOf(value).IsZero() {
+			zeros[name] = value
+		}
+	}
+
+	return zeros, nil
+}
+
+// The column's field, making the embedded structs on the way to it.
+func fieldAt(record reflect.Value, column meta.Column) reflect.Value {
+	v := record
+	for i, n := range column.Index {
+		if i > 0 && v.Kind() == reflect.Pointer {
+			if v.IsNil() {
+				v.Set(reflect.New(v.Type().Elem()))
+			}
+			v = v.Elem()
+		}
+		v = v.Field(n)
+	}
+
+	return v
+}
+
+func set(target, value reflect.Value) error {
+	if target.Kind() == reflect.Pointer {
+		target.Set(reflect.New(target.Type().Elem()))
+		target = target.Elem()
+	}
+	t := target.Type()
+	switch {
+	case value.Type().AssignableTo(t):
+		target.Set(value)
+	case t.PkgPath() == "database/sql" && strings.HasPrefix(t.Name(), "Null"):
+		target.FieldByName("Valid").SetBool(true)
+
+		return set(target.Field(0), value)
+	case value.Type().ConvertibleTo(t):
+		target.Set(value.Convert(t))
+	default:
+		scanner, ok := target.Addr().Interface().(sql.Scanner)
+		if !ok {
+			return fmt.Errorf("a %s can't hold a %s", t, value.Type())
+		}
+
+		return scanner.Scan(value.Interface())
+	}
+
+	return nil
+}
+
+// Options are the records a relationship's picker offers, and whether there
+// are more.
+func (s *Screen) Options(ctx context.Context, name, search string) ([]Option, bool, error) {
+	at := -1
+	if s.Form != nil {
+		at = slices.IndexFunc(s.Form.Fields, func(f Field) bool { return f.Name == name && f.Relation != nil })
+	}
+	if at < 0 {
+		return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
+	}
+	f := s.Form.Fields[at]
+	related := f.Related
+	if err := related.MayViewAny(ctx); err != nil {
+		return nil, false, err
+	}
+
+	title := related.Model.Title()
+	owner, ok := related.Model.Column(f.Relation.OwnerKey)
+	if !ok {
+		return nil, false, fmt.Errorf("wheelhouse: %s has no column %q", related.Model.Type, f.Relation.OwnerKey)
+	}
+	query := records.Query{
+		Scope:     related.Visible(ctx),
+		Columns:   []string{owner.Name, title.Name},
+		Search:    CleanSearch(search),
+		Sort:      title.Name,
+		Key:       related.Model.Key.Name,
+		Page:      pagination.Page{Number: 1, Size: optionsPerSearch},
+		SkipTotal: true,
+	}
+	if title.Family == meta.Text && !uuidColumn(related.Model, title) {
+		query.SearchIn = []string{title.Name}
+	}
+	page, err := related.Source.List(ctx, query)
+	if err != nil {
+		return nil, false, err
+	}
+
+	options := make([]Option, len(page.Records))
+	for i, record := range page.Records {
+		value := reflect.ValueOf(record).Elem()
+		option := Option{Value: keyOf(value, owner), Label: Text(value, title)}
+		if option.Label == "" {
+			option.Label = option.Value
+		}
+		options[i] = option
+	}
+
+	return options, page.More, nil
+}
