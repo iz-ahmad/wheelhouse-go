@@ -18,7 +18,7 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 
 The panel derives the rest from the model:
 
-- The slug, label and icon: `Product` is `products`, "Products", with a table icon.
+- The slug, label and icon: `Product` is `products`, "Products", with a package icon. The icon is guessed from common names ("orders" get a cart, "blog-posts" a page) and is a table for the rest. `Meta` sets your own.
 - The sort order: newest first by `created_at`, or by the ID when there is none.
 - The columns: the title (`name`, `title` or `email`, else the ID), then each `belongs_to` record's title, then the other columns in the struct's order, at most five between the title and `created_at`.
 
@@ -187,7 +187,7 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 })
 ```
 
-Every field is optional. The name defaults to `WHEELHOUSE_BRAND`, then the application's. The panel adjusts the accent's lightness in each theme so that text stays readable. Images are paths on your site.
+Every field is optional. The name defaults to `WHEELHOUSE_BRAND`, then the application's, and the accent to indigo. The panel adjusts the accent's lightness in each theme so that text stays readable. Images are paths on your site.
 
 ## Translate the interface
 
