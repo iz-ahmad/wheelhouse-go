@@ -47,7 +47,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const loaded = record.data && form.data ? record.data.title : undefined
   const title = status === 404 ? undefined : status === 403 ? m('denied', { name: label }) : loaded
   const heading = useHeading(title)
-  useCrumb(title)
+  useCrumb(status === 403 ? undefined : title)
 
   if (status === 404) {
     return <NotFound />
