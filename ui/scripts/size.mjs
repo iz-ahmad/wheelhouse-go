@@ -1,4 +1,4 @@
-// Fails when what the list screen downloads outgrows its budget.
+// Fails when what a screen downloads outgrows its budget.
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -21,17 +21,34 @@ export function loaded(manifest, names) {
   return [...seen]
 }
 
+const screens = {
+  list: ['src/main.tsx', 'src/routes/List.tsx'],
+}
+
+/** What each budgeted screen loads, against its budget. */
+export function report(budget, entries, bytes) {
+  return Object.entries(budget).map(([screen, limit]) => {
+    if (!entries[screen]) {
+      throw new Error(`size: nothing says what the ${screen} screen loads`)
+    }
+    const used = bytes(entries[screen])
+
+    return { screen, used, limit, over: used > limit }
+  })
+}
+
 function main() {
   const root = resolve(import.meta.dirname, '../..')
   const manifest = JSON.parse(readFileSync(join(root, 'dist/manifest.json'), 'utf8'))
   const { budget } = JSON.parse(readFileSync(join(root, 'ui/package.json'), 'utf8'))
+  const bytes = (names) =>
+    loaded(manifest, names).reduce((sum, file) => sum + gzipSync(readFileSync(join(root, 'dist', file)), { level: 9 }).length, 0)
 
-  const bytes = loaded(manifest, ['src/main.tsx', 'src/routes/List.tsx']).reduce(
-    (sum, file) => sum + gzipSync(readFileSync(join(root, 'dist', file)), { level: 9 }).length,
-    0,
-  )
-  console.log(`size: the list loads ${bytes} bytes of script, gzipped; the budget is ${budget.list}.`)
-  if (bytes > budget.list) {
+  const measured = report(budget, screens, bytes)
+  for (const { screen, used, limit } of measured) {
+    console.log(`size: the ${screen} loads ${used} bytes of script, gzipped; the budget is ${limit}.`)
+  }
+  if (measured.some((screen) => screen.over)) {
     process.exit(1)
   }
 }
