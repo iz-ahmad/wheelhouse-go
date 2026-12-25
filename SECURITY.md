@@ -23,7 +23,7 @@ Every secure default is listed here with the test that proves it.
 | Signing in and out are refused from another site | `TestSigningInNeedsTheSameSite`, `TestSigningOutNeedsAPostFromThisSite` |
 | After signing in, only a page of the panel is returned to | `TestAGuestSignsInAndReturnsToThePage`, `TestTheApplicationsIntendedPageIsLeftAlone` |
 | The application's own login page is used when it has one, so its checks aren't skipped | `TestTheApplicationsLoginPageComesFirst` |
-| Signing out ends the session and "Keep me signed in" | `TestSigningOut` |
+| Signing out ends the browser's session and every "Keep me signed in" | `TestSigningOut` |
 | Pressing Back after signing out shows no record | `ui/e2e/sign-in.spec.ts`, "signing out from the menu leaves nothing behind Back" |
 | An ability that fails is a server error, never access | `TestAnAbilityThatFailsIsAServerError` |
 | Every page and API response the panel answers has a strict Content Security Policy with its own nonce, and can't be framed (requests the framework rejects first, such as a failed CSRF check, carry the framework's headers) | `TestCanAccessDecidesWhoOpensThePanel`, `TestEveryResponseHasItsOwnNonce` |
@@ -72,6 +72,8 @@ Every secure default is listed here with the test that proves it.
 Secrets are recognized only by their column and field names, and by `crypt.Encrypted`. Tag a secret with an unusual name `json:"-"`, and don't name it in `Table` or `Only`.
 
 The limits on signing in are counted in the application's cache. With more than one process, set `CACHE_STORE` to a shared store: `memory` counts in each process apart, and `discard` counts nothing. Behind a load balancer, list it in `Middleware.Proxies`, or every visitor shares one network's count, and one person's guessing locks everyone out.
+
+With `SESSION_DRIVER=cookie`, the framework's default when none is set, the session lives in the browser's cookie. Signing out clears it there, but can't recall a copy made earlier, which works until the session lapses or the password changes. Use the `database` or `redis` driver where that matters.
 
 The panel's sign-in page asks only for a password. If your own login asks for more, name its route `login` and leave `Config.OwnSignIn` off.
 
