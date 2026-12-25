@@ -142,7 +142,7 @@ function address(path: string, params: unknown, query: unknown): string {
 }
 
 // Read on each call: signing in again replaces the token.
-function csrfToken(): string {
+export function csrfToken(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
 }
 
