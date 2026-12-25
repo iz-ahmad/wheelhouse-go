@@ -1,5 +1,5 @@
 import { m } from '../messages'
-import { BelongsTo, type Related } from './fields/BelongsTo'
+import { BelongsTo, type Option, type Related } from './fields/BelongsTo'
 import type { ControlProps } from './fields/control'
 import { DateTime } from './fields/DateTime'
 import { Money } from './fields/Money'
@@ -12,8 +12,9 @@ import { inputNames } from './state'
 type Props = ControlProps & {
   creating: boolean
   slug: string
-  /** What the record says of the one it points at. */
+  /** What is known of the record a relationship points at. */
   related: Related | undefined
+  onPick: (option: Option | null) => void
 }
 
 function Control(props: Props) {

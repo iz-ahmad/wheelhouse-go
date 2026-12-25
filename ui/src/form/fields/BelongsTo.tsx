@@ -27,13 +27,17 @@ export function Face({ text }: { text: string }) {
   )
 }
 
-type Props = ControlProps & { slug: string; related: Related | undefined }
+type Props = ControlProps & {
+  slug: string
+  /** What is known of the chosen record: from the record, or from picking it. */
+  related: Related | undefined
+  onPick: (option: Option | null) => void
+}
 
 /** A relationship's button, which stands in for the picker until its script is here. */
 export function BelongsTo(props: Props) {
-  const { field, id, slug, values, related, onChange } = props
+  const { field, id, slug, values, related, onPick } = props
   const value = values[field.name] ?? null
-  const [picked, setPicked] = useState<Option>()
   const [wanted, setWanted] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const focused = useRef(false)
@@ -50,7 +54,6 @@ export function BelongsTo(props: Props) {
 
   const text = () => {
     if (value === null) return ''
-    if (picked?.value === value) return picked.label
     if (related?.value !== value) return value
 
     return related.hidden ? m('hiddenRecord') : related.label || value
@@ -78,10 +81,7 @@ export function BelongsTo(props: Props) {
         face={face}
         triggerRef={takeFocus}
         defaultOpen={wanted}
-        onPick={(option) => {
-          setPicked(option ?? undefined)
-          onChange(field.name, option?.value ?? '')
-        }}
+        onPick={onPick}
       />
     )
   }

@@ -1,19 +1,37 @@
 import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { ApiError } from '../api/client'
+import type { components } from '../api/schema'
 import type { FormField, FormSchema, RecordDetail } from '../api/queries'
 import { m } from '../messages'
+import { useNotice } from '../shell/Notices'
+import { useOnDemand } from '../shell/onDemand'
+import { useUnsaved } from '../shell/unsaved'
 import { buttonClass } from '../ui/Button'
 import { visible } from './conditions'
 import { Field } from './Field'
+import type { Option } from './fields/BelongsTo'
 import { Layout, tabsHolding } from './Layout'
+import { merge } from './merge'
 import { ReadRow } from './ReadRow'
+import { ReadValue } from './ReadValue'
 import { inputNames, isDirty, payload, reduce, sameValue, start, type Values } from './state'
 import { initialValues } from './values'
 
 export interface Base {
   values: Values
   version: string | null
+}
+
+const loadConflict = () => import('./Conflict')
+
+/** A save refused because the record changed, waiting for the reader to choose. */
+interface Clash {
+  theirs: Base
+  /** Mine on top of theirs, which is what "Keep mine" takes. */
+  mine: Values
+  names: string[]
+  values: { mine: RecordDetail['values']; theirs: RecordDetail['values'] }
 }
 
 export const recordBase = (record: RecordDetail): Base => ({
@@ -31,9 +49,10 @@ interface Props {
   check: (values: Values, name: string, signal: AbortSignal) => Promise<void>
   /** Answers with what the form holds next, or nothing when the page moves on. */
   save: (values: Values, another: boolean) => Promise<Base | undefined>
+  onDirty?: (dirty: boolean) => void
 }
 
-export function FormView({ slug, form, record, listHref, locale, check, save }: Props) {
+export function FormView({ slug, form, record, listHref, locale, check, save, onDirty }: Props) {
   const creating = record === undefined
   const mode = creating ? 'create' : 'update'
   const [state, dispatch] = useReducer(reduce, undefined, () => {
@@ -51,6 +70,14 @@ export function FormView({ slug, form, record, listHref, locale, check, save }: 
   const running = useRef(false)
   const checked = useRef<Values>(state.base)
   const checking = useRef<{ name: string; controller: AbortController }>(undefined)
+  const [picked, setPicked] = useState<Record<string, Option>>({})
+  const [clash, setClash] = useState<Clash>()
+  const [Conflict, fetchConflict] = useOnDemand(loadConflict)
+  const notice = useNotice()
+  const dirty = isDirty(state)
+
+  useUnsaved(dirty)
+  useEffect(() => onDirty?.(dirty), [dirty, onDirty])
 
   // A clean form follows the record. A changed one finds out when it saves.
   if (record && record.version !== seen) {
@@ -110,6 +137,39 @@ export function FormView({ slug, form, record, listHref, locale, check, save }: 
     )
   }
 
+  const relatedTo = (name: string) => {
+    const chosen = picked[name]
+
+    return chosen && chosen.value === state.values[name] ? chosen : record?.values[name]
+  }
+
+  // Takes what the record holds now, with what I changed on top.
+  const rebase = (theirs: Base, values: Values) => {
+    checked.current = theirs.values
+    setRefused(false)
+    dispatch({ type: 'merged', theirs, values })
+  }
+
+  const resolve = (current: RecordDetail) => {
+    const theirs = recordBase(current)
+    const together = form.fields.flatMap((field) => (field.currency_input ? [inputNames(field)] : []))
+    const merged = merge(state.base, state.values, theirs.values, together)
+    const onPage = visible(form.fields, merged.values)
+    const clashing = merged.conflicts.filter((name) => onPage.has(holder(name)?.name ?? ''))
+    if (clashing.length === 0) {
+      rebase(theirs, merged.values)
+      const labels = [...new Set(merged.taken.flatMap((name) => holder(name)?.label ?? []))]
+      notice(labels.length === 0 ? m('mergedSame') : m('mergedChanged', { fields: labels.join(', ') }))
+
+      return
+    }
+    const mine = Object.fromEntries(
+      Object.entries(merged.values).map(([name, value]) => [name, { value, label: relatedTo(name)?.label ?? '' }]),
+    )
+    setClash({ theirs, mine: merged.values, names: clashing, values: { mine, theirs: current.values } })
+    void fetchConflict()
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (running.current) {
@@ -118,6 +178,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save }: 
     running.current = true
     setBusy(true)
     setFailure(undefined)
+    notice(undefined)
     checking.current?.controller.abort()
     const another = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'another'
 
@@ -138,6 +199,16 @@ export function FormView({ slug, form, record, listHref, locale, check, save }: 
         }
       }
     } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        resolve((error.body as components['schemas']['ApiConflict']).current)
+
+        return
+      }
+      if (error instanceof ApiError && error.status === 404 && !creating) {
+        setFailure(m('deletedElsewhere'))
+
+        return
+      }
       const errors = error instanceof ApiError && error.status === 422 ? error.errors : {}
       if (Object.keys(errors).length === 0) {
         setFailure(error instanceof Error ? error.message : String(error))
@@ -184,13 +255,36 @@ export function FormView({ slug, form, record, listHref, locale, check, save }: 
         values={state.values}
         creating={creating}
         slug={slug}
-        related={record?.values[name]}
+        related={relatedTo(name)}
+        onPick={(option) => {
+          if (option) {
+            setPicked((now) => ({ ...now, [name]: option }))
+          }
+          change(name, option?.value ?? '')
+        }}
         errorOf={(input) => state.errors[input]}
         onChange={change}
         onLeave={leave}
       />
     )
   }
+
+  const settle = (values: Values) => {
+    if (clash) {
+      rebase(clash.theirs, values)
+      setClash(undefined)
+    }
+  }
+  const clashes = clash
+    ? form.fields
+        .filter((field) => inputNames(field).some((name) => clash.names.includes(name)))
+        .map((field) => ({
+          name: field.name,
+          label: field.label,
+          mine: <ReadValue field={field} values={clash.values.mine} locale={locale} />,
+          theirs: <ReadValue field={field} values={clash.values.theirs} locale={locale} />,
+        }))
+    : []
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
@@ -251,6 +345,16 @@ export function FormView({ slug, form, record, listHref, locale, check, save }: 
           )}
         </div>
       </div>
+      {clash && Conflict && (
+        <Conflict
+          rows={clashes}
+          onMine={() => settle(clash.mine)}
+          onTheirs={() =>
+            settle({ ...clash.mine, ...Object.fromEntries(clash.names.map((name) => [name, clash.theirs.values[name] ?? null])) })
+          }
+          onCancel={() => setClash(undefined)}
+        />
+      )}
     </form>
   )
 }
