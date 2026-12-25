@@ -1,4 +1,3 @@
-import { Tooltip } from '@base-ui/react/tooltip'
 import { useId } from 'react'
 import { Link, useLocation } from 'wouter'
 import type { NavigationItem } from '../api/queries'
@@ -51,27 +50,25 @@ export function Menu({ items, ...props }: Props) {
 
   return (
     <nav aria-label={m('resources')} className="flex flex-col gap-4">
-      <Tooltip.Provider delay={200}>
-        {grouped(items).map(([group, members], index) => (
-          <div key={group}>
-            {group !== '' && (
-              <p
-                id={`${id}-${index}`}
-                className={props.collapsed ? 'sr-only' : 'px-2 pb-1 text-xs font-semibold text-muted wrap-anywhere'}
-              >
-                {group}
-              </p>
-            )}
-            <ul aria-labelledby={group === '' ? undefined : `${id}-${index}`} className="flex flex-col gap-0.5">
-              {members.map((item) => (
-                <li key={item.slug}>
-                  <Item item={item} {...props} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </Tooltip.Provider>
+      {grouped(items).map(([group, members], index) => (
+        <div key={group}>
+          {group !== '' && (
+            <p
+              id={`${id}-${index}`}
+              className={props.collapsed ? 'sr-only' : 'px-2 pb-1 text-xs font-semibold text-muted wrap-anywhere'}
+            >
+              {group}
+            </p>
+          )}
+          <ul aria-labelledby={group === '' ? undefined : `${id}-${index}`} className="flex flex-col gap-0.5">
+            {members.map((item) => (
+              <li key={item.slug}>
+                <Item item={item} {...props} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </nav>
   )
 }
@@ -81,11 +78,14 @@ function Item({ item, counts, locale, collapsed, onNavigate }: Omit<Props, 'item
   const here = samePath(location, `/${item.slug}`)
   const current = here || within(location, `/${item.slug}`)
   const count = item.count ? counts[item.slug] : undefined
-  const link = (
+
+  return (
     <Link
       href={`/${item.slug}`}
       aria-current={here ? 'page' : current ? 'true' : undefined}
       onClick={() => onNavigate?.(`/${item.slug}`)}
+      data-tip={collapsed ? item.label : undefined}
+      data-tip-side="end"
       className={`relative flex min-h-8 items-center gap-2 rounded-md px-2 ${
         current ? 'bg-sunken font-semibold before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full before:bg-accent' : 'hover:bg-sunken'
       } ${collapsed ? 'justify-center' : ''}`}
@@ -98,22 +98,5 @@ function Item({ item, counts, locale, collapsed, onNavigate }: Omit<Props, 'item
         </span>
       )}
     </Link>
-  )
-
-  if (!collapsed) {
-    return link
-  }
-
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger render={link} />
-      <Tooltip.Portal>
-        <Tooltip.Positioner side="inline-end" sideOffset={8}>
-          <Tooltip.Popup data-tooltip className="rounded-md bg-ink px-2 py-1 text-xs text-page">
-            {item.label}
-          </Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
   )
 }

@@ -1,4 +1,3 @@
-import { Tooltip } from '@base-ui/react/tooltip'
 import { useRef } from 'react'
 import { Link, useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
@@ -135,7 +134,7 @@ export default function List({ slug, items, locale }: Props) {
       ) : none ? (
         <State kind="empty" title={emptyTitle} />
       ) : (
-        <Tooltip.Provider delay={200}>
+        <>
           <ListTable
             ref={table}
             label={resource.data.label}
@@ -160,7 +159,7 @@ export default function List({ slug, items, locale }: Props) {
               onPerPage={(perPage) => go({ perPage, page: 1 })}
             />
           )}
-        </Tooltip.Provider>
+        </>
       )}
       {/* Always there, so that what changes in it is read out. */}
       <output className="sr-only">{announcement}</output>

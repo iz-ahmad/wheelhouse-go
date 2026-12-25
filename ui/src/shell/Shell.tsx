@@ -6,6 +6,7 @@ import { browserStorage, pruneDrafts } from '../form/draft'
 import { m } from '../messages'
 import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
+import { Tips } from '../ui/Tips'
 import { Page, type PageContext } from './context'
 import { LeaveGuard } from './LeaveGuard'
 import { NoticeArea, Notices } from './Notices'
@@ -86,6 +87,7 @@ export function Shell({ config, meta, retried }: Props) {
     <Page value={page}>
       <Notices>
         <LeaveGuard />
+        <Tips />
         <a href="#main" onClick={skip} className="skip-link">
           {m('skip')}
         </a>
