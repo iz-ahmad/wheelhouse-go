@@ -5,6 +5,7 @@ import { useLocation } from 'wouter'
 import type { NavigationItem } from '../api/queries'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
+import { samePath } from './path'
 
 interface Props {
   items: NavigationItem[]
@@ -15,7 +16,7 @@ interface Props {
 
 export function TopBar({ items, collapsed, onCollapse, children }: Props) {
   const [location] = useLocation()
-  const current = items.find((item) => location === `/${item.slug}`)
+  const current = items.find((item) => samePath(location, `/${item.slug}`))
   const Toggle = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon
 
   return (
