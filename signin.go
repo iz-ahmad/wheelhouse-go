@@ -2,14 +2,21 @@ package wheelhouse
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"math"
 	"net/http"
 	"reflect"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/event"
 	"go.laravel.com/lang"
+	"go.laravel.com/rate"
+	"go.laravel.com/str"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -25,6 +32,10 @@ const (
 	intendedKey     = "wheelhouse.intended"
 	longestIntended = 512
 	longestLogin    = 255
+	// Attempts a minute. The network's limit slows one password tried on many
+	// logins, and bounds what password hashing can cost.
+	perLogin   = 5
+	perNetwork = 30
 )
 
 // door is what signing in needs to know about the application.
@@ -101,24 +112,45 @@ func (p *Panel[U]) signIn(r *web.Request) *web.Response {
 		login = strings.ToLower(login)
 	}
 
+	remember := form.Remember && p.door.Remember
+
+	if err := attempt(r, login); err != nil {
+		tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err)
+		if !ok {
+			return web.Fail(err)
+		}
+		announce(r, auth.LoginThrottled{Login: login, IP: r.IP(), RetryAfter: tooMany.RetryAfter})
+
+		return p.again(tooMany.On("login", wait(r, tooMany.RetryAfter)), form.Login)
+	}
+	announce(r, auth.AttemptingLogin{Login: login, Remember: remember})
+
 	user, err := auth.Validate[U](r, login, form.Password)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if user == nil {
+		announce(r, auth.LoginFailed[U]{Login: login})
+
 		return p.refused(r, mismatch, form.Login)
 	}
 
 	var denial *auth.Denial
 	switch err := auth.Authorize(auth.WithUser(r, user), p.cfg.CanAccess); {
 	case errors.As(err, &denial):
+		announce(r, auth.LoginFailed[U]{User: user, Login: login})
+
 		return p.refused(r, closed, form.Login)
 	case err != nil:
 		return web.Fail(err)
 	}
 
-	if err := auth.Login(r, user, form.Remember && p.door.Remember); err != nil {
+	if err := auth.Login(r, user, remember); err != nil {
 		return web.Fail(err)
+	}
+	// Signed in by now, so a cache that fails here is only reported.
+	if err := rate.Clear(r, limitKey(login, r.IPNetwork())); err != nil {
+		r.Report(err)
 	}
 
 	return web.Redirect(p.returnTo(r))
@@ -138,6 +170,40 @@ func (p *Panel[U]) again(invalid *web.InputError, login string) *web.Response {
 	}
 
 	return res
+}
+
+// attempt counts against the login's limit first, so that an attempt it refuses
+// doesn't use up the network's.
+func attempt(r *web.Request, login string) error {
+	if _, err := rate.Attempt(r, limitKey(login, r.IPNetwork()), rate.PerMinute(perLogin)); err != nil {
+		return err
+	}
+	_, err := rate.Attempt(r, "wheelhouse:network:"+r.IPNetwork(), rate.PerMinute(perNetwork))
+
+	return err
+}
+
+// The cache never holds what was typed as a login.
+func limitKey(login, network string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(str.ASCII(strings.TrimSpace(login))) + "|" + network))
+
+	return "wheelhouse:login:" + hex.EncodeToString(sum[:])
+}
+
+// The framework's own words, as for mismatch.
+func wait(r *web.Request, retryAfter time.Duration) string {
+	seconds := max(int(math.Ceil(retryAfter.Seconds())), 1)
+
+	return lang.Choice(r, seconds, "Too many login attempts. Please try again in :seconds second.",
+		"Too many login attempts. Please try again in :seconds seconds.", "seconds", seconds)
+}
+
+// announce lets the application's listeners hear of an attempt, as they would
+// from auth.Attempt. A listener that fails doesn't stop signing in.
+func announce[E any](r *web.Request, occurred E) {
+	if err := event.Dispatch(r, occurred); err != nil {
+		r.Report(err)
+	}
 }
 
 // remember keeps the page a guest asked for, or forgets the one before it.
