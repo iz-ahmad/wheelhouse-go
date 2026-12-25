@@ -197,6 +197,47 @@ test('a collapsed sidebar stays collapsed, and still names its links', async ({ 
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
 })
 
+test('a long menu scrolls by itself', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    const meta = await response.json()
+    const items = Array.from({ length: 40 }, (_, index) => ({
+      ...meta.navigation[0],
+      slug: `resource-${index}`,
+      label: `A resource with quite a long name ${index}`,
+    }))
+
+    return route.fulfill({ response, json: { ...meta, navigation: [...meta.navigation, ...items] } })
+  })
+  await open(page, '/admin/categories')
+  await expect(page.getByRole('heading', { level: 1, name: 'Categories' })).toBeVisible()
+  const last = page.getByRole('link', { name: 'A resource with quite a long name 39' })
+  const bar = page.getByRole('banner')
+
+  for (const dir of ['ltr', 'rtl']) {
+    await page.evaluate((to) => (document.documentElement.dir = to), dir)
+    const before = await bar.boundingBox()
+    await last.scrollIntoViewIfNeeded()
+
+    await expect(last).toBeInViewport()
+    expect(await bar.boundingBox()).toEqual(before)
+    expect(await page.evaluate(() => [scrollY, document.documentElement.scrollWidth - document.documentElement.clientWidth])).toEqual([0, 0])
+  }
+})
+
+test('the menu stays in sight on a long page', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await open(page, '/admin/products?per_page=100')
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  await expect(page.getByRole('row').nth(60)).toBeAttached()
+
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(500)
+  await expect(page.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: 'Users' })).toBeInViewport()
+})
+
 test('the theme applies at once and is there before the page paints', async ({ page }) => {
   await open(page)
   await expect(page.getByRole('heading', products)).toBeVisible()
