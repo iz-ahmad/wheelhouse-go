@@ -35,21 +35,32 @@ export function useUnsaved(dirty: boolean, draft?: () => boolean): void {
 
 const asks = (leave: () => void) => ask?.(leave, keep?.() ?? false)
 
+/** Runs leave, asking first when that would lose what a form holds. */
+export function leaving(leave: () => void): void {
+  if (!unsaved || !ask) {
+    leave()
+
+    return
+  }
+  asks(() => {
+    release()
+    leave()
+  })
+}
+
 /** Sets who asks the reader whether to leave. */
 export function onLeaving(asking: typeof ask) {
   ask = asking
 }
 
 export const guardNavigation: AroundNavHandler = (navigate, to, options) => {
-  if (!unsaved || !ask || samePath(to, window.location.pathname)) {
-    navigate(to, options)
+  const go = () => navigate(to, options)
+  if (samePath(to, window.location.pathname)) {
+    go()
 
     return
   }
-  asks(() => {
-    release()
-    navigate(to, options)
-  })
+  leaving(go)
 }
 
 window.addEventListener('beforeunload', (event) => {
