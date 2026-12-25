@@ -83,12 +83,18 @@ func (p *Panel[U]) signInPage(r *web.Request) *web.Response {
 	if auth.Check(r) {
 		return web.Redirect(p.cfg.Path)
 	}
+	switch p.gate.signInWith(r) {
+	case applicationsPage:
+		return web.Fail(auth.ErrUnauthenticated)
+	case nowhere:
+		return web.Abort(http.StatusNotFound)
+	}
 
 	view := p.frame().page(r)
 	view.Title = lang.Get(r, "Sign in") + " · " + p.cfg.Brand.Name
 	view.SignIn = &signInFields{
-		Action: p.cfg.Path + "/login", Label: lang.Get(r, heading(p.door.Username)),
-		Email: p.door.Username == "email", Remember: p.door.Remember,
+		Action: p.cfg.Path + "/login", Label: lang.Get(r, heading(p.gate.door.Username)),
+		Email: p.gate.door.Username == "email", Remember: p.gate.door.Remember,
 	}
 
 	return web.View("wheelhouse::login", view)
@@ -96,7 +102,11 @@ func (p *Panel[U]) signInPage(r *web.Request) *web.Response {
 
 // The panel signs in only someone it would let in.
 func (p *Panel[U]) signIn(r *web.Request) *web.Response {
-	form := signInForm{label: strings.ToLower(lang.Get(r, heading(p.door.Username)))}
+	if p.gate.signInWith(r) != ownPage {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	form := signInForm{label: strings.ToLower(lang.Get(r, heading(p.gate.door.Username)))}
 	if err := r.ValidateInto(&form); err != nil {
 		if invalid, ok := errors.AsType[*web.InputError](err); ok {
 			return p.again(invalid, form.Login)
@@ -108,11 +118,11 @@ func (p *Panel[U]) signIn(r *web.Request) *web.Response {
 		return p.refused(r, mismatch, form.Login)
 	}
 	login := form.Login
-	if p.door.Username == "email" {
+	if p.gate.door.Username == "email" {
 		login = strings.ToLower(login)
 	}
 
-	remember := form.Remember && p.door.Remember
+	remember := form.Remember && p.gate.door.Remember
 
 	if err := attempt(r, login); err != nil {
 		tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err)

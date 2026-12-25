@@ -22,6 +22,10 @@ type Config[U auth.Authenticatable] struct {
 	Brand Brand
 	// CanAccess decides who may open the panel. Nil means nobody.
 	CanAccess auth.Ability[U]
+	// OwnSignIn shows the panel's sign-in page even when the application has a
+	// route named login. A password alone then opens the application's session,
+	// so leave it off if the application's login checks more.
+	OwnSignIn bool
 	Resources []resource.Resource
 	// AllowAll lets everyone who may open the panel do everything with
 	// resources that have no policy.

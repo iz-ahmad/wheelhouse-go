@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/lang"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
+	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
@@ -27,6 +28,30 @@ type gate[U auth.Authenticatable] struct {
 	except    []string
 	path      string
 	frame     frame
+	door      door
+	own       bool
+}
+
+// way is where a guest signs in.
+type way int
+
+const (
+	ownPage way = iota
+	applicationsPage
+	nowhere
+)
+
+// A request guard signs nobody in through the panel.
+func (g gate[U]) signInWith(r *web.Request) way {
+	theirs := urls.Has(r, "login")
+	switch {
+	case theirs && (g.door.Guarded || !g.own):
+		return applicationsPage
+	case g.door.Guarded:
+		return nowhere
+	default:
+		return ownPage
+	}
 }
 
 // Route building can't fail startup, so problems found here close the panel.
@@ -36,7 +61,10 @@ func newGate[U auth.Authenticatable](cfg Config[U], debug bool, stack web.Stack,
 	security.CheckSessions[U](stack, &found)
 	csrf, _ := security.Find[middleware.ValidateCSRFToken](stack)
 
-	return gate[U]{canAccess: cfg.CanAccess, debug: debug, broken: found.Err(), except: csrf.Except, path: cfg.Path, frame: look}
+	return gate[U]{
+		canAccess: cfg.CanAccess, debug: debug, broken: found.Err(), except: csrf.Except,
+		path: cfg.Path, frame: look, door: newDoor[U](stack), own: cfg.OwnSignIn,
+	}
 }
 
 func (g gate[U]) Handle(r *web.Request, next web.Next) *web.Response {
@@ -93,7 +121,12 @@ func (g gate[U]) shut(r *web.Request) *web.Response {
 }
 
 func (g gate[U]) askToSignIn(r *web.Request) *web.Response {
-	if r.ExpectsJSON() {
+	way := g.signInWith(r)
+	if way == nowhere {
+		return g.refuse(r, auth.ErrUnauthenticated, http.StatusUnauthorized, "Sign in to the application to open this panel.", "")
+	}
+	// The framework remembers the page and goes to the application's login.
+	if way == applicationsPage || r.ExpectsJSON() {
 		return web.Fail(auth.ErrUnauthenticated)
 	}
 	remember(r)
@@ -133,7 +166,7 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 	if guard.broken == nil && !signsIn[U](stack) {
 		open = open.Middleware(auth.Session[U]{})
 	}
-	p.door = newDoor[U](stack)
+	p.gate = guard
 	entry := open.Middleware(doorway[U]{guard})
 	entry.Get(p.cfg.Path+"/login", p.signInPage).Name("wheelhouse.login")
 	entry.Post(p.cfg.Path+"/login", p.signIn)
