@@ -1,5 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
 import { backdropClass, popupClass } from '../ui/Confirm'
@@ -13,11 +13,14 @@ export interface ConflictProps {
 
 /** Asks which values stay where two people changed the same field. */
 export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictProps) {
+  // Enter, pressed again after Save, must not choose.
+  const way = useRef<HTMLButtonElement>(null)
+
   return (
     <AlertDialog.Root open onOpenChange={(next) => !next && onCancel()}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdropClass} />
-        <AlertDialog.Popup className={popupClass}>
+        <AlertDialog.Popup initialFocus={way} className={popupClass}>
           <AlertDialog.Title className="text-base font-semibold">{m('conflictTitle')}</AlertDialog.Title>
           <AlertDialog.Description className="text-muted">{m('conflictHint')}</AlertDialog.Description>
           {rows.map((row) => (
@@ -32,6 +35,9 @@ export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictP
             </section>
           ))}
           <div className="flex flex-wrap justify-end gap-2">
+            <AlertDialog.Close ref={way} className={buttonClass('quiet')}>
+              {m('cancel')}
+            </AlertDialog.Close>
             <button type="button" className={buttonClass()} onClick={onTheirs}>
               {m('useTheirs')}
             </button>
