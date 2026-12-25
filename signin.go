@@ -166,6 +166,25 @@ func (p *Panel[U]) signIn(r *web.Request) *web.Response {
 	return web.Redirect(p.returnTo(r))
 }
 
+func (p *Panel[U]) signOut(r *web.Request) *web.Response {
+	if p.gate.door.Guarded {
+		return web.Abort(http.StatusNotFound)
+	}
+	if auth.Check(r) {
+		// Both forget this device. Logout also changes the remember token, which
+		// ends "Keep me signed in" everywhere else.
+		out := auth.Logout
+		if !p.gate.door.Remember {
+			out = auth.LogoutCurrentDevice
+		}
+		if err := out(r); err != nil {
+			return web.Fail(err)
+		}
+	}
+
+	return web.Redirect(p.cfg.Path + "/login")
+}
+
 func (p *Panel[U]) refused(r *web.Request, message, login string) *web.Response {
 	return p.again(&web.InputError{Fields: validation.Errors{{Field: "login", Messages: []string{lang.Get(r, message)}}}}, login)
 }

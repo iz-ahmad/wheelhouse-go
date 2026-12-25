@@ -27,6 +27,8 @@ type settingsOnPage struct {
 	DarkLogo string            `json:"darkLogo"`
 	Locale   string            `json:"locale"`
 	Messages map[string]string `json:"messages"`
+	SignIn   string            `json:"signIn"`
+	SignOut  string            `json:"signOut"`
 }
 
 func onPage(t *testing.T, body string) settingsOnPage {

@@ -24,6 +24,7 @@ type page struct {
 	Accent              theme.Tones
 	Brand               Brand
 	SignIn              *signInFields
+	SignedInAs, SignOut string
 }
 
 // frame is how the panel's own pages look.
@@ -54,6 +55,8 @@ type pageSettings struct {
 	DarkLogo string            `json:"darkLogo"`
 	Locale   string            `json:"locale"`
 	Messages map[string]string `json:"messages"`
+	SignIn   string            `json:"signIn"`
+	SignOut  string            `json:"signOut"`
 }
 
 // base is what a page takes from the request.
@@ -95,6 +98,8 @@ func (p *Panel[U]) shell(r *web.Request) *web.Response {
 		DarkLogo: p.cfg.Brand.DarkLogo,
 		Locale:   strings.ReplaceAll(lang.Locale(r), "_", "-"),
 		Messages: messages.For(r),
+		SignIn:   p.gate.signInPath(r),
+		SignOut:  p.gate.signOutPath(),
 	})
 	if err != nil {
 		return web.Fail(err)

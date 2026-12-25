@@ -82,7 +82,7 @@ func (g gate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 		return next(r)
 	// auth.DenyAsNotFound must not reveal the panel.
 	case errors.As(err, &denial) && denial.Status != http.StatusNotFound:
-		return g.refuse(r, denial, denial.Status, closed, "")
+		return g.refuse(r, denial, denial.Status, closed, "", g.offerSignOut(r))
 	default:
 		return web.Fail(err)
 	}
@@ -140,7 +140,39 @@ func writes(method string) bool {
 	return method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions
 }
 
-func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint string) *web.Response {
+// The paths are "" where the panel offers no such thing.
+func (g gate[U]) signInPath(r *web.Request) string {
+	if g.signInWith(r) == nowhere {
+		return ""
+	}
+
+	return g.path + "/login"
+}
+
+func (g gate[U]) signOutPath() string {
+	if g.door.Guarded {
+		return ""
+	}
+
+	return g.path + "/logout"
+}
+
+// A refused user can sign out, and then sign in as someone else.
+func (g gate[U]) offerSignOut(r *web.Request) func(*page) {
+	return func(view *page) {
+		if view.SignOut = g.signOutPath(); view.SignOut == "" {
+			return
+		}
+		user := signedIn(auth.User[U](r))
+		who := user.Name
+		if user.Email != "" {
+			who += " (" + user.Email + ")"
+		}
+		view.SignedInAs = lang.Get(r, "Signed in as :who.", "who", who)
+	}
+}
+
+func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint string, with ...func(*page)) *web.Response {
 	if r.ExpectsJSON() {
 		return web.Fail(err)
 	}
@@ -149,6 +181,9 @@ func (g gate[U]) refuse(r *web.Request, err error, status int, message, hint str
 	view.Title = lang.Get(r, message)
 	if hint != "" {
 		view.Hint = lang.Get(r, hint)
+	}
+	for _, add := range with {
+		add(&view)
 	}
 
 	return web.View("wheelhouse::notice", view).WithStatus(status)
@@ -170,6 +205,7 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 	entry := open.Middleware(doorway[U]{guard})
 	entry.Get(p.cfg.Path+"/login", p.signInPage).Name("wheelhouse.login")
 	entry.Post(p.cfg.Path+"/login", p.signIn)
+	entry.Post(p.cfg.Path+"/logout", p.signOut).Name("wheelhouse.logout")
 	panel := open.Middleware(guard)
 
 	for _, s := range p.screens {

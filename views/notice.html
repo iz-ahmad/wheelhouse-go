@@ -7,6 +7,13 @@
 	<main class="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 p-6 text-center">
 		<h1 class="text-lg font-semibold wrap-anywhere">{{.Title}}</h1>
 		{{with .Hint}}<p>{{.}}</p>{{end}}
+		{{with .SignedInAs}}<p class="text-muted wrap-anywhere">{{.}}</p>{{end}}
+		{{with .SignOut}}
+		<form method="POST" action="{{.}}">
+			{{csrfField}}
+			<button type="submit" class="inline-flex min-h-8 cursor-pointer items-center justify-center rounded-md border border-line bg-page px-3 font-medium hover:bg-sunken">{{__ "Sign out"}}</button>
+		</form>
+		{{end}}
 	</main>
 </body>
 </html>
