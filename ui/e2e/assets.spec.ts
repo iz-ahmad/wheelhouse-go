@@ -50,3 +50,24 @@ test('English text loads one font file, from the panel', async ({ page }) => {
   expect(new Set(fonts).size).toBe(1)
   expect(fonts[0]).toMatch(new RegExp(`^${new URL(page.url()).origin}/admin/assets/inter-latin-wght-normal-`))
 })
+
+test('a hover color a browser can’t mix is left alone', async ({ page }) => {
+  await page.goto(`${process.env.E2E_OPEN_URL}/admin/login`)
+
+  // Every rule that mixes with relative colors must be held back by a check for them.
+  const unguarded = await page.evaluate(() => {
+    const found: string[] = []
+    const walk = (rules: CSSRuleList, guarded: boolean) => {
+      for (const rule of rules) {
+        const inside = guarded || (rule instanceof CSSSupportsRule && rule.conditionText.includes('oklch(from'))
+        if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules, inside)
+        if (rule instanceof CSSStyleRule && !inside && rule.style.cssText.includes('oklch(from')) found.push(rule.selectorText)
+      }
+    }
+    for (const sheet of document.styleSheets) walk(sheet.cssRules, false)
+
+    return found
+  })
+
+  expect(unguarded).toEqual([])
+})
