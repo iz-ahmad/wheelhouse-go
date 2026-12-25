@@ -3,8 +3,8 @@ import { type ReactNode, useRef } from 'react'
 import { buttonClass } from './Button'
 
 export const popupClass =
-  'fixed inset-x-4 top-20 z-30 mx-auto flex max-h-[calc(100dvh-6rem)] max-w-md flex-col gap-3 overflow-y-auto rounded-md border border-line bg-page p-4 shadow-lg'
-export const backdropClass = 'fixed inset-0 z-30 bg-black/40'
+  'card pop fixed inset-x-4 top-20 z-30 mx-auto flex max-h-[calc(100dvh-6rem)] max-w-md flex-col gap-3 overflow-y-auto p-5 shadow-pop [--pop:var(--wh-slow)]'
+export const backdropClass = 'fade fixed inset-0 z-30 bg-black/40'
 
 export interface ConfirmProps {
   open: boolean
@@ -36,7 +36,7 @@ export default function Confirm({ open, title, hint, cancel, confirm, danger, bu
               {failure}
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
             <AlertDialog.Close ref={way} className={buttonClass()}>
               {cancel}
             </AlertDialog.Close>
