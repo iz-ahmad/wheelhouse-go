@@ -47,6 +47,9 @@
   html:has([data-savebar]) {
     scroll-padding-bottom: 6rem;
   }
+  html:has([data-notice]) {
+    scroll-padding-top: 4rem;
+  }
   /* Focus that was moved for the reader needs no ring. */
   [tabindex='-1']:focus-visible {
     outline: none;
