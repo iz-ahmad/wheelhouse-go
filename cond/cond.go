@@ -51,7 +51,7 @@ func Or(any ...Condition) Condition { return join("or", any) }
 func Not(c Condition) Condition { return join("not", []Condition{c}) }
 
 // Spec is the condition as the panel reads it.
-func (c Condition) Spec() spec.Condition { return clone(c.spec) }
+func (c Condition) Spec() spec.Condition { return c.spec.Clone() }
 
 func compare(op, field string, values ...any) Condition {
 	return Condition{spec.Condition{Op: op, Field: field, Values: slices.Clone(values)}}
@@ -64,15 +64,4 @@ func join(op string, of []Condition) Condition {
 	}
 
 	return Condition{out}
-}
-
-func clone(c spec.Condition) spec.Condition {
-	c.Values = slices.Clone(c.Values)
-	c.Texts = slices.Clone(c.Texts)
-	c.Of = slices.Clone(c.Of)
-	for i := range c.Of {
-		c.Of[i] = clone(c.Of[i])
-	}
-
-	return c
 }
