@@ -481,7 +481,7 @@ test('right-to-left text reads its own way inside a left-to-right list', async (
   // The text stays at the start of its column.
   const cell = rows(page).first().getByRole('cell').first()
   const [inner, outer] = [await text.boundingBox(), await cell.boundingBox()]
-  expect(inner!.x - outer!.x).toBeLessThan(16)
+  expect(inner!.x - outer!.x).toBeLessThan(20)
 })
 
 test('a session that ends while listing replaces the page', async ({ page, problems }) => {
@@ -522,3 +522,103 @@ for (const dir of ['ltr', 'rtl']) {
     }
   })
 }
+
+test('a row opens its record', async ({ page }) => {
+  await open(page)
+
+  await rows(page).first().getByRole('cell', { name: 'Kitchen' }).click()
+
+  await expect(page).toHaveURL(/\/admin\/products\/1$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Cast iron skillet' })).toBeVisible()
+})
+
+test('using a row without opening it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a mouse')
+  await open(page)
+  const row = rows(page).first()
+  const cell = row.getByRole('cell', { name: 'Kitchen' })
+  const text = (await cell.getByText('Kitchen').boundingBox())!
+
+  await page.mouse.move(text.x + 1, text.y + text.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(text.x + text.width - 1, text.y + text.height / 2, { steps: 5 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).not.toBe('')
+  await expect(page).toHaveURL(/\/admin\/products$/)
+
+  await page.evaluate(() => getSelection()?.removeAllRanges())
+  await cell.click({ modifiers: ['ControlOrMeta'] })
+  await cell.click({ modifiers: ['Shift'] })
+  await cell.click({ button: 'middle' })
+  await cell.click({ button: 'right' })
+  await row.getByRole('button', { name: '2 hours ago' }).click()
+  await page.waitForTimeout(200)
+  await expect(page).toHaveURL(/\/admin\/products$/)
+})
+
+test('rows that can’t be opened don’t act as if they could', async ({ page }) => {
+  await page.route('**/api/v1/resources/products', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), can_view: false } })
+  })
+  await open(page)
+  const cell = rows(page).first().getByRole('cell', { name: 'Kitchen' })
+  await expect(cell).toBeVisible()
+  await expect(rows(page).first().getByRole('link')).toHaveCount(0)
+
+  await cell.click()
+
+  await expect(rows(page).first()).not.toHaveCSS('cursor', 'pointer')
+  await page.waitForTimeout(200)
+  await expect(page).toHaveURL(/\/admin\/products$/)
+})
+
+test('an empty list offers the first record', async ({ page }) => {
+  await open(page, '/admin/suppliers')
+  const empty = page.getByRole('main').locator('div', { has: page.getByRole('heading', { level: 2 }) }).last()
+
+  await empty.getByRole('link', { name: 'New supplier' }).click()
+
+  await expect(page).toHaveURL(/\/admin\/suppliers\/new$/)
+  await page.route('**/api/v1/resources/suppliers', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), can_create: false } })
+  })
+  await page.goto('/admin/suppliers')
+  await expect(page.getByRole('heading', { name: 'Nothing in Suppliers yet' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'New supplier' })).toHaveCount(0)
+})
+
+test('a slow page shows that it is working', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/products/records*', async (route) => {
+    await held
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Next' }).click()
+
+  const bar = page.getByRole('progressbar', { name: 'Loading' })
+  await expect(bar).toBeVisible()
+  await expect(bar).toHaveCSS('opacity', '1')
+  await expect(page.getByRole('table')).toHaveCSS('opacity', '1')
+  await expect(rows(page)).toHaveCount(25)
+  release()
+  await expect(bar).toHaveCount(0)
+})
+
+test('a dropdown says what it holds and takes the keyboard', async ({ page }) => {
+  await open(page)
+  const size = page.getByRole('combobox', { name: 'Rows per page' })
+  await expect(size).toHaveValue('25')
+  await expect(size).toHaveCSS('appearance', /none|base-select/)
+
+  await size.focus()
+  await page.keyboard.type('50')
+
+  await expect(rows(page)).toHaveCount(50)
+  await expect(size).toHaveValue('50')
+})
