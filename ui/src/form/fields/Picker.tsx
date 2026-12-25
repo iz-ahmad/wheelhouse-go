@@ -60,15 +60,17 @@ export default function Picker({ slug, field, value, trigger, face, triggerRef, 
             aria-label={field.label}
             className="menu pop flex w-(--anchor-width) max-w-[calc(100vw-1rem)] min-w-56 flex-col"
           >
-            <Combobox.Input
-              aria-label={m('searchFor', { name: field.label })}
-              placeholder={m('search')}
-              maxLength={longestSearch}
-              dir="auto"
-              className="min-h-9 w-full border-b border-line bg-transparent px-2.5 placeholder:text-muted"
-            />
-            <Combobox.Status className="px-2.5 py-1.5 text-muted empty:hidden">{said()}</Combobox.Status>
-            <Combobox.List className="max-h-[min(16rem,calc(var(--available-height)-6rem))] overflow-y-auto p-1 empty:hidden">
+            <div className="border-b border-line p-1.5">
+              <Combobox.Input
+                aria-label={m('searchFor', { name: field.label })}
+                placeholder={m('search')}
+                maxLength={longestSearch}
+                dir="auto"
+                className="field"
+              />
+            </div>
+            <Combobox.Status className="px-3 py-2 text-muted empty:hidden">{said()}</Combobox.Status>
+            <Combobox.List className="max-h-[min(16rem,calc(var(--available-height)-7rem))] overflow-y-auto p-1 empty:hidden">
               {(option: Option) => (
                 <Combobox.Item
                   key={option.value}
@@ -82,7 +84,7 @@ export default function Picker({ slug, field, value, trigger, face, triggerRef, 
             {!field.required && value !== null && (
               <button
                 type="button"
-                className="min-h-9 cursor-pointer border-t border-line px-2.5 text-start hover:bg-sunken"
+                className="min-h-9 cursor-pointer rounded-b-lg border-t border-line px-3 text-start text-muted transition-colors hover:bg-sunken hover:text-ink focus-visible:-outline-offset-2"
                 onClick={() => {
                   onPick(null)
                   openTo(false)
