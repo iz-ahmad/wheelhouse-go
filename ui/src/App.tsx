@@ -12,6 +12,7 @@ import { m } from './messages'
 import { SessionLost } from './shell/SessionLost'
 import { Shell } from './shell/Shell'
 import { guardNavigation, isUnsaved, release } from './shell/unsaved'
+import { PageSkeleton } from './ui/Skeleton'
 
 const focus = (element: HTMLElement | null) => element?.focus()
 
@@ -72,21 +73,25 @@ function Panel({ config }: { config: PanelConfig }) {
     return <Shell config={config} meta={meta.data} retried={retried} />
   }
 
+  if (!meta.isError) {
+    return (
+      <main className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <PageSkeleton />
+      </main>
+    )
+  }
+
   return (
     <Centered>
-      {meta.isError ? (
-        <Failure
-          reason={meta.error.message}
-          action={m('retry')}
-          actionRef={retried ? focus : undefined}
-          onAction={() => {
-            setRetried(true)
-            void meta.refetch()
-          }}
-        />
-      ) : (
-        <output>{m('loading')}</output>
-      )}
+      <Failure
+        reason={meta.error.message}
+        action={m('retry')}
+        actionRef={retried ? focus : undefined}
+        onAction={() => {
+          setRetried(true)
+          void meta.refetch()
+        }}
+      />
     </Centered>
   )
 }
