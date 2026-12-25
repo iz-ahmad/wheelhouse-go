@@ -10,6 +10,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/validation/rule"
 
 	"github.com/iz-ahmad/wheelhouse-go/column"
@@ -19,6 +20,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
+	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
@@ -79,6 +81,20 @@ func TestEveryMistakeInAFormSaysHowToFixIt(t *testing.T) {
 		{inForm(name.ReadOnly().OnlyOnCreate()), `Form: field.Text("name") is ReadOnly and has OnlyOnCreate. Remove one of them.`},
 		{inForm(name.ReadOnly().Default("x")), `Form: field.Text("name") is ReadOnly and has Default. Remove one of them.`},
 		{inForm(name.ReadOnly().Rules(rule.Alpha)), `Form: field.Text("name") is ReadOnly and has Rules. Remove one of them.`},
+		{inForm(field.Money("stock").ReadOnly()), `Form: field.Money("stock") needs its currency. Add one, such as Currency("EUR").`},
+		{inForm(field.Money("stock").ReadOnly().Currency("EUR", "JPY")), `Form: field.Money("stock") needs its currency. Add one, such as Currency("EUR").`},
+		{inForm(name.VisibleWhen(cond.Eq("status", "liev")), field.Select("status")),
+			`Form: field.Text("name") has a condition on "status" with "liev", which isn't one of its options.`},
+		{inForm(name.VisibleWhen(cond.In("status", []testapp.Status{testapp.Live})), field.Select("status")),
+			`Form: field.Text("name") has a condition on "status" with []testapp.Status{"live"}, which isn't a testapp.Status.`},
+		{inForm(name.VisibleWhen(cond.Eq("stock", "many")), field.Number("stock")),
+			`Form: field.Text("name") has a condition on "stock" with "many", which isn't an int64.`},
+		{inForm(name.VisibleWhen(cond.Eq("active", "yes")), field.Toggle("active")),
+			`Form: field.Text("name") has a condition on "active" with "yes", which isn't a bool.`},
+		{inForm(name.VisibleWhen(cond.Not(cond.Gt("price", "cheap"))), field.Money("price")),
+			`Form: field.Text("name") has a condition on "price" with "cheap", which isn't an amount.`},
+		{inForm(name.VisibleWhen(cond.Gt("released_on", "soon")), field.Date("released_on")),
+			`Form: field.Text("name") has a condition on "released_on" with "soon", which isn't a date.`},
 		{inForm(name.VisibleWhen(cond.Eq("colour", "red"))), `Form: field.Text("name") is shown by a condition on "colour", which isn't a field of the form.`},
 		{inForm(name.VisibleWhen(cond.Eq("name", "x"))), `Form: field.Text("name") is shown by a condition on itself.`},
 		{inForm(name.VisibleWhen(cond.Eq("stock", 1)), field.Number("stock").VisibleWhen(cond.Eq("name", "x"))),
@@ -151,6 +167,22 @@ func TestAGoodFormTiesToTheModel(t *testing.T) {
 	}
 }
 
+func TestAConditionTakesAValueOfTheFieldItReads(t *testing.T) {
+	t.Parallel()
+
+	build(t, inForm(
+		field.Text("name").VisibleWhen(cond.And(
+			cond.Eq("status", testapp.Live), cond.In("status", "draft", "live"),
+			cond.Gt("stock", 5), cond.Eq("active", true),
+			cond.Gt("price", 100), cond.Lte("price", 9.5), cond.Lt("price", numeric.MustParse("20.00")),
+			cond.Gt("weight", 1), cond.Gte("released_on", "2026-01-31"), cond.Ne("category", 3),
+			cond.Empty("description"),
+		)),
+		field.Select("status"), field.Number("stock"), field.Toggle("active"), field.Money("price"),
+		field.Decimal("weight"), field.Date("released_on"), field.BelongsTo("category"), field.Textarea("description"),
+	), resource.Of[testapp.Category]())
+}
+
 type named struct {
 	resource.Base[testapp.Category]
 }
@@ -170,6 +202,22 @@ func TestASingularAndDraftsCanBeSaid(t *testing.T) {
 type centsInTable struct{ products }
 
 func (centsInTable) Table() []column.Column { return []column.Column{column.Money("price").Cents()} }
+
+type stockInYen struct{ products }
+
+func (stockInYen) Table() []column.Column {
+	return []column.Column{column.Money("stock").Currency("JPY")}
+}
+
+func TestTableAndFormAgreeOnAnAmountsCurrency(t *testing.T) {
+	t.Parallel()
+
+	refused(t, stockInYen{inForm(field.Money("stock").Currency("EUR"))},
+		`Form: "stock" is in JPY in Table and in EUR in Form. Give both the same Currency.`)
+	refused(t, stockInYen{inForm(field.Number("stock"))},
+		`Form: field.Number("stock") would read and write minor units, but Table shows "stock" as money. Use field.Money("stock").Currency("JPY").`)
+	build(t, stockInYen{inForm(field.Money("stock").Currency("JPY"))})
+}
 
 func TestTableAndFormAgreeOnAnAmountsUnit(t *testing.T) {
 	t.Parallel()
@@ -230,6 +278,65 @@ func TestCreatingIsOffWhenARequiredColumnIsMissing(t *testing.T) {
 		if (tt.off == "") != (s.CreateOff == "") || !strings.Contains(s.CreateOff, tt.off) || refusedCreate != (tt.off != "") {
 			t.Errorf("%s: got %q", name, s.CreateOff)
 		}
+	}
+}
+
+type owner struct {
+	model.Model
+	ID   string `db:",ulid"`
+	Name string
+}
+
+type pet struct {
+	model.Model
+	ID      int64
+	Name    string
+	OwnerID string
+	Owner   *owner `model:"belongs_to"`
+}
+
+type petForm struct{ resource.Base[pet] }
+
+func (petForm) Form() layout.Node { return field.Text("name") }
+
+type petFormWithOwner struct{ resource.Base[pet] }
+
+func (petFormWithOwner) Form() layout.Node {
+	return layout.Stack(field.Text("name"), field.BelongsTo("owner"))
+}
+
+func TestATextKeyOfAnotherRecordIsNotLeftEmpty(t *testing.T) {
+	t.Parallel()
+
+	without := build(t, petForm{}, resource.Of[owner]())[0]
+	with := build(t, petFormWithOwner{}, resource.Of[owner]())[0]
+
+	if !strings.HasPrefix(without.CreateOff, "owner_id: ") || with.CreateOff != "" {
+		t.Errorf("got %q and %q", without.CreateOff, with.CreateOff)
+	}
+}
+
+type viewOnly struct{ products }
+
+func (viewOnly) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Product]{AllRecords: true}
+}
+
+func TestOnlyAResourceThatMayCreateWarnsThatItCant(t *testing.T) {
+	t.Parallel()
+
+	short := inForm(field.Text("name"))
+	var found problems.List
+	quiet := screens.Build([]resource.Resource{viewOnly{short}}, screens.Options{UserType: reflect.TypeFor[testapp.User]()}, &found)
+	if err := found.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := quiet[0].CreateWarning(); got != "" {
+		t.Errorf("without Create: got %q", got)
+	}
+	if got := build(t, short)[0].CreateWarning(); !strings.Contains(got, "stock") {
+		t.Errorf("with AllowAll: got %q", got)
 	}
 }
 
