@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 
 const variants = {
-  primary: 'bg-accent text-on-accent border-transparent hover:opacity-90',
+  primary: 'bg-accent text-on-accent border-transparent hover:brightness-90',
   secondary: 'bg-page border-line hover:bg-sunken',
   quiet: 'border-transparent hover:bg-sunken',
 }
