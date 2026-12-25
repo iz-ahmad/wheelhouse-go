@@ -67,6 +67,12 @@ export default async function setup(): Promise<() => Promise<void>> {
     servers.push(server)
     process.env[`E2E_${name}_URL`] = server.url
   }
+  const away = await freePort()
+  const env = environment(join(directory, 'AWAY.sqlite'), away, { BASIC_LOGIN_URL: `${process.env.E2E_CLOSED_URL}/` })
+  migrate(binary, env)
+  const beside = await serve(binary, away, env, directory)
+  servers.push(beside)
+  process.env.E2E_AWAY_URL = beside.url
   // Never served: a test that writes starts its own server on a copy.
   const template = join(directory, 'template.sqlite')
   migrate(binary, environment(template, 0))
