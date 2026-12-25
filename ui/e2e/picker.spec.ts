@@ -125,7 +125,7 @@ test('a link to something the reader can’t see is kept', async ({ page, ownSer
 })
 
 for (const dir of ['ltr', 'rtl']) {
-  test(`the open picker is accessible and inside the window, ${dir}`, async ({ page }) => {
+  test(`the open picker is accessible and inside the window, ${dir}`, async ({ page, isMobile }) => {
     await open(page, admin())
     await page.evaluate((to) => (document.documentElement.dir = to), dir)
 
@@ -137,7 +137,8 @@ for (const dir of ['ltr', 'rtl']) {
       const box = (await page.getByRole('listbox').boundingBox())!
       expect(box.x, `start at ${width}`).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width, `end at ${width}`).toBeLessThanOrEqual(width)
-      if (width === 1280) {
+      // Each project pictures the width it stands for.
+      if (width === (isMobile ? 360 : 1280)) {
         await shot(page, 'form', `picker_${dir}`)
       }
       await page.keyboard.press('Escape')
