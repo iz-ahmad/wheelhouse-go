@@ -2,29 +2,39 @@ package feature_test
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	"app/tests"
 )
 
-func TestTheDevelopmentLoginOpensThePanel(t *testing.T) {
+func TestSigningInOpensThePanel(t *testing.T) {
 	t.Parallel()
 
-	for email, want := range map[string]int{"admin@example.com": http.StatusOK, "member@example.com": http.StatusForbidden} {
-		client := tests.New(t, map[string]string{"APP_ENV": "local"}).WithHeader("Sec-Fetch-Site", "same-origin")
+	admin := tests.SignIn(t, "admin@example.com")
+	admin.Get("/admin").AssertOK()
 
-		client.Get("/admin").AssertUnauthorized()
-		client.Post("/dev/login/"+email, nil).AssertStatus(http.StatusNoContent)
-
-		client.Get("/admin").AssertStatus(want)
-	}
+	member := tests.New(t, nil).WithHeader("Sec-Fetch-Site", "same-origin")
+	member.Post("/admin/login", url.Values{"login": {"member@example.com"}, "password": {"password"}}).
+		AssertGuest().AssertSee("You don&#39;t have access to this panel.")
 }
 
-func TestTheDevelopmentLoginExistsOnlyInDevelopment(t *testing.T) {
-	t.Parallel()
+// Not parallel: the application reads the setting from the process.
+func TestThePasswordlessLoginIsOffByDefault(t *testing.T) {
+	for name, test := range map[string]struct {
+		env, setting string
+		want         int
+	}{
+		"in development":          {"local", "", http.StatusNotFound},
+		"asked for in production": {"production", "true", http.StatusNotFound},
+		"asked for by the tests":  {"local", "true", http.StatusNoContent},
+	} {
+		t.Setenv("BASIC_TEST_LOGIN", test.setting)
+		client := tests.New(t, map[string]string{"APP_ENV": test.env, "APP_URL": "http://example.com"}).
+			WithHeader("Sec-Fetch-Site", "same-origin")
 
-	client := tests.New(t, map[string]string{"APP_ENV": "production", "APP_URL": "http://example.com"}).WithHeader("Sec-Fetch-Site", "same-origin")
-
-	client.Post("/dev/login/admin@example.com", nil).AssertNotFound()
-	client.Get("/admin").AssertUnauthorized()
+		if res := client.Post("/dev/login/admin@example.com", nil); res.Status != test.want {
+			t.Errorf("%s: got %d, want %d", name, res.Status, test.want)
+		}
+	}
 }
