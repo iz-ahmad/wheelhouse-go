@@ -9,12 +9,14 @@ import { useOnDemand } from '../shell/onDemand'
 import { useUnsaved } from '../shell/unsaved'
 import { buttonClass } from '../ui/Button'
 import { visible } from './conditions'
+import { DraftOffer } from './DraftOffer'
 import { Field } from './Field'
 import type { Option } from './fields/BelongsTo'
 import { Layout, tabsHolding } from './Layout'
 import { merge } from './merge'
 import { ReadRow } from './ReadRow'
 import { ReadValue } from './ReadValue'
+import { useDraft } from './useDraft'
 import { inputNames, isDirty, payload, reduce, sameValue, start, type Values } from './state'
 import { initialValues } from './values'
 
@@ -31,6 +33,7 @@ interface Clash {
   /** Mine on top of theirs, which is what "Keep mine" takes. */
   mine: Values
   names: string[]
+  restoring: boolean
   values: { mine: RecordDetail['values']; theirs: RecordDetail['values'] }
 }
 
@@ -50,9 +53,11 @@ interface Props {
   /** Answers with what the form holds next, or nothing when the page moves on. */
   save: (values: Values, another: boolean) => Promise<Base | undefined>
   onDirty?: (dirty: boolean) => void
+  /** Where what is typed is kept, or undefined to keep nothing. */
+  draftKey?: string | undefined
 }
 
-export function FormView({ slug, form, record, listHref, locale, check, save, onDirty }: Props) {
+export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey }: Props) {
   const creating = record === undefined
   const mode = creating ? 'create' : 'update'
   const [state, dispatch] = useReducer(reduce, undefined, () => {
@@ -76,7 +81,16 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   const notice = useNotice()
   const dirty = isDirty(state)
 
-  useUnsaved(dirty)
+  const together = form.fields.flatMap((field) => (field.currency_input ? [[field.name, field.currency_input]] : []))
+  const draft = useDraft({
+    draftKey,
+    state,
+    together,
+    labels: (values) =>
+      Object.fromEntries(Object.entries(picked).flatMap(([name, option]) => (values[name] === option.value ? [[name, option.label]] : []))),
+  })
+
+  useUnsaved(dirty, draft.keep)
   useEffect(() => onDirty?.(dirty), [dirty, onDirty])
 
   // A clean form follows the record. A changed one finds out when it saves.
@@ -150,24 +164,54 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     dispatch({ type: 'merged', theirs, values })
   }
 
-  const resolve = (current: RecordDetail) => {
-    const theirs = recordBase(current)
-    const together = form.fields.flatMap((field) => (field.currency_input ? [inputNames(field)] : []))
-    const merged = merge(state.base, state.values, theirs.values, together)
+  // Puts what I changed since base on top of theirs, and asks about what both did.
+  const bring = (base: Values, mine: Values, theirs: Base, values: Clash['values'], restoring: boolean) => {
+    const merged = merge(base, mine, theirs.values, together)
     const onPage = visible(form.fields, merged.values)
-    const clashing = merged.conflicts.filter((name) => onPage.has(holder(name)?.name ?? ''))
-    if (clashing.length === 0) {
+    const names = merged.conflicts.filter((name) => onPage.has(holder(name)?.name ?? ''))
+    if (names.length === 0) {
       rebase(theirs, merged.values)
-      const labels = [...new Set(merged.taken.flatMap((name) => holder(name)?.label ?? []))]
-      notice(labels.length === 0 ? m('mergedSame') : m('mergedChanged', { fields: labels.join(', ') }))
+      if (restoring) {
+        draft.taken()
+      } else {
+        const labels = [...new Set(merged.taken.flatMap((name) => holder(name)?.label ?? []))]
+        notice(labels.length === 0 ? m('mergedSame') : m('mergedChanged', { fields: labels.join(', ') }))
+      }
 
       return
     }
-    const mine = Object.fromEntries(
-      Object.entries(merged.values).map(([name, value]) => [name, { value, label: relatedTo(name)?.label ?? '' }]),
-    )
-    setClash({ theirs, mine: merged.values, names: clashing, values: { mine, theirs: current.values } })
+    setClash({ theirs, mine: merged.values, names, values, restoring })
     void fetchConflict()
+  }
+
+  const shownAs = (values: Values, label: (name: string) => string | undefined): RecordDetail['values'] =>
+    Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, label: label(name) ?? '' }]))
+
+  const resolve = (current: RecordDetail) => {
+    const mine = shownAs(state.values, (name) => relatedTo(name)?.label)
+    bring(state.base, state.values, recordBase(current), { mine, theirs: current.values }, false)
+  }
+
+  const restore = () => {
+    const kept = draft.offered
+    if (!kept) return
+    const inputs = new Set(form.fields.flatMap(inputNames))
+    const known = (values: Values) => Object.fromEntries(Object.entries(values).filter(([name]) => inputs.has(name)))
+    // What was typed since the page opened stays.
+    const typed = Object.fromEntries(Object.entries(state.values).filter(([name, value]) => !sameValue(value, state.base[name])))
+    const mine = { ...state.base, ...known(kept.values), ...typed }
+    const labels = kept.labels ?? {}
+    setPicked((now) => ({
+      ...Object.fromEntries(Object.entries(labels).map(([name, label]) => [name, { value: mine[name] ?? '', label }])),
+      ...now,
+    }))
+    bring(
+      { ...state.base, ...known(kept.base) },
+      mine,
+      { values: state.base, version: state.version },
+      { mine: shownAs(mine, (name) => labels[name]), theirs: record?.values ?? shownAs(state.base, () => undefined) },
+      true,
+    )
   }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -184,6 +228,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
 
     try {
       const next = await save(payload(state, form.fields, mode), another)
+      draft.forget()
       if (next) {
         setRefused(false)
         dispatch({ type: 'saved', ...next })
@@ -272,6 +317,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   const settle = (values: Values) => {
     if (clash) {
       rebase(clash.theirs, values)
+      if (clash.restoring) draft.taken()
       setClash(undefined)
     }
   }
@@ -288,6 +334,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+      {draft.offered && <DraftOffer saved={draft.offered.saved} locale={locale} onRestore={restore} onDiscard={draft.discard} />}
       {refused && problems.length > 0 && (
         <div id="form-errors" tabIndex={-1} className="rounded-md border border-danger px-3 py-2">
           <h2 className="font-semibold text-danger">{m('checkForm')}</h2>
@@ -343,6 +390,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
               </Link>
             </>
           )}
+          {draft.saved && <span className="self-center text-muted">{m('draftSaved')}</span>}
         </div>
       </div>
       {clash && Conflict && (
