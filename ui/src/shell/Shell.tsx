@@ -9,6 +9,7 @@ import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
 import { buttonClass } from '../ui/Button'
 import { Page, type PageContext } from './context'
+import { samePath } from './path'
 import { Brand, Menu } from './Sidebar'
 import { TopBar } from './TopBar'
 import { UserMenu } from './UserMenu'
@@ -56,8 +57,9 @@ export function Shell({ config, meta, retried }: Props) {
     navigated.current = false
     setDrawer(isOpen)
   }
-  const leave = () => {
-    navigated.current = true
+  const leave = (to: string) => {
+    // Choosing the current page moves nowhere, so focus goes back to the button.
+    navigated.current = !samePath(to, location)
     setDrawer(false)
   }
   const skip = (event: MouseEvent) => {

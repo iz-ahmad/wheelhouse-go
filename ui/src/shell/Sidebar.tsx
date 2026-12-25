@@ -6,10 +6,11 @@ import type { PanelConfig } from '../config'
 import { formatNumber } from '../list/format'
 import { m } from '../messages'
 import { Icon } from '../ui/Icon'
+import { samePath } from './path'
 
-export function Brand({ config, collapsed, onNavigate }: { config: PanelConfig; collapsed?: boolean; onNavigate?: () => void }) {
+export function Brand({ config, collapsed, onNavigate }: { config: PanelConfig; collapsed?: boolean; onNavigate?: (to: string) => void }) {
   return (
-    <Link href="/" onClick={onNavigate} className="flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2 font-semibold">
+    <Link href="/" onClick={() => onNavigate?.('/')} className="flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2 font-semibold">
       {config.logo && !collapsed ? (
         <>
           <img src={config.logo} alt={config.brand} className={`max-h-7 ${config.darkLogo ? 'brand-light' : ''}`} />
@@ -32,7 +33,7 @@ interface Props {
   counts: Record<string, number>
   locale: string
   collapsed?: boolean
-  onNavigate?: () => void
+  onNavigate?: (to: string) => void
 }
 
 /** The ungrouped come first, then each group as it first appears. */
@@ -77,13 +78,13 @@ export function Menu({ items, ...props }: Props) {
 
 function Item({ item, counts, locale, collapsed, onNavigate }: Omit<Props, 'items'> & { item: NavigationItem }) {
   const [location] = useLocation()
-  const current = location === `/${item.slug}`
+  const current = samePath(location, `/${item.slug}`)
   const count = item.count ? counts[item.slug] : undefined
   const link = (
     <Link
       href={`/${item.slug}`}
       aria-current={current ? 'page' : undefined}
-      onClick={onNavigate}
+      onClick={() => onNavigate?.(`/${item.slug}`)}
       className={`relative flex min-h-8 items-center gap-2 rounded-md px-2 ${
         current ? 'bg-sunken font-semibold before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full before:bg-accent' : 'hover:bg-sunken'
       } ${collapsed ? 'justify-center' : ''}`}
