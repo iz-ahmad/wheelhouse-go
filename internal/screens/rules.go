@@ -2,7 +2,6 @@ package screens
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"regexp"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"time"
 	"unicode"
 
-	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
@@ -197,23 +195,12 @@ func (v visible) Validate(ctx context.Context, f validation.Field) error {
 	if v.current != nil && *v.current == f.String() {
 		return nil
 	}
-	related := v.field.Related
-	refused := &validation.Failure{Rule: "exists"}
-	if err := related.MayViewAny(ctx); err != nil {
-		var denial *auth.Denial
-		if errors.As(err, &denial) {
-			return refused
-		}
-
-		return err
-	}
-	column := v.field.Relation.OwnerKey
-	found, err := related.Source.ByKeys(ctx, related.Visible(ctx), column, nil, []any{f.Value})
+	found, err := v.field.pickable(ctx, nil, f.Value)
 	if err != nil || len(found) > 0 {
 		return err
 	}
 
-	return refused
+	return &validation.Failure{Rule: "exists"}
 }
 
 // Both halves of a money struct are given, or neither.
