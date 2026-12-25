@@ -77,10 +77,10 @@ export function SessionLost({ whoami, user, page, signIn, onResume }: Props) {
       onCancel={(event) => event.preventDefault()}
       // A second Escape closes a dialog whatever it says.
       onClose={show}
-      className="appear m-0 h-dvh max-h-none w-screen max-w-none bg-page p-4 text-ink"
+      className="appear m-0 h-dvh max-h-none w-screen max-w-none bg-tint p-4 text-ink"
     >
-      <div className="card mx-auto mt-[12vh] flex max-w-sm flex-col items-center gap-3 p-6 text-center">
-        <h2 id={title} className="text-lg font-semibold">
+      <div className="card mx-auto mt-[12vh] flex max-w-100 flex-col items-center gap-3 p-6 text-center sm:p-8">
+        <h2 id={title} className="text-xl font-semibold tracking-tight">
           {m('sessionLost')}
         </h2>
         <p>{m('sessionLostHint')}</p>
