@@ -247,6 +247,9 @@ func (b builder) fit(source, call string, owner *meta.Model, c Column, moneyStru
 	if c.Since && c.Kind != spec.Date && c.Kind != spec.DateTime {
 		b.add(fmt.Sprintf("%s: %s has Since, which is for dates.", source, call), "Remove it.")
 	}
+	if c.Cents && c.Kind != spec.Money {
+		b.add(fmt.Sprintf("%s: %s has Cents, which is for Money.", source, call), "Remove it.")
+	}
 	if (c.Tones != nil || c.Labels != nil) && c.Kind != spec.Badge {
 		b.add(fmt.Sprintf("%s: %s has Tones or Labels, which are for badges.", source, call), "Remove them.")
 	}
