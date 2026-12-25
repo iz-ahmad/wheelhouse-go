@@ -61,13 +61,16 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
       await expect(page.getByText('Check the form')).toBeVisible()
     },
   ],
+  ['sign-in', '/login', async (page) => expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()],
 ]
 
 for (const [name, path, ready] of pages) {
   test(`${name} looks as before`, async ({ page, frozen, problems }) => {
     problems.allowConsole(/status of 422/)
     await page.clock.setFixedTime(new Date(now))
-    await signIn(page, 'admin', frozen)
+    if (name !== 'sign-in') {
+      await signIn(page, 'admin', frozen)
+    }
     await page.goto(`${frozen}/admin${path}`)
     await ready(page)
 
