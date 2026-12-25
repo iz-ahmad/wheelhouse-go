@@ -3,9 +3,11 @@ package seeders
 
 import (
 	"context"
+	"crypto/rand"
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -36,7 +38,13 @@ func stamp(ctx context.Context, row db.Values, ago time.Duration) db.Values {
 }
 
 func users(ctx context.Context) error {
-	password, err := hash.Make(ctx, "password")
+	// Known only in development, so that a deployed copy of the sample has no
+	// password anyone can guess.
+	secret := rand.Text()
+	if env := config.From(ctx).App.Env; env == config.Local || env == config.Testing {
+		secret = "password"
+	}
+	password, err := hash.Make(ctx, secret)
 	if err != nil {
 		return err
 	}
