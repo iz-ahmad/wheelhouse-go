@@ -2,6 +2,7 @@ package wheelhouse_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -310,6 +311,46 @@ func TestABodyThatIsNoObjectIsRefused(t *testing.T) {
 			if res.Status != tt.status {
 				t.Errorf("%s %s: got %d %s", method, name, res.Status, res.Body)
 			}
+		}
+	}
+}
+
+func TestTheFormSaysWhichAmountsTakeACurrency(t *testing.T) {
+	t.Parallel()
+
+	form := get[api.Form](t, shop(t), "/resources/products/form")
+
+	for _, f := range form.Fields {
+		want := ""
+		if f.Name == "price" {
+			want = "price_currency"
+		}
+		if f.CurrencyInput != want {
+			t.Errorf("%s: got currency input %q, want %q", f.Name, f.CurrencyInput, want)
+		}
+	}
+}
+
+// The interface sends every value as text.
+func TestValuesArriveAsText(t *testing.T) {
+	t.Parallel()
+
+	client := shop(t)
+	for _, active := range []string{"true", "false"} {
+		body := map[string]any{"name": "Text " + active, "status": "draft", "price": "9.95", "price_currency": "EUR", "stock": "2", "active": active}
+
+		created := client.PostJSON(products+"/records", body)
+
+		if created.Status != http.StatusCreated {
+			t.Fatalf("%s: got %d %s", active, created.Status, created.Body)
+		}
+		var key api.Created
+		if err := json.Unmarshal([]byte(created.Body), &key); err != nil {
+			t.Fatal(err)
+		}
+		record := get[api.RecordDetail](t, client, "/resources/products/records/"+key.Key)
+		if got := record.Values["active"].Value; got == nil || *got != active {
+			t.Errorf("%s: saved %v", active, got)
 		}
 	}
 }
