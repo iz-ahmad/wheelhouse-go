@@ -71,7 +71,7 @@ export function Cell({ column, cell, locale, now }: Props) {
     }
     default:
       return (
-        <span title={value} className="block max-w-44 truncate sm:max-w-xs">
+        <span dir="auto" title={value} className="block w-fit max-w-44 truncate sm:max-w-xs">
           {value}
         </span>
       )
