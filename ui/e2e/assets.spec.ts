@@ -2,7 +2,10 @@ import { dirname, join } from 'node:path'
 import { expect, signIn, test } from './fixtures'
 import { environment, freePort, migrate, serve } from './server'
 
-test('a new build is loaded by its new name', async ({ page }) => {
+test('a new build is loaded by its new name', async ({ page, problems }) => {
+  // A server may stop while the shell is still fetching ahead. An answer with
+  // a status still fails the test.
+  problems.allowConsole(/Failed to load resource: (?!the server responded).*\/admin\/assets\//)
   const binary = process.env.E2E_BINARY ?? ''
   const directory = dirname(binary)
   const port = await freePort()
