@@ -8,7 +8,7 @@ import { browserStorage, removeDraft } from '../form/draft'
 import { FormView, recordBase } from '../form/FormView'
 import { ReadView } from '../form/ReadView'
 import { m } from '../messages'
-import { useCrumb, useDraftKey, useHeading } from '../shell/context'
+import { useCrumb, useDraftKey, useHeading, useStillHere } from '../shell/context'
 import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
 import { release } from '../shell/unsaved'
@@ -32,6 +32,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const save = useSave(slug, recordKey)
   const check = useCheck(slug, recordKey)
   const notice = useNotice()
+  const here = useStillHere()
   const draftKey = useDraftKey(form.data?.drafts, slug, recordKey)
   const [, navigate] = useLocation()
   const queries = useQueryClient()
@@ -82,8 +83,11 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
     }
     const storage = browserStorage()
     if (draftKey && storage) removeDraft(storage, draftKey)
-    release()
-    navigate(`/${slug}`)
+    // Someone who has moved on stays where they are.
+    if (here()) {
+      release()
+      navigate(`/${slug}`)
+    }
     notice(m('deleted', { name: singular }))
     queries.removeQueries({ queryKey: ['record', slug, recordKey] })
   }
