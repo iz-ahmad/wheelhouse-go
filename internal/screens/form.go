@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/numeric"
@@ -81,7 +82,7 @@ func (b builder) form(s *Screen, built []*Screen) {
 	}
 
 	form := &Form{}
-	covered := map[string]bool{}
+	covered, named := map[string]bool{}, map[string]bool{}
 	for _, input := range inputs {
 		field, ok := b.tieField(*input, built)
 		if !ok {
@@ -92,7 +93,12 @@ func (b builder) form(s *Screen, built []*Screen) {
 
 			continue
 		}
-		covered[field.Column.Name] = true
+		if named[field.Name] {
+			b.add(fmt.Sprintf("Form: two fields are named %q.", field.Name), "Remove one.")
+
+			continue
+		}
+		covered[field.Column.Name], named[field.Name] = true, true
 		if field.Currency != nil {
 			covered[field.Currency.Name] = true
 		}
@@ -377,7 +383,7 @@ func (b builder) fitOptions(source string, f *Field, moneyStruct bool) {
 				b.add(fmt.Sprintf("Form: %s has the currency %q.", source, code), `Write its three-letter code, such as "EUR".`)
 			}
 		}
-		if !moneyStruct && len(f.Currencies) != 1 && !f.ReadOnly {
+		if !moneyStruct && len(f.Currencies) != 1 {
 			b.add(fmt.Sprintf("Form: %s needs its currency.", source), `Add one, such as Currency("EUR").`)
 		}
 		if f.Default != nil {
@@ -467,9 +473,9 @@ func optionsOf(t reflect.Type) []any {
 // conditions writes each condition's values as text and refuses what couldn't
 // be decided.
 func (b builder) conditions(form *Form, inputs []*spec.Field) {
-	names := map[string]bool{}
+	names := map[string]Field{}
 	for _, f := range form.Fields {
-		names[f.Name] = true
+		names[f.Name] = f
 	}
 	reads := map[string][]string{}
 	for _, input := range inputs {
@@ -477,11 +483,12 @@ func (b builder) conditions(form *Form, inputs []*spec.Field) {
 			continue
 		}
 		written(input.VisibleWhen)
+		b.compared(call(*input), *input.VisibleWhen, names)
 		for _, other := range conditions.Fields(*input.VisibleWhen) {
 			switch {
 			case other == input.Name:
 				b.add(fmt.Sprintf("Form: %s is shown by a condition on itself.", call(*input)), "")
-			case !names[other]:
+			case names[other].Name == "":
 				b.add(fmt.Sprintf("Form: %s is shown by a condition on %q, which isn't a field of the form.", call(*input), other), "")
 			default:
 				reads[input.Name] = append(reads[input.Name], other)
@@ -501,14 +508,91 @@ func (b builder) conditions(form *Form, inputs []*spec.Field) {
 	}
 }
 
+// A value the field read could never have would hide its field for good.
+func (b builder) compared(source string, c spec.Condition, fields map[string]Field) {
+	if target, ok := fields[c.Field]; ok {
+		for _, value := range c.Values {
+			if problem := misfit(target, value); problem != "" {
+				b.add(fmt.Sprintf("Form: %s has a condition on %q with %#v, which %s.", source, c.Field, value, problem), "")
+			}
+		}
+	}
+	for _, of := range c.Of {
+		b.compared(source, of, fields)
+	}
+}
+
+// Why a field could never have the value, or nothing.
+func misfit(f Field, value any) string {
+	switch f.Kind {
+	case spec.MoneyField, spec.DecimalField:
+		if isNumber(value) {
+			return ""
+		}
+		if f.Kind == spec.MoneyField {
+			return "isn't an amount"
+		}
+
+		return "isn't a number"
+	case spec.DateField:
+		return timely(value, reflect.TypeFor[date.Date](), time.DateOnly, "isn't a date")
+	case spec.DateTimeField:
+		return timely(value, reflect.TypeFor[time.Time](), time.RFC3339Nano, "isn't a date and time")
+	}
+
+	want := meta.ValueType(f.Column.Type)
+	if !holds(want, value) {
+		return "isn't " + article(want)
+	}
+	if f.Options != nil && !slices.Contains(texts(f.Options), texts([]any{value})[0]) {
+		return "isn't one of its options"
+	}
+
+	return ""
+}
+
+func isNumber(value any) bool {
+	switch v := value.(type) {
+	case int, float64, numeric.Decimal:
+		return true
+	case string:
+		_, err := numeric.Parse(v)
+
+		return err == nil
+	default:
+		return false
+	}
+}
+
+// A date or a moment, as its type or written out.
+func timely(value any, t reflect.Type, written, otherwise string) string {
+	if reflect.TypeOf(value) == t {
+		return ""
+	}
+	if text, ok := value.(string); ok {
+		if _, err := time.Parse(written, text); err == nil {
+			return ""
+		}
+	}
+
+	return otherwise
+}
+
+func texts(options []any) []string {
+	out := make([]string, len(options))
+	for i, o := range options {
+		if v, ok := plain(reflect.ValueOf(o)); ok {
+			out[i] = format("", v)
+		}
+	}
+
+	return out
+}
+
 func written(c *spec.Condition) {
 	c.Texts = nil
-	for _, value := range c.Values {
-		text := ""
-		if v, ok := plain(reflect.ValueOf(value)); ok {
-			text = format("", v)
-		}
-		c.Texts = append(c.Texts, text)
+	if len(c.Values) > 0 {
+		c.Texts = texts(c.Values)
 	}
 	for i := range c.Of {
 		written(&c.Of[i])
@@ -560,8 +644,20 @@ func (b builder) units(s *Screen, form *Form) {
 	}
 	for _, f := range form.Fields {
 		for _, c := range s.Columns {
-			if f.Kind == spec.MoneyField && c.Kind == spec.Money && c.Relation == nil && c.Field.Name == f.Column.Name && c.Cents != f.Cents {
+			if c.Kind != spec.Money || c.Relation != nil || c.Field.Name != f.Column.Name {
+				continue
+			}
+			switch {
+			// A column with no currency of its own is reported by the table.
+			case c.Currency == nil && c.Column.Currency == "":
+			case f.Kind == spec.NumberField:
+				b.add(fmt.Sprintf("Form: %s would read and write minor units, but Table shows %q as money.", call(f.Field), f.Name),
+					fmt.Sprintf("Use field.Money(%q).Currency(%q).", f.Name, c.Column.Currency))
+			case f.Kind != spec.MoneyField:
+			case c.Cents != f.Cents:
 				b.add(fmt.Sprintf("Form: %q is Cents in one of Table and Form, but not in both.", f.Name), "Add Cents to both, or remove it.")
+			case f.Currency == nil && len(f.Currencies) == 1 && f.Currencies[0] != c.Column.Currency:
+				b.add(fmt.Sprintf("Form: %q is in %s in Table and in %s in Form.", f.Name, c.Column.Currency, f.Currencies[0]), "Give both the same Currency.")
 			}
 		}
 	}
@@ -588,7 +684,7 @@ func (b builder) createOff(form *Form, derived bool) string {
 	var missing []string
 	for _, c := range b.model.Columns {
 		// A written form may leave a text empty, but not a secret one.
-		if b.model.NeedsValue(c) && !written[c.Name] && (derived || c.Family != meta.Text || c.Secret) {
+		if b.model.NeedsValue(c) && !written[c.Name] && (derived || c.Family != meta.Text || c.Secret || points(b.model, c)) {
 			missing = append(missing, c.Name)
 		}
 	}
