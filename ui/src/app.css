@@ -73,7 +73,7 @@
   }
   /* A focused field doesn't end up under the save bar. */
   html:has([data-savebar]) {
-    scroll-padding-bottom: 6rem;
+    scroll-padding-bottom: 9rem;
   }
   html:has([data-notice]) {
     scroll-padding-top: 4rem;
@@ -197,6 +197,53 @@
   padding-inline-end: 2.25rem;
   text-overflow: ellipsis;
 }
+@utility switch {
+  appearance: none;
+  width: 2.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 1rem;
+  /* The knob is as clear against either track as text is on a card. */
+  background: radial-gradient(circle, var(--wh-card) 7.5px, transparent 8px) 2px 50% / 1rem 1rem no-repeat
+    color-mix(in oklab, var(--wh-muted) 80%, var(--wh-card));
+  transition:
+    background-position var(--wh-fast) var(--wh-ease),
+    background-color var(--wh-fast) var(--wh-ease);
+  &:checked {
+    background-position-x: calc(100% - 2px);
+    background-color: var(--wh-mark, #4f46e5);
+  }
+  /* The build turns a bare :dir() into a list of languages. */
+  @variant rtl {
+    background-position-x: calc(100% - 2px);
+    &:checked {
+      background-position-x: 2px;
+    }
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+    width: 1.25rem;
+    background: none;
+  }
+}
+@utility tab-line {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: var(--active-tab-left);
+  width: var(--active-tab-width);
+  height: 2px;
+  background: var(--wh-mark, #4f46e5);
+  transition:
+    inset-inline-start var(--wh-slow) var(--wh-ease),
+    width var(--wh-slow) var(--wh-ease);
+  @variant rtl {
+    inset-inline-start: var(--active-tab-right);
+  }
+  @media (forced-colors: active) {
+    background: Highlight;
+  }
+}
 @utility menu {
   border: 1px solid var(--wh-line);
   border-radius: 0.5rem;
@@ -240,7 +287,7 @@
   &[data-starting-style],
   &[data-ending-style] {
     translate: -100% 0;
-    &:dir(rtl) {
+    @variant rtl {
       translate: 100% 0;
     }
   }

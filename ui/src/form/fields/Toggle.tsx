@@ -1,4 +1,5 @@
 import { m } from '../../messages'
+import { SelectBox } from '../../ui/SelectBox'
 import { common, type ControlProps } from './control'
 
 /** Whether the toggle also offers "not set", for which it is a select. */
@@ -10,11 +11,11 @@ export function Toggle(props: ControlProps & { creating: boolean }) {
 
   if (offersNotSet(field, creating)) {
     return (
-      <select {...shared} value={values[field.name] ?? ''} onChange={(event) => onChange(field.name, event.target.value)}>
+      <SelectBox {...shared} value={values[field.name] ?? ''} onChange={(event) => onChange(field.name, event.target.value)}>
         <option value="">{m('notSet')}</option>
         <option value="true">{m('yes')}</option>
         <option value="false">{m('no')}</option>
-      </select>
+      </SelectBox>
     )
   }
 
@@ -22,7 +23,9 @@ export function Toggle(props: ControlProps & { creating: boolean }) {
     <input
       {...shared}
       type="checkbox"
-      className="size-4 accent-accent"
+      // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a checkbox says by itself whether it is on
+      role="switch"
+      className="switch"
       checked={values[field.name] === 'true'}
       onChange={(event) => onChange(field.name, String(event.target.checked))}
     />
