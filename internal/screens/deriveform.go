@@ -34,7 +34,8 @@ func derivedFields(model *meta.Model, related func(reflect.Type) *Screen, table 
 			continue
 		}
 		f, ok := derivedField(model, c, related, table)
-		if !ok {
+		// A request names its values by field, so a name is used once.
+		if !ok || slices.ContainsFunc(fields, func(other field.Field) bool { return other.Spec().Name == f.Spec().Name }) {
 			continue
 		}
 		// A switch always has a value, so it isn't marked.
@@ -54,7 +55,7 @@ func derivedField(model *meta.Model, c meta.Column, related func(reflect.Type) *
 			return field.BelongsTo(r.Name), !r.Hidden && related(r.Related) != nil
 		}
 	}
-	if reference(model, c) {
+	if points(model, c) {
 		return field.Field{}, false
 	}
 	for _, half := range []string{"_amount", "_currency"} {
@@ -115,6 +116,24 @@ func derivedField(model *meta.Model, c meta.Column, related func(reflect.Type) *
 	default:
 		return field.Field{}, false
 	}
+}
+
+// Whether a column names another record: a relationship's key, an _id column,
+// or the type beside one.
+func points(model *meta.Model, c meta.Column) bool {
+	key := func(name string) bool {
+		return slices.ContainsFunc(model.Relations, func(r meta.Relation) bool { return r.Kind == meta.BelongsTo && r.ForeignKey == name })
+	}
+	if key(c.Name) || strings.HasSuffix(c.Name, "_id") {
+		return true
+	}
+	prefix, typed := strings.CutSuffix(c.Name, "_type")
+	if !typed {
+		return false
+	}
+	_, paired := model.Column(prefix + "_id")
+
+	return paired && !key(prefix+"_id")
 }
 
 // The written table's money column on a column of the model.
