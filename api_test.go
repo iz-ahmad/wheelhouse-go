@@ -113,6 +113,26 @@ func TestADisplayedColumnIsDescribedAsText(t *testing.T) {
 	}
 }
 
+func TestABadgeValueReadsAsWords(t *testing.T) {
+	t.Parallel()
+
+	client := shown(t)
+	for _, status := range []testapp.Status{"live", "out_of_stock", "EUR"} {
+		product := goods(string(status))
+		product.Status = status
+		seed(t, client, product)
+	}
+
+	var got []string
+	for _, row := range get[api.Records](t, client, "/resources/products/records").Data {
+		got = append(got, row.Cells["status"].Label)
+	}
+
+	if !slices.Equal(got, []string{"EUR", "Out of stock", "Live"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
 func TestALongBadgeIsCut(t *testing.T) {
 	t.Parallel()
 

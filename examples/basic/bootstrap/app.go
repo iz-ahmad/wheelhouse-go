@@ -17,6 +17,7 @@ import (
 	"app/database/migrations"
 	"app/database/seeders"
 	"app/models"
+	"app/panel"
 	"app/routes"
 )
 
@@ -26,7 +27,7 @@ func Options() laravel.Options {
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: migrations.All,
 		Seeders:    seeders.All,
-		Packages:   []laravel.Package{wheelhouse.New(panel)},
+		Packages:   []laravel.Package{wheelhouse.New(configure)},
 		Routes:     laravel.Routes{Web: routes.Web},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Web.Append(auth.Session[models.User]{})
@@ -34,15 +35,21 @@ func Options() laravel.Options {
 	}
 }
 
-func panel(cfg *wheelhouse.Config[models.User]) {
+func configure(cfg *wheelhouse.Config[models.User]) {
 	// Lets the browser tests see a closed panel.
 	if os.Getenv("BASIC_CLOSED") != "true" {
-		cfg.CanAccess = admins
+		cfg.CanAccess = staff
 	}
 	cfg.AllowAll = true
-	cfg.Resources = []resource.Resource{resource.Of[models.User]()}
+	cfg.Resources = []resource.Resource{
+		panel.Products{},
+		resource.Of[models.Category](),
+		panel.Customers{},
+		panel.Suppliers{},
+		resource.Of[models.User](),
+	}
 }
 
-func admins(_ context.Context, user *models.User) error {
-	return auth.Allow(user.IsAdmin)
+func staff(_ context.Context, user *models.User) error {
+	return auth.Allow(user.Staff())
 }

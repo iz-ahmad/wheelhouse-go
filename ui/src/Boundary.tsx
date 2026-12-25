@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { Centered } from './Centered'
 import { Failure } from './Failure'
 import { m } from './messages'
 
@@ -12,7 +13,9 @@ export class Boundary extends Component<{ children: ReactNode }, { failed: boole
 
   render() {
     return this.state.failed ? (
-      <Failure action={m('reload')} onAction={() => location.reload()} />
+      <Centered>
+        <Failure action={m('reload')} onAction={() => location.reload()} />
+      </Centered>
     ) : (
       this.props.children
     )

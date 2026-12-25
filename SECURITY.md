@@ -21,6 +21,7 @@ Every secure default is listed here with the test that proves it.
 | The panel closes if its middleware was removed or CSRF excludes it | `TestAPanelWithoutItsMiddlewareServesNothing`, `TestExcludingThePanelFromCSRFStopsItsWrites` |
 | Source maps are never served | `TestNothingElseIsServed` |
 | The panel closes if the web group signs in another user type by session | `TestAPanelCantShareTheSessionWithAnotherUserType` |
+| A session that ends takes the records off the screen | `ui/e2e/list.spec.ts`, "a session that ends while listing replaces the page" |
 | A script injected into the page doesn't run | `ui/e2e/gate.spec.ts`, "the policy keeps an injected script from running" |
 | A resource with no policy stops startup, unless `Config.AllowAll` opens it to everyone who may open the panel | `TestAResourceNeedsAPolicy` |
 | A policy that doesn't say which records are visible stops startup | `TestAResourceNeedsAPolicy` |

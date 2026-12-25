@@ -10,6 +10,7 @@ import (
 
 var All = []db.Migration{
 	{Name: "2026_12_23_000000_create_users_table", Run: createUsers},
+	{Name: "2026_12_24_000000_create_store_tables", Run: createStore},
 }
 
 func createUsers(ctx context.Context) error {
@@ -19,7 +20,7 @@ func createUsers(ctx context.Context) error {
 		t.String("email").Unique()
 		t.String("password")
 		t.String("remember_token").Nullable()
-		t.Boolean("is_admin").Default(false)
+		t.String("role")
 		t.Timestamps()
 	})
 }

@@ -4,14 +4,36 @@ package seeders
 import (
 	"context"
 	"crypto/rand"
+	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
+
+	"app/models"
 )
 
 var All = []laravel.Seeder{
 	{Name: "users", Run: users},
+	{Name: "categories", Run: categories},
+	{Name: "products", Run: products},
+	{Name: "customers", Run: customers},
+}
+
+// Rows carry their IDs, so seeding twice adds nothing.
+func insert(ctx context.Context, table string, rows []db.Values) error {
+	_, err := db.Table(table).InsertOrIgnore(ctx, rows...)
+
+	return err
+}
+
+// stamp dates a row the given time before now.
+func stamp(ctx context.Context, row db.Values, ago time.Duration) db.Values {
+	at := date.Now(ctx).Add(-ago).UTC().Truncate(time.Second)
+	row["created_at"], row["updated_at"] = at, at
+
+	return row
 }
 
 func users(ctx context.Context) error {
@@ -20,10 +42,16 @@ func users(ctx context.Context) error {
 		return err
 	}
 
-	_, err = db.Table("users").InsertOrIgnore(ctx,
-		db.Values{"name": "Ada Admin", "email": "admin@example.com", "password": password, "is_admin": true},
-		db.Values{"name": "Mel Member", "email": "member@example.com", "password": password, "is_admin": false},
-	)
+	var rows []db.Values
+	for i, user := range []struct{ name, email, role string }{
+		{"Ada Admin", "admin@example.com", models.Admin},
+		{"Sam Support", "support@example.com", models.Support},
+		{"Mel Member", "member@example.com", models.Member},
+	} {
+		rows = append(rows, stamp(ctx, db.Values{
+			"id": i + 1, "name": user.name, "email": user.email, "password": password, "role": user.role,
+		}, time.Duration(400-i)*24*time.Hour))
+	}
 
-	return err
+	return insert(ctx, "users", rows)
 }

@@ -1,0 +1,497 @@
+import type { Page } from '@playwright/test'
+import { expect, expectAccessible, shot, signIn, test } from './fixtures'
+
+const rows = (page: Page) => page.getByRole('table').locator('tbody').getByRole('row')
+const searchBox = (page: Page) => page.getByRole('searchbox', { name: 'Search' })
+const header = (page: Page, name: string) => page.getByRole('columnheader', { name })
+const count = (page: Page) => page.getByRole('status').filter({ hasText: /\d/ })
+const query = (page: Page) => new URL(page.url()).searchParams
+
+async function open(page: Page, path = '/admin/products', who: 'admin' | 'support' = 'admin') {
+  await signIn(page, who)
+  await page.goto(path)
+}
+
+test('products are listed with their values written out', async ({ page }) => {
+  await open(page)
+
+  await expect(rows(page)).toHaveCount(25)
+  await expect(count(page)).toHaveText('1–25 of 128')
+  const first = rows(page).first()
+  await expect(first).toContainText('Cast iron skillet')
+  await expect(first).toContainText('Kitchen')
+  await expect(first).toContainText('Live')
+  await expect(first).toContainText('€4.50')
+  await expect(header(page, 'Created')).toHaveAttribute('aria-sort', 'descending')
+
+  const since = first.getByRole('button', { name: '2 hours ago' })
+  await expect(since.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/)
+  await since.focus()
+  await expect(page.locator('[data-tooltip]')).toContainText(/\d{4}/)
+  await since.blur()
+  // Focusing the date scrolled the table on small screens.
+  await page.getByRole('region', { name: 'Products' }).evaluate((element) => (element.scrollLeft = 0))
+  await expectAccessible(page)
+  await shot(page, 'list', 'products')
+})
+
+test('search finds what was typed, and stays in the address', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+
+  await searchBox(page).fill('50%')
+
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page)).toContainText('50% wool blanket')
+  expect(query(page).get('search')).toBe('50%')
+  await shot(page, 'list', 'searched')
+  await page.reload()
+  await expect(searchBox(page)).toHaveValue('50%')
+  await expect(rows(page)).toHaveCount(1)
+
+  await searchBox(page).press('Escape')
+  await expect(searchBox(page)).toHaveValue('')
+  await expect(rows(page)).toHaveCount(25)
+  expect(query(page).has('search')).toBe(false)
+})
+
+test('text that looks encoded is searched as typed', async ({ page }) => {
+  await open(page, '/admin/products?search=%2541')
+
+  await expect(searchBox(page)).toHaveValue('%41')
+})
+
+test('nothing found says so and offers the way back', async ({ page }) => {
+  await open(page)
+  await searchBox(page).fill('xyzzy')
+
+  await expect(page.getByRole('heading', { name: 'Nothing in Products matches “xyzzy”' })).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'list', 'no_match')
+  await page.getByRole('button', { name: 'Clear search' }).last().click()
+
+  await expect(searchBox(page)).toBeFocused()
+  await expect(searchBox(page)).toHaveValue('')
+  await expect(rows(page)).toHaveCount(25)
+})
+
+test('headers sort up, down and back', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  const price = header(page, 'Price').getByRole('button')
+
+  await price.click()
+  await expect(header(page, 'Price')).toHaveAttribute('aria-sort', 'ascending')
+  await expect(rows(page).first()).toContainText('Hair turban')
+  await expect(rows(page).nth(1)).toContainText('Cast iron skillet')
+  expect(query(page).get('sort')).toBe('price')
+  await expect(price).toBeFocused()
+
+  await price.click()
+  await expect(header(page, 'Price')).toHaveAttribute('aria-sort', 'descending')
+  expect(query(page).get('sort')).toBe('-price')
+
+  await price.click()
+  await expect(header(page, 'Created')).toHaveAttribute('aria-sort', 'descending')
+  expect(query(page).has('sort')).toBe(false)
+  await expect(header(page, 'Category').getByRole('button')).toHaveCount(0)
+})
+
+test('pages and page sizes survive a reload and Back', async ({ page }) => {
+  await open(page)
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled()
+
+  await page.getByRole('button', { name: 'Next' }).click()
+
+  await expect(count(page)).toHaveText('26–50 of 128')
+  await expect(rows(page).first()).toContainText('Linen duvet cover')
+  await page.reload()
+  await expect(count(page)).toHaveText('26–50 of 128')
+  await page.goBack()
+  await expect(count(page)).toHaveText('1–25 of 128')
+
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('combobox', { name: 'Rows per page' }).selectOption('50')
+  await expect(rows(page)).toHaveCount(50)
+  await expect(count(page)).toHaveText('1–50 of 128')
+  expect(query(page).get('per_page')).toBe('50')
+  await page.reload()
+  await expect(rows(page)).toHaveCount(50)
+})
+
+test('focus stays put when a control has nothing left to do', async ({ page }) => {
+  await open(page, '/admin/products?page=5')
+  const next = page.getByRole('button', { name: 'Next' })
+  await expect(count(page)).toHaveText('101–125 of 128')
+
+  await next.focus()
+  await page.keyboard.press('Enter')
+
+  await expect(count(page)).toHaveText('126–128 of 128')
+  await expect(next).toBeDisabled()
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(count(page)).toHaveText('126–128 of 128')
+
+  await searchBox(page).fill('rug')
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(searchBox(page)).toBeFocused()
+})
+
+test('a resource with no code of its own is listed', async ({ page }) => {
+  await open(page, '/admin/categories')
+
+  await expect(rows(page)).toHaveCount(8)
+  await expect(header(page, 'Name')).toBeVisible()
+  await expect(header(page, 'Slug')).toBeVisible()
+  await shot(page, 'list', 'derived')
+})
+
+test('a resource with no records says so', async ({ page }) => {
+  await open(page, '/admin/suppliers')
+
+  await expect(page.getByRole('heading', { name: 'Nothing in Suppliers yet' })).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'list', 'empty')
+})
+
+test('support lists its own customers and is refused suppliers', async ({ page, problems }) => {
+  problems.allowConsole(/status of 403/)
+  await open(page, '/admin/customers', 'support')
+
+  await expect(count(page)).toHaveText('1–15 of 15')
+
+  await page.goto('/admin/suppliers')
+  await expect(page.getByRole('heading', { level: 1, name: "You can't open Suppliers" })).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await expectAccessible(page)
+  await shot(page, 'list', 'denied')
+})
+
+test('every kind of value has words', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.route('**/resources/suppliers/records*', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            key: '1',
+            cells: {
+              name: { value: 'Acme' },
+              contact_email: { value: null },
+              country: { value: 'DK' },
+              active: { value: 'true' },
+              created_at: { value: '2026-01-02T03:04:00Z' },
+            },
+          },
+          {
+            key: '2',
+            cells: {
+              name: { value: 'Borealis '.repeat(30) },
+              contact_email: { value: 'b@example.com' },
+              country: { value: '' },
+              active: { value: 'false' },
+              created_at: { value: null },
+            },
+          },
+        ],
+        page: 1,
+        per_page: 25,
+        total: null,
+        has_more: false,
+        sort: '-created_at',
+      },
+    }),
+  )
+
+  await page.goto('/admin/suppliers')
+
+  await expect(rows(page).first()).toContainText('Empty')
+  await expect(rows(page).first().getByText('Yes')).toBeVisible()
+  await expect(rows(page).nth(1).getByText('No', { exact: true })).toBeVisible()
+  await expect(rows(page).first().locator('time')).toHaveAttribute('datetime', '2026-01-02T03:04:00Z')
+  await expect(rows(page).nth(1).getByTitle('Borealis '.repeat(30))).toBeVisible()
+  await expect(count(page)).toHaveText('1–2')
+})
+
+test('a search too long for the server is cut before it is sent', async ({ page }) => {
+  await open(page, `/admin/products?search=${'a'.repeat(101)}`)
+
+  await expect(page.getByRole('heading', { name: /^Nothing in Products matches/ })).toBeVisible()
+  await expect(searchBox(page)).toHaveValue('a'.repeat(100))
+})
+
+test('an old link opens with defaults and offers page 1', async ({ page }) => {
+  await open(page, '/admin/products?sort=gone&per_page=7&page=99')
+
+  await expect(page.getByRole('heading', { name: 'This page is empty' })).toBeVisible()
+  await shot(page, 'list', 'old_link')
+  await page.getByRole('button', { name: 'Go to page 1' }).click()
+
+  await expect(rows(page)).toHaveCount(25)
+  await expect(header(page, 'Created')).toHaveAttribute('aria-sort', 'descending')
+  expect(query(page).has('page')).toBe(false)
+})
+
+test('the list works from the keyboard', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit reaches buttons with Tab only when the system setting says so')
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  const focused = page.locator(':focus')
+  const tabTo = async (target: ReturnType<Page['getByRole']>) => {
+    for (let i = 0; i < 60; i++) {
+      if (await target.evaluate((element) => element === document.activeElement)) {
+        break
+      }
+      await page.keyboard.press('Tab')
+    }
+    await expect(target).toBeFocused()
+    await expect(focused).toHaveCSS('outline-style', 'solid')
+  }
+
+  await searchBox(page).focus()
+  await tabTo(header(page, 'Name').getByRole('button'))
+  await page.keyboard.press('Enter')
+  await expect(header(page, 'Name')).toHaveAttribute('aria-sort', 'ascending')
+  await tabTo(page.getByRole('region', { name: 'Products' }))
+  await tabTo(page.getByRole('button', { name: 'Next' }))
+  await page.keyboard.press('Enter')
+  await expect(count(page)).toHaveText('26–50 of 128')
+})
+
+test('an older answer never replaces a newer one', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  await page.route('**/products/records*', async (route) => {
+    await new Promise((done) => setTimeout(done, route.request().url().includes('search=Linen') ? 800 : 50))
+    await route.continue().catch(() => {})
+  })
+
+  const slow = page.waitForRequest(/search=Linen/)
+  await searchBox(page).fill('Linen')
+  await slow
+  await searchBox(page).fill('Jute')
+
+  await expect(rows(page)).toContainText(['Jute rug'])
+  await page.waitForTimeout(1000)
+  await expect(rows(page)).toHaveCount(1)
+  await expect(searchBox(page)).toHaveValue('Jute')
+})
+
+test('rows stay, marked busy, until the next ones arrive', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/products/records*', async (route) => {
+    await held
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Next' }).click()
+
+  await expect(page.getByRole('table')).toHaveAttribute('aria-busy', 'true')
+  await expect(rows(page)).toHaveCount(25)
+  await expect(rows(page).first()).toContainText('2 hours ago')
+  release()
+  await expect(count(page)).toHaveText('26–50 of 128')
+  await expect(page.getByRole('table')).not.toHaveAttribute('aria-busy', 'true')
+})
+
+test('offline keeps the search, and Retry finishes it', async ({ page, context, problems }) => {
+  problems.allowConsole(/Failed to load resource|ERR_INTERNET_DISCONNECTED|NetworkError|access control|Load failed|offline/i)
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  await context.setOffline(true)
+
+  await searchBox(page).fill('Jute')
+
+  await expect(page.getByRole('alert')).toContainText('This list couldn’t load.')
+  await expect(page.getByRole('alert')).toContainText("The server can't be reached.")
+  await expect(searchBox(page)).toHaveValue('Jute')
+  await expectAccessible(page)
+  await shot(page, 'list', 'error')
+  const heading = page.getByRole('heading', { level: 1 })
+  await page.getByRole('button', { name: 'Retry' }).press('Enter')
+  await expect(heading).toBeFocused()
+  await expect(page.getByRole('alert')).toContainText('This list couldn’t load.')
+  await context.setOffline(false)
+  await page.getByRole('button', { name: 'Retry' }).press('Enter')
+  await expect(rows(page)).toContainText(['Jute rug'])
+  await expect(heading).toBeFocused()
+})
+
+test('an empty answer is said aloud', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  // A live region is only heard if it was there before its text changed.
+  const announcer = await count(page).elementHandle()
+
+  await searchBox(page).fill('xyzzy')
+
+  await expect.poll(() => announcer!.textContent()).toBe('Nothing in Products matches “xyzzy”')
+  await page.goto('/admin/products?page=99')
+  await expect(page.getByRole('status').filter({ hasText: 'This page is empty' })).toHaveCount(1)
+})
+
+test('controls follow the address while rows are on their way', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  let release = () => {}
+  let held = Promise.resolve()
+  const hold = () => (held = new Promise<void>((done) => (release = done)))
+  await page.route('**/products/records*', async (route) => {
+    await held
+    await route.continue().catch(() => {})
+  })
+  const perPage = page.getByRole('combobox', { name: 'Rows per page' })
+  const next = page.getByRole('button', { name: 'Next' })
+
+  hold()
+  await perPage.selectOption('50')
+  await expect(perPage).toHaveValue('50')
+  release()
+  await expect(rows(page)).toHaveCount(50)
+
+  hold()
+  await next.click()
+  await next.click()
+  release()
+  await expect(count(page)).toHaveText('51–100 of 128')
+  await page.goBack()
+  await expect(count(page)).toHaveText('1–50 of 128')
+})
+
+test('a locale the browser refuses still gets a panel', async ({ page }) => {
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), locale: 'sr@latin' } })
+  })
+
+  await open(page)
+
+  await expect(rows(page)).toHaveCount(25)
+  // In the drawer on small screens, so hidden there.
+  await expect(page.getByRole('link', { name: /Products/, includeHidden: true }).first()).toContainText('128')
+})
+
+test('a label keeps its capitals in the empty sentences', async ({ page }) => {
+  await page.route('**/api/v1/resources/suppliers', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), label: 'API keys' } })
+  })
+
+  await open(page, '/admin/suppliers')
+
+  await expect(page.getByRole('heading', { name: 'Nothing in API keys yet' })).toBeVisible()
+})
+
+test('rows stay when a refresh fails, and Retry clears the notice', async ({ page, problems }) => {
+  problems.allowConsole(/Failed to load resource|ERR_FAILED|NetworkError|access control|Load failed|Blocked by/i)
+  await page.clock.install()
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  await page.route('**/products/records*', (route) => route.abort())
+
+  await page.clock.fastForward('00:31')
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+
+  await expect(page.getByRole('alert')).toContainText('This list couldn’t be refreshed.')
+  await expect(rows(page)).toHaveCount(25)
+  await expectAccessible(page)
+  await shot(page, 'list', 'refresh_failed')
+  await page.unroute('**/products/records*')
+  await page.getByRole('button', { name: 'Retry' }).press('Enter')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})
+
+test('Escape in an empty search stays on the page', async ({ page }) => {
+  await open(page, '/admin/products?page=2')
+  await expect(count(page)).toHaveText('26–50 of 128')
+
+  await searchBox(page).press('Escape')
+
+  await expect(count(page)).toHaveText('26–50 of 128')
+  expect(query(page).get('page')).toBe('2')
+})
+
+test('a newer search cancels the one still on its way', async ({ page, problems }) => {
+  problems.allowConsole(/Failed to load resource|cancelled|aborted/i)
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/products/records*search=Linen*', async (route) => {
+    await held
+    await route.continue().catch(() => {})
+  })
+  const asked = page.waitForRequest(/search=Linen/)
+  await searchBox(page).fill('Linen')
+  await asked
+  const cancelled = page.waitForEvent('requestfailed', (request) => request.url().includes('search=Linen'))
+
+  await searchBox(page).fill('Jute')
+
+  await cancelled
+  release()
+  await expect(rows(page)).toContainText(['Jute rug'])
+})
+
+test('right-to-left text reads its own way inside a left-to-right list', async ({ page }) => {
+  const name = 'حقيبة 40 لتر (جديدة)'
+  await page.route('**/products/records*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.data[0].cells.name.value = name
+    await route.fulfill({ response, json })
+  })
+
+  await open(page)
+
+  const text = rows(page).first().getByText(name)
+  await expect(text).toHaveCSS('direction', 'rtl')
+  // The text stays at the start of its column.
+  const cell = rows(page).first().getByRole('cell').first()
+  const [inner, outer] = [await text.boundingBox(), await cell.boundingBox()]
+  expect(inner!.x - outer!.x).toBeLessThan(16)
+})
+
+test('a session that ends while listing replaces the page', async ({ page, problems }) => {
+  problems.allowConsole(/status of 401/)
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  await page.route('**/products/records*', (route) =>
+    route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } }),
+  )
+
+  await page.getByRole('button', { name: 'Next' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('Your session has ended.')
+  await expect(page.getByRole('table')).toHaveCount(0)
+})
+
+for (const dir of ['ltr', 'rtl']) {
+  test(`a wide table scrolls inside the page, ${dir}`, async ({ page }) => {
+    await open(page)
+    await expect(rows(page)).toHaveCount(25)
+
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.evaluate((value) => (document.documentElement.dir = value), dir)
+
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      ).toBeLessThanOrEqual(0)
+      if (width === 390) {
+        const region = page.getByRole('region', { name: 'Products' })
+        await region.evaluate((element) => (element.scrollLeft = 0))
+        expect(await region.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0)
+        await shot(page, 'list', `narrow_${dir}`)
+      }
+    }
+    if (dir === 'rtl') {
+      await shot(page, 'list', 'right_to_left')
+    }
+  })
+}

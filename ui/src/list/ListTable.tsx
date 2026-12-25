@@ -1,0 +1,102 @@
+import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from 'lucide-react'
+import { type Ref, useId } from 'react'
+import type { components } from '../api/schema'
+import { m } from '../messages'
+import { Cell } from './Cell'
+
+type Column = components['schemas']['ApiColumn']
+
+interface Props {
+  label: string
+  columns: Column[]
+  /** Undefined until the first answer arrives. */
+  records: components['schemas']['ApiRecord'][] | undefined
+  /** How many rows to hold the place of. */
+  expected: number
+  sort: string
+  onSort: (column: string) => void
+  busy: boolean
+  locale: string
+  now: Date
+  ref: Ref<HTMLElement>
+}
+
+const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
+// The first column stays in sight while the others scroll.
+const pinned = 'first:sticky first:start-0 first:z-1 first:bg-page'
+
+export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, ref }: Props) {
+  const caption = useId()
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls has to take the keyboard
+    <section ref={ref} aria-labelledby={caption} tabIndex={0} className="overflow-x-auto rounded-md border border-line">
+      <table aria-busy={busy} className={`w-full border-separate border-spacing-0 whitespace-nowrap ${busy && records ? 'opacity-60' : ''}`}>
+        <caption id={caption} className="sr-only">
+          {label}
+        </caption>
+        <thead>
+          <tr>
+            {columns.map((column) => {
+              const order = sort === column.name ? 'ascending' : sort === `-${column.name}` ? 'descending' : undefined
+              const Arrow = order === 'ascending' ? ArrowUpIcon : order === 'descending' ? ArrowDownIcon : ChevronsUpDownIcon
+              const end = numeric.has(column.kind)
+
+              return (
+                <th
+                  key={column.name}
+                  scope="col"
+                  aria-sort={order}
+                  title={column.help || undefined}
+                  className={`border-b border-line px-3 py-1.5 text-xs font-semibold text-muted ${end ? 'text-end' : 'text-start'} ${pinned}`}
+                >
+                  {column.sortable ? (
+                    <button
+                      type="button"
+                      onClick={() => onSort(column.name)}
+                      className={`-mx-1.5 inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm px-1.5 font-semibold hover:bg-sunken ${order ? 'text-ink' : ''}`}
+                    >
+                      {column.label}
+                      <Arrow aria-hidden="true" className={`size-3.5 ${order ? '' : 'opacity-50'}`} />
+                    </button>
+                  ) : (
+                    column.label
+                  )}
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        {records ? (
+          <tbody>
+            {records.map((record) => (
+              <tr key={record.key} className="group">
+                {columns.map((column) => (
+                  <td
+                    key={column.name}
+                    className={`border-b border-line px-3 py-1.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${pinned}`}
+                  >
+                    <Cell column={column} cell={record.cells[column.name]} locale={locale} now={now} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        ) : (
+          <tbody aria-hidden="true">
+            {Array.from({ length: expected }, (_, row) => (
+              <tr key={row}>
+                {columns.map((column) => (
+                  <td key={column.name} aria-hidden="true" className="border-b border-line px-3 py-1.5">
+                    <span className="my-1 block h-3 w-24 max-w-full rounded-full bg-sunken motion-safe:animate-pulse" />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        )}
+      </table>
+      {!records && <output className="sr-only">{m('loading')}</output>}
+    </section>
+  )
+}

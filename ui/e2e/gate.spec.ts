@@ -43,7 +43,7 @@ test('the policy keeps an injected script from running', async ({ page, problems
 
   await page.goto('/admin')
 
-  await expect(page.getByRole('heading', { name: 'wheelhouse-go is ready' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
   expect(await page.evaluate(() => 'injected' in window)).toBe(false)
   await expect.poll(() => problems.violations.length).toBe(1)
   expect(problems.violations.splice(0)[0]).toContain('script-src')

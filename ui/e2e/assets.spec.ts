@@ -14,7 +14,7 @@ test('a new build is loaded by its new name', async ({ page }) => {
   const entry = async () => (await page.locator('script[type="module"]').getAttribute('src')) ?? ''
   const open = async () => {
     await page.goto(`http://127.0.0.1:${port}/admin`)
-    await expect(page.getByRole('heading', { name: 'wheelhouse-go is ready' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
   }
 
   let server = await serve(binary, port, env, directory)

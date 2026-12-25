@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { resolve } from 'node:path'
-import { allowed, identify, javascript } from './licenses.mjs'
+import { allowed, identify, javascript, withoutFile } from './licenses.mjs'
 
 const texts = {
   MIT: 'Permission is hereby granted, free of charge, to any person obtaining a copy',
@@ -11,6 +11,7 @@ const texts = {
   'BSD-2-Clause': 'Redistribution and use in source and binary forms, with or without\nmodification, are permitted',
   'BSD-3-Clause': 'Redistribution and use in source and binary forms, with or without\nmodification... Neither the name of the\ncopyright holder',
   'MPL-2.0': 'Mozilla Public License Version 2.0',
+  Unlicense: 'This is free and unencumbered software released into the public domain.\n\nAnyone is free to copy, modify, publish',
 }
 
 test('identifies each allowed license by its text', () => {
@@ -35,4 +36,12 @@ test('lists the build tools whose code ships in the interface', () => {
     assert.equal(identify(dependency.text), 'MIT', name)
   }
   assert.doesNotMatch(shipped.find((found) => found.name === 'vite').text, /bundled dependencies/i)
+})
+
+test('a public domain dependency with no license file says why it has none', () => {
+  const shipped = javascript(resolve(import.meta.dirname, '..'))
+
+  assert.match(shipped.find((found) => found.name === 'wouter').text, /no license file/)
+  assert.equal(withoutFile('MIT'), '')
+  assert.equal(withoutFile(undefined), '')
 })

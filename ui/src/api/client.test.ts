@@ -104,3 +104,71 @@ describe('a server that is too slow', () => {
     })
   })
 })
+
+describe('paths and queries', () => {
+  it('fills the path and encodes what people type', async () => {
+    answer(200, '{}')
+
+    await api.get('/resources/{resource}/records', {
+      params: { resource: 'blog posts/1' },
+      query: { search: '50% & more #1', page: 2, sort: '-price' },
+    })
+
+    expect(fetched.mock.calls[0]?.[0]).toBe(
+      '/admin/api/v1/resources/blog%20posts%2F1/records?search=50%25+%26+more+%231&page=2&sort=-price',
+    )
+  })
+
+  it('leaves out what is empty', async () => {
+    answer(200, '{}')
+
+    await api.get('/resources/{resource}/records', {
+      params: { resource: 'posts' },
+      query: { search: '', page: undefined },
+    })
+
+    expect(fetched.mock.calls[0]?.[0]).toBe('/admin/api/v1/resources/posts/records')
+  })
+})
+
+describe('api.put', () => {
+  it('sends JSON with the CSRF token and takes an empty answer', async () => {
+    fetched.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open' })).resolves.toBeUndefined()
+
+    const [url, init] = fetched.mock.calls[0] ?? []
+    const headers = new Headers(init?.headers)
+    expect(url).toBe('/admin/api/v1/preferences')
+    expect(init?.method).toBe('PUT')
+    expect(init?.credentials).toBe('same-origin')
+    expect(headers.get('X-CSRF-TOKEN')).toBe('first')
+    expect(headers.get('Content-Type')).toBe('application/json')
+    expect(JSON.parse(String(init?.body))).toEqual({ theme: 'dark', sidebar: 'open' })
+  })
+
+  it('carries the server’s message when refused', async () => {
+    answer(422, '{"message":"Invalid.","errors":{"theme":["No such theme."]}}')
+
+    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open' })).rejects.toMatchObject({
+      status: 422,
+      errors: { theme: ['No such theme.'] },
+    })
+  })
+})
+
+describe('a request the panel gave up on', () => {
+  it('is not an error to show', async () => {
+    fetched.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+    )
+    const controller = new AbortController()
+
+    const asked = api.get('/meta', { signal: controller.signal })
+    controller.abort()
+
+    await expect(asked).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(asked).rejects.not.toBeInstanceOf(ApiError)
+  })
+})

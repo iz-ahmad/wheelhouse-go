@@ -1,0 +1,36 @@
+package models
+
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
+
+// ProductStatus is where a product is in its life.
+type ProductStatus string
+
+// The states of a product.
+const (
+	Draft    ProductStatus = "draft"
+	Live     ProductStatus = "live"
+	Archived ProductStatus = "archived"
+)
+
+// Money is an amount in a currency's minor units, such as cents.
+type Money struct {
+	Amount   *int64
+	Currency *string
+}
+
+type Product struct {
+	model.Model
+	ID         int64
+	Name       string
+	CategoryID *int64
+	Status     *ProductStatus
+	Price      Money `db:",embed"`
+	Stock      *int
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	Category   *Category `model:"belongs_to"`
+}

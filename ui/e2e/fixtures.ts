@@ -43,7 +43,7 @@ export const test = base.extend<{ problems: Problems }>({
 export { expect }
 
 // Signs in without opening a page first, which WebKit can hang on.
-export async function signIn(page: Page, who: 'admin' | 'member', server = process.env.E2E_OPEN_URL): Promise<void> {
+export async function signIn(page: Page, who: 'admin' | 'support' | 'member', server = process.env.E2E_OPEN_URL): Promise<void> {
   const response = await page.request.post(`${server}/dev/login/${who}@example.com`, {
     // CSRF protection requires it.
     headers: { 'Sec-Fetch-Site': 'same-origin' },
@@ -69,7 +69,7 @@ export async function shot(page: Page, flow: string, name: string): Promise<void
   const variant = shots[test.info().project.name]
   if (process.env.SHOTS === '1' && variant) {
     await page.screenshot({ path: `e2e/.shots/${flow}-${name}-${variant}.png` })
-    if (flow === 'shell' && variant === 'mobile-light') {
+    if (flow !== 'panel_access' && variant === 'mobile-light') {
       await page.emulateMedia({ colorScheme: 'dark' })
       await page.screenshot({ path: `e2e/.shots/${flow}-${name}-mobile-dark.png` })
       await page.emulateMedia({ colorScheme: null })

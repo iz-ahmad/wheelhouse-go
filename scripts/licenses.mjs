@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const list = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'MPL-2.0']
+const list = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'MPL-2.0', 'Unlicense']
 
 export function allowed(license) {
   return list.includes(license)
@@ -18,6 +18,7 @@ export function identify(text) {
   const flat = text.replace(/\s+/g, ' ')
   if (/Apache License,? Version 2\.0/i.test(flat)) return 'Apache-2.0'
   if (flat.includes('Mozilla Public License Version 2.0')) return 'MPL-2.0'
+  if (flat.includes('free and unencumbered software released into the public domain')) return 'Unlicense'
   if (flat.includes('Permission is hereby granted, free of charge')) return 'MIT'
   if (flat.includes('Redistribution and use in source and binary forms')) {
     return flat.includes('Neither the name') ? 'BSD-3-Clause' : 'BSD-2-Clause'
@@ -37,6 +38,11 @@ function licenseText(directory) {
   return names.map((name) => readFileSync(join(directory, name), 'utf8').trim()).join('\n\n')
 }
 
+// Public domain asks for no notice, so a missing file is no problem there.
+export function withoutFile(license) {
+  return license === 'Unlicense' ? 'Declared in its package.json. It ships no license file, and the Unlicense asks for no notice.' : ''
+}
+
 // Tailwind's base styles and Vite's script loader are part of what is built.
 const emitted = ['tailwindcss', 'vite']
 
@@ -52,7 +58,7 @@ export function javascript(root) {
       version: entry.version,
       license: entry.license,
       // The rest of Vite's file covers its own tooling only.
-      text: licenseText(join(root, 'ui', path)).split('\n# Licenses of bundled dependencies')[0].trim(),
+      text: licenseText(join(root, 'ui', path)).split('\n# Licenses of bundled dependencies')[0].trim() || withoutFile(entry.license),
     }))
 }
 

@@ -70,10 +70,25 @@ func teamID(ctx context.Context) int64 {
 	return auth.User[models.User](ctx).ID
 }
 
+func Example_brand() {
+	wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+		cfg.Brand = wheelhouse.Brand{
+			Name:     "Acme",
+			Accent:   "#7c3aed",
+			Logo:     "/images/logo.svg",
+			DarkLogo: "/images/logo-dark.svg",
+			Favicon:  "/images/favicon.svg",
+		}
+	})
+}
+
 func TestTheGuidesResourcesStart(t *testing.T) {
 	t.Parallel()
 
 	for name, configure := range map[string]func(*wheelhouse.Config[models.User]){
+		"branded": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.Brand = wheelhouse.Brand{Name: "Acme", Accent: "#7c3aed", Logo: "/images/logo.svg"}
+		},
 		"trimmed": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.AllowAll = true
 			cfg.Resources = trimmed()

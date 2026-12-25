@@ -1,23 +1,23 @@
 {
-  "src/Status.tsx": {
-    "file": "assets/Status-CPeC9aH1.js",
-    "name": "Status",
-    "src": "src/Status.tsx",
-    "isDynamicEntry": true,
-    "imports": [
-      "src/main.tsx"
-    ]
-  },
   "src/main.tsx": {
-    "file": "assets/main-DJ9BxrR9.js",
+    "file": "assets/main-07h-j2E_.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
     "dynamicImports": [
-      "src/Status.tsx"
+      "src/routes/List.tsx"
     ],
     "css": [
-      "assets/main-DmzDJVEB.css"
+      "assets/main-BERi4Ndf.css"
+    ]
+  },
+  "src/routes/List.tsx": {
+    "file": "assets/List-Blm6nlQE.js",
+    "name": "List",
+    "src": "src/routes/List.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
     ]
   }
 }
