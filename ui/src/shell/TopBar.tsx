@@ -22,7 +22,7 @@ export function TopBar({ items, collapsed, crumb, onCollapse, menu, children }: 
   const Toggle = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon
 
   return (
-    <header className="flex min-h-13 items-center gap-2 border-b border-line px-3">
+    <header className="flex min-h-14 items-center gap-2 px-3 sm:px-5">
       <button
         ref={menu.button}
         type="button"
@@ -56,17 +56,17 @@ export function TopBar({ items, collapsed, crumb, onCollapse, menu, children }: 
             {deeper ? (
               <>
                 <li className="flex min-w-0 items-center gap-1.5">
-                  <Link href={`/${current.slug}`} className="truncate rounded-sm underline-offset-2 hover:underline">
+                  <Link href={`/${current.slug}`} className="truncate rounded-sm text-muted transition-colors hover:text-ink">
                     {current.label}
                   </Link>
                   <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted rtl:-scale-x-100" />
                 </li>
-                <li aria-current="page" className="min-w-0 truncate">
+                <li aria-current="page" className="min-w-0 truncate font-medium">
                   {crumb}
                 </li>
               </>
             ) : (
-              <li aria-current="page" className="truncate">
+              <li aria-current="page" className="truncate font-medium">
                 {current.label}
               </li>
             )}
