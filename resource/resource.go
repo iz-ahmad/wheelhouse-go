@@ -27,6 +27,8 @@ type Meta struct {
 	Slug string
 	// Label is shown in the panel, such as "Blog posts".
 	Label string
+	// Singular names one record, as in "New company".
+	Singular string
 	// Icon is the menu's icon, such as "file-text".
 	Icon string
 	// Group puts the resource under a heading in the menu.
@@ -37,6 +39,9 @@ type Meta struct {
 	Count bool
 	// SkipTotal lists pages without counting, for very large tables.
 	SkipTotal bool
+	// NoDrafts keeps what is typed into this resource's forms out of the
+	// browser's storage.
+	NoDrafts bool
 }
 
 // Resource is a model the panel manages. Embed [Base].
