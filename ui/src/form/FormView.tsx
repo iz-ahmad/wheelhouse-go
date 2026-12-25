@@ -384,7 +384,12 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
         {/* The first is what Enter presses. */}
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" aria-disabled={busy || undefined} className={`${buttonClass('primary')} relative px-8`}>
-            {busy && <LoaderCircleIcon aria-hidden="true" className="wait absolute start-2.5 size-4 motion-safe:animate-spin" />}
+            {busy && (
+              // The turning is its own animation, so the wait has to be around it.
+              <span className="wait absolute start-2.5 flex">
+                <LoaderCircleIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+              </span>
+            )}
             {m(creating ? 'create' : 'save')}
           </button>
           {creating && (
