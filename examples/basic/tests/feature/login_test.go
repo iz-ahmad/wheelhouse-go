@@ -19,6 +19,16 @@ func TestSigningInOpensThePanel(t *testing.T) {
 		AssertGuest().AssertSee("You don&#39;t have access to this panel.")
 }
 
+func TestTheKnownPasswordIsOnlyForDevelopment(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t, map[string]string{"APP_ENV": "production", "APP_URL": "http://example.com"}).
+		WithHeader("Sec-Fetch-Site", "same-origin")
+
+	client.Post("/admin/login", url.Values{"login": {"admin@example.com"}, "password": {"password"}}).
+		AssertGuest().AssertSee("These credentials do not match our records.")
+}
+
 // Not parallel: the application reads the setting from the process.
 func TestThePasswordlessLoginIsOffByDefault(t *testing.T) {
 	for name, test := range map[string]struct {
