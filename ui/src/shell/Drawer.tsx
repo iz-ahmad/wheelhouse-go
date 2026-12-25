@@ -20,10 +20,10 @@ export default function Drawer({ open, onClose, returnFocus, button, config, men
   return (
     <Dialog.Root open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-10 bg-black/50" />
+        <Dialog.Backdrop className="fade fixed inset-0 z-10 bg-black/50" />
         <Dialog.Popup
           finalFocus={() => (returnFocus() ? button.current : false)}
-          className="fixed inset-y-0 start-0 z-10 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto border-e border-line bg-panel p-2"
+          className="slide-in fixed inset-y-0 start-0 z-10 flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-page p-3 shadow-pop"
         >
           <Dialog.Title className="sr-only">{m('menu')}</Dialog.Title>
           <div className="flex items-center justify-between gap-2">
