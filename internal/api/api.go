@@ -3,7 +3,11 @@
 // go run ./tools/openapi.
 package api
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+)
 
 type Meta struct {
 	Version     string           `json:"version" required:"true" description:"The panel's version."`
@@ -16,6 +20,7 @@ type Meta struct {
 }
 
 type User struct {
+	ID    string `json:"id" required:"true" description:"Keeps one user's drafts from another's."`
 	Name  string `json:"name" required:"true"`
 	Email string `json:"email" required:"true"`
 }
@@ -40,6 +45,9 @@ type Counts struct {
 type Resource struct {
 	Slug       string   `json:"slug" required:"true"`
 	Label      string   `json:"label" required:"true"`
+	Singular   string   `json:"singular" required:"true" description:"What one record is called."`
+	CanCreate  bool     `json:"can_create" required:"true"`
+	CanView    bool     `json:"can_view" required:"true" description:"Whether a title may link to its record."`
 	Searchable bool     `json:"searchable" required:"true"`
 	Sort       string   `json:"sort" required:"true" description:"The default order: a column, with - in front for descending."`
 	PerPage    []int    `json:"per_page" required:"true" nullable:"false"`
@@ -77,6 +85,94 @@ type Cell struct {
 	Decimals *int    `json:"decimals,omitempty" description:"How many of the value's digits are decimals, where that isn't ISO 4217's number."`
 }
 
+type Form struct {
+	Singular string      `json:"singular" required:"true"`
+	Drafts   bool        `json:"drafts" required:"true" description:"Whether the browser may keep what is typed."`
+	Fields   []FormField `json:"fields" required:"true" nullable:"false" description:"In reading order."`
+	Layout   FormNode    `json:"layout" required:"true"`
+}
+
+type FormField struct {
+	Name         string          `json:"name" required:"true"`
+	Label        string          `json:"label" required:"true"`
+	Kind         string          `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to"`
+	Help         string          `json:"help" required:"true"`
+	Placeholder  string          `json:"placeholder" required:"true"`
+	Required     bool            `json:"required" required:"true"`
+	ReadOnly     bool            `json:"read_only" required:"true"`
+	OnlyOnCreate bool            `json:"only_on_create" required:"true"`
+	Min          *float64        `json:"min,omitempty"`
+	Max          *float64        `json:"max,omitempty"`
+	Options      []Choice        `json:"options,omitempty" description:"A select's."`
+	Currencies   []Currency      `json:"currencies,omitempty" description:"What an amount may be in; absent for any."`
+	Default      *string         `json:"default,omitempty" description:"What a new record starts with."`
+	Blank        bool            `json:"blank" required:"true" description:"A toggle also offers not set."`
+	BlankOnNew   bool            `json:"blank_on_new" required:"true" description:"A toggle offers not set for a new record, which the database then fills."`
+	VisibleWhen  *spec.Condition `json:"visible_when,omitempty"`
+}
+
+type Choice struct {
+	Value string `json:"value" required:"true"`
+	Label string `json:"label" required:"true"`
+}
+
+type Currency struct {
+	Code     string `json:"code" required:"true"`
+	Decimals int    `json:"decimals" required:"true"`
+}
+
+type FormNode struct {
+	Kind     string     `json:"kind" required:"true" enum:"field,stack,grid,section,tabs,tab,side"`
+	Title    string     `json:"title,omitempty"`
+	Columns  int        `json:"columns,omitempty"`
+	Field    string     `json:"field,omitempty" description:"A field's name."`
+	Children []FormNode `json:"children,omitempty"`
+}
+
+type RecordDetail struct {
+	Key       string               `json:"key" required:"true"`
+	Title     string               `json:"title" required:"true"`
+	Version   string               `json:"version" required:"true" description:"Sent back as _version with a save."`
+	Values    map[string]FormValue `json:"values" required:"true" nullable:"false" description:"By input name."`
+	CanUpdate bool                 `json:"can_update" required:"true"`
+	CanDelete bool                 `json:"can_delete" required:"true"`
+}
+
+type FormValue struct {
+	Value  *string `json:"value" required:"true" description:"Null when the field is empty."`
+	Label  string  `json:"label,omitempty" description:"The related record's title."`
+	Hidden bool    `json:"hidden,omitempty" description:"It points at a record the user may not see."`
+}
+
+type Created struct {
+	Key string `json:"key" required:"true"`
+}
+
+// Inputs are a form's values by input name, with _version on an update.
+type Inputs map[string]*string
+
+// Conflict is the answer to a save of a record that changed since it was read.
+type Conflict struct {
+	Message string       `json:"message" required:"true"`
+	Current RecordDetail `json:"current" required:"true"`
+}
+
+type Options struct {
+	Options []Choice `json:"options" required:"true" nullable:"false"`
+	More    bool     `json:"more" required:"true" description:"Whether a search would find others."`
+}
+
+type KeyRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Key      string `path:"key" required:"true" description:"A record's key."`
+}
+
+type OptionsRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Field    string `path:"field" required:"true" description:"A relationship field's name."`
+	Search   string `query:"search" maxLength:"100"`
+}
+
 type ResourceRequest struct {
 	Resource string `path:"resource" required:"true" description:"A resource's slug."`
 }
@@ -103,6 +199,10 @@ type Operation struct {
 	Summary string
 	// Request is a sample of what the endpoint takes, if anything.
 	Request any
+	// Body is a sample of a body the Request doesn't describe.
+	Body any
+	// Live answers Precognition checks.
+	Live bool
 	// Status is the success status.
 	Status int
 	// Response is a sample of the success body's type, if there is one.
@@ -113,12 +213,19 @@ type Operation struct {
 
 func Operations() []Operation {
 	ok, missing, invalid := http.StatusOK, http.StatusNotFound, http.StatusUnprocessableEntity
+	created, gone, stale := http.StatusCreated, http.StatusNoContent, http.StatusConflict
 
 	return []Operation{
 		{Method: http.MethodGet, Path: "/meta", ID: "meta", Summary: "Describe the panel, the user and the menu.", Status: ok, Response: Meta{}},
 		{Method: http.MethodGet, Path: "/counts", ID: "counts", Summary: "Count the records shown in the menu.", Status: ok, Response: Counts{}},
 		{Method: http.MethodGet, Path: "/resources/{resource}", ID: "resource", Summary: "Describe a resource's list.", Request: ResourceRequest{}, Status: ok, Response: Resource{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/form", ID: "form", Summary: "Describe a resource's form.", Request: ResourceRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: ResourceRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/records/{key}", ID: "record", Summary: "Read a record.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},
+		{Method: http.MethodPut, Path: "/resources/{resource}/records/{key}", ID: "update", Summary: "Save a record.", Request: KeyRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid}},
+		{Method: http.MethodDelete, Path: "/resources/{resource}/records/{key}", ID: "delete", Summary: "Delete a record.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/options/{field}", ID: "options", Summary: "Search the records a relationship may point at.", Request: OptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodPut, Path: "/preferences", ID: "preferences", Summary: "Remember the user's theme and sidebar.", Request: Preferences{}, Status: http.StatusNoContent, Errors: []int{invalid}},
 	}
 }

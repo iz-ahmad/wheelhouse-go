@@ -41,6 +41,21 @@
         ],
         "type": "object"
       },
+      "ApiChoice": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object"
+      },
       "ApiColumn": {
         "properties": {
           "help": {
@@ -83,6 +98,21 @@
         ],
         "type": "object"
       },
+      "ApiConflict": {
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/ApiRecordDetail"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "current"
+        ],
+        "type": "object"
+      },
       "ApiCounts": {
         "properties": {
           "counts": {
@@ -95,6 +125,32 @@
         },
         "required": [
           "counts"
+        ],
+        "type": "object"
+      },
+      "ApiCreated": {
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "ApiCurrency": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "decimals"
         ],
         "type": "object"
       },
@@ -117,6 +173,200 @@
         "required": [
           "message"
         ],
+        "type": "object"
+      },
+      "ApiForm": {
+        "properties": {
+          "drafts": {
+            "description": "Whether the browser may keep what is typed.",
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "In reading order.",
+            "items": {
+              "$ref": "#/components/schemas/ApiFormField"
+            },
+            "type": "array"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/ApiFormNode"
+          },
+          "singular": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "singular",
+          "drafts",
+          "fields",
+          "layout"
+        ],
+        "type": "object"
+      },
+      "ApiFormField": {
+        "properties": {
+          "blank": {
+            "description": "A toggle also offers not set.",
+            "type": "boolean"
+          },
+          "blank_on_new": {
+            "description": "A toggle offers not set for a new record, which the database then fills.",
+            "type": "boolean"
+          },
+          "currencies": {
+            "description": "What an amount may be in; absent for any.",
+            "items": {
+              "$ref": "#/components/schemas/ApiCurrency"
+            },
+            "type": "array"
+          },
+          "default": {
+            "description": "What a new record starts with.",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "help": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "textarea",
+              "email",
+              "number",
+              "decimal",
+              "money",
+              "select",
+              "toggle",
+              "date",
+              "datetime",
+              "belongs_to"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "only_on_create": {
+            "type": "boolean"
+          },
+          "options": {
+            "description": "A select's.",
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          },
+          "placeholder": {
+            "type": "string"
+          },
+          "read_only": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "visible_when": {
+            "$ref": "#/components/schemas/SpecCondition"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "help",
+          "placeholder",
+          "required",
+          "read_only",
+          "only_on_create",
+          "blank",
+          "blank_on_new"
+        ],
+        "type": "object"
+      },
+      "ApiFormNode": {
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/ApiFormNode"
+            },
+            "type": "array"
+          },
+          "columns": {
+            "type": "integer"
+          },
+          "field": {
+            "description": "A field's name.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "field",
+              "stack",
+              "grid",
+              "section",
+              "tabs",
+              "tab",
+              "side"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ApiFormValue": {
+        "properties": {
+          "hidden": {
+            "description": "It points at a record the user may not see.",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "The related record's title.",
+            "type": "string"
+          },
+          "value": {
+            "description": "Null when the field is empty.",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiInputs": {
+        "additionalProperties": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
         "type": "object"
       },
       "ApiMeta": {
@@ -191,6 +441,25 @@
         ],
         "type": "object"
       },
+      "ApiOptions": {
+        "properties": {
+          "more": {
+            "description": "Whether a search would find others.",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "options",
+          "more"
+        ],
+        "type": "object"
+      },
       "ApiPreferences": {
         "properties": {
           "sidebar": {
@@ -231,6 +500,42 @@
         "required": [
           "key",
           "cells"
+        ],
+        "type": "object"
+      },
+      "ApiRecordDetail": {
+        "properties": {
+          "can_delete": {
+            "type": "boolean"
+          },
+          "can_update": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApiFormValue"
+            },
+            "description": "By input name.",
+            "type": "object"
+          },
+          "version": {
+            "description": "Sent back as _version with a save.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "version",
+          "values",
+          "can_update",
+          "can_delete"
         ],
         "type": "object"
       },
@@ -275,6 +580,13 @@
       },
       "ApiResource": {
         "properties": {
+          "can_create": {
+            "type": "boolean"
+          },
+          "can_view": {
+            "description": "Whether a title may link to its record.",
+            "type": "boolean"
+          },
           "columns": {
             "items": {
               "$ref": "#/components/schemas/ApiColumn"
@@ -293,6 +605,10 @@
           "searchable": {
             "type": "boolean"
           },
+          "singular": {
+            "description": "What one record is called.",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -304,6 +620,9 @@
         "required": [
           "slug",
           "label",
+          "singular",
+          "can_create",
+          "can_view",
           "searchable",
           "sort",
           "per_page",
@@ -316,14 +635,42 @@
           "email": {
             "type": "string"
           },
+          "id": {
+            "description": "Keeps one user's drafts from another's.",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           }
         },
         "required": [
+          "id",
           "name",
           "email"
         ],
+        "type": "object"
+      },
+      "SpecCondition": {
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "of": {
+            "items": {
+              "$ref": "#/components/schemas/SpecCondition"
+            },
+            "type": "array"
+          },
+          "op": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       }
     }
@@ -520,6 +867,154 @@
         "summary": "Describe a resource's list."
       }
     },
+    "/resources/{resource}/form": {
+      "get": {
+        "operationId": "form",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForm"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Describe a resource's form."
+      }
+    },
+    "/resources/{resource}/options/{field}": {
+      "get": {
+        "operationId": "options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A relationship field's name.",
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "description": "A relationship field's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Search the records a relationship may point at."
+      }
+    },
     "/resources/{resource}/records": {
       "get": {
         "operationId": "records",
@@ -622,6 +1117,321 @@
           }
         },
         "summary": "List a resource's records."
+      },
+      "post": {
+        "operationId": "create",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiInputs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiCreated"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create a record."
+      }
+    },
+    "/resources/{resource}/records/{key}": {
+      "delete": {
+        "operationId": "delete",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete a record."
+      },
+      "get": {
+        "operationId": "record",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRecordDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Read a record."
+      },
+      "put": {
+        "operationId": "update",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiInputs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRecordDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Save a record."
       }
     }
   },

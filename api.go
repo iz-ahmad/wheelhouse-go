@@ -76,7 +76,16 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		return refused
 	}
 
-	out := api.Resource{Slug: s.Slug, Label: translated(r, s.Label), Sort: s.Sort, PerPage: perPageChoices(), Columns: []api.Column{}}
+	out := api.Resource{
+		Slug: s.Slug, Label: translated(r, s.Label), Singular: translated(r, s.Singular), Sort: s.Sort,
+		PerPage: perPageChoices(), Columns: []api.Column{}, CanView: s.Policy == nil || s.Policy.Has("view"),
+	}
+	err := s.MayCreate(r)
+	var denial *auth.Denial
+	if err != nil && !errors.As(err, &denial) {
+		return web.Fail(err)
+	}
+	out.CanCreate = err == nil
 	for _, c := range s.Columns {
 		out.Searchable = out.Searchable || c.Searchable
 		column := api.Column{
@@ -100,9 +109,9 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 
 	query := r.URL.Query()
-	search := query.Get("search")
-	if utf8.RuneCountInString(search) > longestSearch {
-		return web.Invalid("search", lang.Get(r, "Search for :max characters or fewer.", "max", longestSearch))
+	search, invalid := searched(r)
+	if invalid != nil {
+		return invalid
 	}
 	page, err := strconv.Atoi(query.Get("page"))
 	if err != nil || page < 1 {
@@ -133,6 +142,16 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(out)
+}
+
+// searched is the request's search text, if it is short enough.
+func searched(r *web.Request) (string, *web.Response) {
+	search := r.URL.Query().Get("search")
+	if utf8.RuneCountInString(search) > longestSearch {
+		return "", web.Invalid("search", lang.Get(r, "Search for :max characters or fewer.", "max", longestSearch))
+	}
+
+	return search, nil
 }
 
 // screen is the resource the request names, if the user may open it.
@@ -176,7 +195,7 @@ func translated(r *web.Request, text string) string {
 
 // signedIn names the user by their model's title column.
 func signedIn[U auth.Authenticatable](user *U) api.User {
-	out := api.User{Name: (*user).AuthIdentifier()}
+	out := api.User{ID: (*user).AuthIdentifier(), Name: (*user).AuthIdentifier()}
 
 	model, err := meta.Of(reflect.TypeFor[U]())
 	if err != nil {

@@ -117,9 +117,18 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"resource":    p.resource,
 		"records":     p.records,
 		"preferences": p.savePreferences,
+		"form":        p.form,
+		"create":      p.create,
+		"record":      p.record,
+		"update":      p.update,
+		"delete":      p.remove,
+		"options":     p.options,
 	}
 	for _, op := range api.Operations() {
-		endpoints.Match([]string{op.Method}, op.Path, handlers[op.ID]).Name("wheelhouse.api." + op.ID)
+		route := endpoints.Match([]string{op.Method}, op.Path, handlers[op.ID]).Name("wheelhouse.api." + op.ID)
+		if op.Live {
+			route.Precognitive()
+		}
 	}
 	other := panel.Prefix(path + "/api").JSON()
 	unknown := func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) }
