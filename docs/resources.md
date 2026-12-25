@@ -128,7 +128,7 @@ A column the form doesn't offer may still need a value for a new record. If a co
 
 The list links its first column to the record, and "New …" opens an empty form. A user without `Update` reads the record; `Delete` adds a button that asks first. When someone else saved the record in the meantime, changes to different fields are joined, and the user chooses where both changed the same one. Leaving a changed form asks, and a session that ends keeps the form until the same user signs in again.
 
-What is typed is also kept in the browser's `localStorage` a second after the last change, and offered the next time the form opens: "Restore" or "Discard". A draft holds only the changed fields and what they held before. It is removed when the record is saved or deleted, and after a week. It isn't encrypted and signing out doesn't remove it, so set `Meta.NoDrafts` for forms that shouldn't stay on a device.
+What is typed is also kept in the browser's `localStorage` a second after the last change, and offered the next time the form opens: "Restore" or "Discard". A draft holds only the changed fields, what they held before, and the names of records picked in them. It is removed when the record is saved or deleted, and after a week. It isn't encrypted and signing out doesn't remove it, so set `Meta.NoDrafts` for forms that shouldn't stay on a device.
 
 ## The list
 
