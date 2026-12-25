@@ -713,3 +713,18 @@ func TestThePageKnowsWhereToSignInAndOut(t *testing.T) {
 		}
 	}
 }
+
+func TestTheApplicationCanReplaceTheSignInPage(t *testing.T) {
+	t.Parallel()
+
+	theirs := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Views = fstest.MapFS{"vendor/wheelhouse/login.html": {Data: []byte(
+			`<form action="{{.SignIn.Action}}">{{.Brand.Name}} {{.SignIn.Label}} {{.SignIn.Email}} {{.SignIn.Remember}}</form>`)}}
+	})
+	client := serve(t, func(cfg *settings) {
+		open(cfg)
+		cfg.Brand.Name = "Acme"
+	}, theirs)
+
+	client.Get("/admin/login").AssertOK().AssertSeeHTML(`<form action="/admin/login">Acme Email true true</form>`)
+}
