@@ -81,6 +81,10 @@ func migrations() []db.Migration {
 		Name: "2026_12_25_000000_create_write_tables",
 		Run: func(ctx context.Context) error {
 			return errors.Join(
+				schema.Create(ctx, "codes", func(t *schema.Blueprint) {
+					t.String("id").Primary()
+					t.String("name")
+				}),
 				schema.Create(ctx, "parts", func(t *schema.Blueprint) {
 					t.ID()
 					t.ForeignID("category_id").Constrained()

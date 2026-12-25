@@ -154,6 +154,13 @@ func (g *Gadget) Deleting(context.Context) error {
 	return nil
 }
 
+// Code has a key that is text the application chooses.
+type Code struct {
+	model.Model
+	ID   string
+	Name string
+}
+
 // Part is held to its category and to its check by the database.
 type Part struct {
 	model.Model
