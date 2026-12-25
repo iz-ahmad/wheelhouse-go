@@ -2,6 +2,7 @@ package wheelhouse
 
 import (
 	"fmt"
+	"reflect"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -9,6 +10,7 @@ import (
 	"go.laravel.com/routing"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
+	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 )
 
 // Panel is the admin panel package. Install it with laravel.Options.Packages.
@@ -16,6 +18,7 @@ type Panel[U auth.Authenticatable] struct {
 	configure []func(cfg *Config[U])
 	cfg       Config[U]
 	links     links
+	screens   []*screens.Screen
 }
 
 // New returns the panel. U must be the only user type signed in by session,
@@ -38,6 +41,7 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 
 	var found problems.List
 	cfg.check(appName, &found)
+	p.screens = screens.Build(cfg.Resources, screens.Options{UserType: reflect.TypeFor[U](), AllowAll: cfg.AllowAll}, &found)
 	p.cfg = cfg
 	if err := found.Err(); err != nil {
 		return err

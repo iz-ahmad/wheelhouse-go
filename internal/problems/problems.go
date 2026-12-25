@@ -13,7 +13,7 @@ type List struct {
 }
 
 func (l *List) Add(where, what, fix string) {
-	l.lines = append(l.lines, fmt.Sprintf("  - %s: %s %s", where, what, fix))
+	l.lines = append(l.lines, strings.TrimSpace(fmt.Sprintf("%s: %s %s", where, what, fix)))
 }
 
 func (l *List) Err() error {
@@ -26,5 +26,5 @@ func (l *List) Err() error {
 		count = fmt.Sprintf("%d problems stop", len(l.lines))
 	}
 
-	return errors.New("wheelhouse: " + count + " the panel from starting:\n" + strings.Join(l.lines, "\n"))
+	return errors.New("wheelhouse: " + count + " the panel from starting:\n  - " + strings.Join(l.lines, "\n  - "))
 }

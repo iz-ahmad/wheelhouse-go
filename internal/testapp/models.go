@@ -2,8 +2,11 @@ package testapp
 
 import (
 	"strconv"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 )
 
 type User struct {
@@ -67,4 +70,38 @@ type Comment struct {
 	ID     int64
 	PostID int64
 	Body   string
+}
+
+type Status string
+
+const (
+	Draft      Status = "draft"
+	Live       Status = "live"
+	OutOfStock Status = "out_of_stock"
+)
+
+type Category struct {
+	model.Model
+	ID     int64
+	TeamID int64
+	Name   string
+}
+
+type Product struct {
+	model.Model
+	ID          int64
+	Name        string
+	Description *string
+	Status      Status
+	Price       Money `db:",embed"`
+	CategoryID  *int64
+	Weight      *numeric.Decimal
+	Stock       int64
+	Active      bool
+	APIToken    *string
+	CostNote    string `json:"-"`
+	ReleasedOn  *date.Date
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Category    *Category `model:"belongs_to"`
 }

@@ -17,7 +17,15 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - A sample application in `examples/basic`, and browser tests of it in Chromium, Firefox and WebKit.
 - Decision records in `docs/adr/`, including Base UI as the interface's primitives.
 - The interface says so, with a way back, when the server is too slow or a script fails to load.
+- Screens derived from a model (`resource.Of`), trimmed with `Except` and `Only`, or written with `Meta`, `Table` and `Policy`, and checked at startup. See `docs/resources.md`.
+- List columns (`column`), and policies over the application's own abilities (`policy.For`).
+
+### Changed
+
+- `resource.Resource` no longer asks for `Meta`: every method but the model is optional.
 
 ### Security
 
+- A resource without a policy stops startup unless `Config.AllowAll` is set.
+- Columns named like secrets, and encrypted ones, are never on a screen.
 - Requires `golang.org/x/net` 0.64.0 or later, which fixes GO-2026-7051.

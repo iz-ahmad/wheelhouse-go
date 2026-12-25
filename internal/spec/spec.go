@@ -1,0 +1,29 @@
+// Package spec holds what a column is, so that the public column package and
+// the code that builds screens agree on it.
+package spec
+
+import "context"
+
+type Kind string
+
+const (
+	Text     Kind = "text"
+	Number   Kind = "number"
+	Decimal  Kind = "decimal"
+	Money    Kind = "money"
+	Badge    Kind = "badge"
+	Boolean  Kind = "boolean"
+	Date     Kind = "date"
+	DateTime Kind = "datetime"
+)
+
+type Column struct {
+	Name, Label, Help    string
+	Kind                 Kind
+	Sortable, Searchable bool
+	Since                bool
+	Currency             string
+	Tones                map[any]string
+	Labels               map[any]string
+	Display              func(ctx context.Context, value any) string
+}

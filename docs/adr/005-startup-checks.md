@@ -18,7 +18,9 @@ The third. A check that can't fail startup fails closed: every panel route answe
 
 | Check | Where it runs | What the developer sees |
 | --- | --- | --- |
-| Path, brand name, resources (nil, slug, label, model) | `Register` | `laravel.New` fails with every problem in one error |
+| Path and brand name | `Register` | `laravel.New` fails with every problem in one error |
+| Resources: nil, slug, model, policy | `Register` | the same error |
+| Screens: unknown columns, relationships and icons, column kinds that don't fit, secret columns, methods with the wrong signature | `Register` | the same error |
 | A route the application already has under the panel's path | the framework, at startup | the framework's route conflict |
 | The web group has `EncryptCookies`, `StartSession`, `ValidateCSRFToken` | web route function | panel routes answer 500; the log names the middleware and `bootstrap/app.go` |
 | `ValidateCSRFToken.Except` doesn't match a panel write | each write request | 500; the log names the patterns |

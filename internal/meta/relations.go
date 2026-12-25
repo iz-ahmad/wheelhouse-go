@@ -38,6 +38,8 @@ type Relation struct {
 	// For morph_to, the interface the related models implement.
 	Related reflect.Type
 	Index   []int
+	// Hidden is a relationship the application keeps out of its own JSON.
+	Hidden bool
 	// Set for belongs_to, has_one and has_many; other kinds use Options.
 	ForeignKey, OwnerKey, LocalKey string
 	Options                        map[string]string
@@ -61,6 +63,7 @@ func relationsOf(t reflect.Type, key string) ([]Relation, error) {
 			Field:   field.Name,
 			Kind:    Kind(name),
 			Index:   field.Index,
+			Hidden:  hidden(t, field.Index),
 			Options: map[string]string{},
 		}
 		for option := range strings.SplitSeq(options, ",") {

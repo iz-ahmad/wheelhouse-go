@@ -32,6 +32,11 @@ type Column struct {
 	Type        reflect.Type
 	Nullable    bool
 	HasDefault  bool
+	Family      Family
+	// Hidden is a field the application keeps out of its own JSON.
+	Hidden bool
+	// Secret columns are never shown, sent or selected.
+	Secret bool
 }
 
 func (m *Model) Column(name string) (Column, bool) {
@@ -100,7 +105,10 @@ func read(t reflect.Type) (m *Model, err error) {
 			Type:       field.Type,
 			Nullable:   nullable(field.Type),
 			HasDefault: slices.Contains(strings.Split(options, ","), "default"),
+			Family:     FamilyOf(field.Type),
+			Hidden:     hidden(t, f.Index),
 		}
+		column.Secret = secret(field.Type, column.Family, append(fieldNames(t, f.Index), column.Name)...)
 		m.Columns = append(m.Columns, column)
 		if slices.Equal(f.Index, key.Index) {
 			m.Key = column

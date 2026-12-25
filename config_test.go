@@ -108,6 +108,7 @@ func TestRegisterIsIdempotent(t *testing.T) {
 
 	panel := wheelhouse.New(func(cfg *settings) {
 		cfg.Path += "/panel"
+		cfg.AllowAll = true
 		cfg.Resources = append(cfg.Resources, posts{})
 	})
 	options := laravel.Options{
