@@ -1,4 +1,4 @@
-import { createContext, type RefObject, useContext, useEffect, useRef } from 'react'
+import { createContext, type RefObject, useContext, useEffect, useRef, useCallback } from 'react'
 import { useLocation } from 'wouter'
 import { draftKey } from '../form/draft'
 
@@ -58,4 +58,18 @@ export function useDraftKey(drafts: boolean | undefined, resource: string, key: 
   const { owner } = useContext(Page)
 
   return drafts ? draftKey(owner.path, owner.user, resource, key) : undefined
+}
+
+/** Answers whether the page that asks is still on screen. */
+export function useStillHere(): () => boolean {
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+
+    return () => {
+      here.current = false
+    }
+  }, [])
+
+  return useCallback(() => here.current, [])
 }
