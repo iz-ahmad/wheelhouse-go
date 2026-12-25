@@ -51,16 +51,19 @@ type Cell struct {
 	Translate bool
 }
 
-// CleanSearch drops what no database can search for, and keeps the start of
-// a very long text.
+// CleanSearch drops what no database can search for, reads tabs and line
+// breaks as spaces, and keeps the start of a very long text.
 func CleanSearch(text string) string {
 	text = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		switch {
+		case !unicode.IsControl(r):
+			return r
+		case unicode.IsSpace(r):
+			return ' '
+		default:
 			return -1
 		}
-
-		return r
-	}, strings.ToValidUTF8(text, ""))
+	}, strings.ReplaceAll(strings.ToValidUTF8(text, ""), "\r\n", "\n"))
 	runes := []rune(strings.TrimSpace(text))
 
 	return strings.TrimSpace(string(runes[:min(len(runes), longestSearch)]))
