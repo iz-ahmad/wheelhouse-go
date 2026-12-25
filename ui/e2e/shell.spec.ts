@@ -509,3 +509,37 @@ test('a drawer that fails to load can be tried again', async ({ page, problems }
 
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible()
 })
+
+test('a long name beside the folded menu leaves its link free', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  const long = 'Customer support conversations'
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    const meta = await response.json()
+    meta.navigation.find((item: { label: string }) => item.label === 'Customers').label = long
+    await route.fulfill({ response, json: meta })
+  })
+  await open(page)
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  const links = page.getByRole('navigation', { name: 'Resources' }).getByRole('link')
+  const tooltip = page.locator('[data-tooltip]')
+  await links.first().hover()
+  await expect(tooltip).toBeVisible()
+
+  await links.last().hover()
+
+  await expect(tooltip).toHaveText(long)
+  const [link, bubble] = [(await links.last().boundingBox())!, (await tooltip.boundingBox())!]
+  expect(bubble.x + bubble.width).toBeLessThanOrEqual(link.x)
+})
+
+test('a folded menu keeps its width for the icons', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await open(page)
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+
+  // A scrollbar that takes room would squeeze 64 px to nothing.
+  const bar = page.getByRole('navigation', { name: 'Resources' }).locator('xpath=ancestor::*[contains(@class,"sticky")][1]')
+  await expect(bar).toHaveCSS('scrollbar-width', 'none')
+})
