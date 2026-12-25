@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="{{htmlLang}}" dir="{{.Dir}}"{{with .Theme}} data-theme="{{.}}"{{end}}>
+<head>
+	{{template "wheelhouse::head" .}}
+</head>
+<body>
+	{{$error := or (error "login") (error "password")}}
+	<main class="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
+		<div class="flex flex-col items-center gap-2 text-center">
+			{{if .Brand.Logo}}
+			<img src="{{.Brand.Logo}}" alt="{{.Brand.Name}}" class="brand-light max-h-10 max-w-full">
+			<img src="{{or .Brand.DarkLogo .Brand.Logo}}" alt="{{.Brand.Name}}" class="brand-dark max-h-10 max-w-full">
+			{{else}}
+			<p class="font-semibold text-muted wrap-anywhere">{{.Brand.Name}}</p>
+			{{end}}
+			<h1 class="text-lg font-semibold">{{__ "Sign in"}}</h1>
+		</div>
+		<form method="POST" action="{{.SignIn.Action}}" class="flex flex-col gap-4">
+			{{csrfField}}
+			{{with $error}}<p id="sign-in-error" role="alert" class="rounded-md border border-danger p-3 text-danger wrap-anywhere">{{.}}</p>{{end}}
+			<div class="flex flex-col gap-1">
+				<label for="login" class="font-medium">{{.SignIn.Label}}</label>
+				<input id="login" name="login" type="{{if .SignIn.Email}}email{{else}}text{{end}}" value="{{old "login"}}" autocomplete="username" autocapitalize="none" spellcheck="false" required{{if not (old "login")}} autofocus{{end}}{{if $error}} aria-invalid="true" aria-describedby="sign-in-error"{{end}} class="min-h-8 w-full rounded-md border border-line bg-page px-2.5 aria-invalid:border-danger">
+			</div>
+			<div class="flex flex-col gap-1">
+				<label for="password" class="font-medium">{{__ "Password"}}</label>
+				<input id="password" name="password" type="password" autocomplete="current-password" required{{if old "login"}} autofocus{{end}}{{if $error}} aria-invalid="true" aria-describedby="sign-in-error"{{end}} class="min-h-8 w-full rounded-md border border-line bg-page px-2.5 aria-invalid:border-danger">
+			</div>
+			{{if .SignIn.Remember}}
+			<label class="flex min-h-8 items-center gap-2">
+				<input type="checkbox" name="remember" value="1"{{if checked "remember" "1" false}} checked{{end}} class="size-4 accent-(--wh-accent)">
+				{{__ "Keep me signed in"}}
+			</label>
+			{{end}}
+			<button type="submit" class="inline-flex min-h-8 cursor-pointer items-center justify-center rounded-md border border-transparent bg-accent px-3 font-medium text-on-accent hover:brightness-90">{{__ "Sign in"}}</button>
+		</form>
+	</main>
+</body>
+</html>

@@ -1,12 +1,8 @@
 <!DOCTYPE html>
 <html lang="{{htmlLang}}" dir="{{.Dir}}"{{with .Theme}} data-theme="{{.}}"{{end}}>
 <head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<meta property="csp-nonce" nonce="{{cspNonce}}">
-	<title>{{.Title}}</title>
-	{{range .Styles}}<link rel="stylesheet" href="{{.}}" nonce="{{cspNonce}}">
-	{{end}}</head>
+	{{template "wheelhouse::head" .}}
+</head>
 <body>
 	<main class="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 p-6 text-center">
 		<h1 class="text-lg font-semibold wrap-anywhere">{{.Title}}</h1>

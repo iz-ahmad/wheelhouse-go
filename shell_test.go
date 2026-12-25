@@ -137,13 +137,13 @@ func TestTheTextAroundTheInterfaceIsTranslated(t *testing.T) {
 
 	translations := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
 		options.Translations = fstest.MapFS{"es.json": {Data: []byte(`{
-			"Sign in to the application to open this panel.":"Inicia sesión para abrir este panel.",
+			"You don't have access to this panel.":"No tienes acceso a este panel.",
 			"Loading… If this stays, reload the page.":"Cargando…",
 			"Turn on JavaScript to use this panel.":"Activa JavaScript."}`)}}
 	})
 	client := serve(t, open, translations, laraveltest.Env(map[string]string{"APP_LOCALE": "es"}))
 
-	client.Get("/admin").AssertUnauthorized().AssertSee("Inicia sesión para abrir este panel.")
+	signedIn(t, client, false).Get("/admin").AssertForbidden().AssertSee("No tienes acceso a este panel.")
 
 	signedIn(t, client, true).Get("/admin").AssertOK().AssertSee("Cargando…").AssertSee("Activa JavaScript.")
 }
