@@ -1,0 +1,46 @@
+import { AlertDialog } from '@base-ui/react/alert-dialog'
+import type { ReactNode } from 'react'
+import { m } from '../messages'
+import { buttonClass } from '../ui/Button'
+import { backdropClass, popupClass } from '../ui/Confirm'
+
+export interface ConflictProps {
+  rows: { name: string; label: string; mine: ReactNode; theirs: ReactNode }[]
+  onMine: () => void
+  onTheirs: () => void
+  onCancel: () => void
+}
+
+/** Asks which values stay where two people changed the same field. */
+export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictProps) {
+  return (
+    <AlertDialog.Root open onOpenChange={(next) => !next && onCancel()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className={backdropClass} />
+        <AlertDialog.Popup className={popupClass}>
+          <AlertDialog.Title className="text-base font-semibold">{m('conflictTitle')}</AlertDialog.Title>
+          <AlertDialog.Description className="text-muted">{m('conflictHint')}</AlertDialog.Description>
+          {rows.map((row) => (
+            <section key={row.name} className="rounded-md border border-line p-2">
+              <h3 className="font-semibold wrap-anywhere">{row.label}</h3>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 wrap-anywhere">
+                <dt className="text-muted">{m('yours')}</dt>
+                <dd className="whitespace-pre-line">{row.mine}</dd>
+                <dt className="text-muted">{m('theirs')}</dt>
+                <dd className="whitespace-pre-line">{row.theirs}</dd>
+              </dl>
+            </section>
+          ))}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={buttonClass()} onClick={onTheirs}>
+              {m('useTheirs')}
+            </button>
+            <button type="button" className={buttonClass('primary')} onClick={onMine}>
+              {m('keepMine')}
+            </button>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  )
+}
