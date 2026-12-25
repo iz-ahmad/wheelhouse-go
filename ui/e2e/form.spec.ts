@@ -1,0 +1,251 @@
+import type { Page } from '@playwright/test'
+import { expect, expectAccessible, shot, signIn, test } from './fixtures'
+
+type Who = 'admin' | 'support'
+
+async function open(page: Page, server: string, path: string, who: Who = 'admin') {
+  await signIn(page, who, server)
+  await page.goto(`${server}/admin${path}`)
+}
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: false })
+const textbox = (page: Page, name: RegExp) => page.getByRole('textbox', { name })
+const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name })
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+interface Detail {
+  values: Record<string, { value: string | null }>
+}
+
+async function record(page: Page, server: string, key: string | number): Promise<Detail['values']> {
+  const response = await page.request.get(`${server}/admin/api/v1/resources/products/records/${key}`)
+  expect(response.status()).toBe(200)
+
+  return ((await response.json()) as Detail).values
+}
+
+async function fill(page: Page, name: string) {
+  await textbox(page, /^Name/).fill(name)
+  await field(page, 'Status').selectOption('live')
+  await textbox(page, /^Price(?! currency)/).fill('12.50')
+  await page.getByRole('combobox', { name: 'Price currency' }).selectOption('EUR')
+}
+
+test('creating, editing and reloading a product', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products')
+  await page.getByRole('link', { name: 'New product' }).click()
+  await expect(heading(page, 'New product')).toBeFocused()
+  await expectAccessible(page)
+  await shot(page, 'form', 'create')
+
+  await fill(page, 'Ash stool')
+  await button(page, 'Create').click()
+
+  await expect(heading(page, 'Ash stool')).toBeFocused()
+  expect(new URL(page.url()).pathname).toBe('/admin/products/129')
+  await expect(page.getByRole('status').filter({ hasText: 'Product created.' })).toBeVisible()
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(crumbs.getByRole('link', { name: 'Products' })).toBeVisible()
+  await expect(crumbs).toContainText('Ash stool')
+  // A primary button stays readable under the pointer.
+  await button(page, 'Save').hover()
+  await expectAccessible(page)
+  await shot(page, 'form', 'record')
+
+  await textbox(page, /^Name/).fill('Ash footstool')
+  await button(page, 'Save').click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
+  await expect(heading(page, 'Ash footstool')).toBeVisible()
+  await page.reload()
+  await expect(textbox(page, /^Name/)).toHaveValue('Ash footstool')
+  await expect(textbox(page, /^Price(?! currency)/)).toHaveValue('12.50')
+
+  await crumbs.getByRole('link', { name: 'Products' }).click()
+  await page.getByRole('searchbox', { name: 'Search' }).fill('footstool')
+  await page.getByRole('link', { name: 'Ash footstool' }).click()
+  await expect(heading(page, 'Ash footstool')).toBeFocused()
+})
+
+test('errors sit by their fields, and focus moves to the first, in another tab too', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await open(page, ownServer, '/products/new')
+  await tab(page, /Stock/).click()
+  await textbox(page, /^Stock/).fill('-1')
+  await tab(page, /Details/).click()
+
+  await button(page, 'Create').click()
+
+  const name = textbox(page, /^Name/)
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await expect(name).toHaveAccessibleDescription(/name field is required/)
+  await expect(page.getByRole('heading', { name: 'Check the form' })).toBeVisible()
+  await expect(tab(page, /Stock/)).toContainText('has errors')
+  await expectAccessible(page)
+  await shot(page, 'form', 'errors')
+
+  await fill(page, 'Ash stool')
+  await button(page, 'Create').click()
+
+  const stock = textbox(page, /^Stock/)
+  await expect(tab(page, /Stock/)).toHaveAttribute('aria-selected', 'true')
+  await expect(stock).toBeFocused()
+  await expect(stock).toHaveAccessibleDescription(/at least 0/)
+
+  await tab(page, /Details/).click()
+  await page.getByRole('link', { name: /stock field/ }).click()
+  await expect(stock).toBeFocused()
+})
+
+test('a field says it is wrong when it is left', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await open(page, ownServer, '/products/new')
+  await tab(page, /Stock/).click()
+  const stock = textbox(page, /^Stock/)
+
+  await stock.fill('many')
+  await stock.blur()
+
+  await expect(stock).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByRole('heading', { name: 'Check the form' })).toHaveCount(0)
+  await stock.fill('4')
+  await expect(stock).not.toHaveAttribute('aria-invalid')
+})
+
+test('a double click creates one record', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products/new')
+  let posts = 0
+  await page.route('**/resources/products/records', async (route) => {
+    if (route.request().method() === 'POST' && !route.request().headers()['precognition']) {
+      posts++
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    }
+    await route.continue()
+  })
+  await fill(page, 'Ash stool')
+
+  await button(page, 'Create').dblclick()
+
+  await expect(heading(page, 'Ash stool')).toBeVisible()
+  expect(posts).toBe(1)
+})
+
+test('create and create another keeps going', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products/new')
+  await fill(page, 'Ash stool')
+
+  await button(page, 'Create & create another').click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Product created.' })).toBeVisible()
+  await expect(textbox(page, /^Name/)).toHaveValue('')
+  await expect(textbox(page, /^Name/)).toBeFocused()
+  expect(new URL(page.url()).pathname).toBe('/admin/products/new')
+  expect((await record(page, ownServer, 129)).name?.value).toBe('Ash stool')
+})
+
+test('saving one field leaves a precise time alone', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products/1')
+  await expect(textbox(page, /^Name/)).toBeVisible()
+  const before = await record(page, ownServer, 1)
+  expect(before.restocked_at?.value).toContain('.123456')
+
+  await textbox(page, /^Name/).fill('Renamed')
+  await button(page, 'Save').click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
+  const after = await record(page, ownServer, 1)
+  expect(after.name?.value).toBe('Renamed')
+  expect(after.restocked_at?.value).toBe(before.restocked_at?.value)
+})
+
+test('a field appears with its condition, and its value isn’t saved while hidden', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products/new')
+  const available = field(page, 'Available from')
+  await expect(available).toHaveCount(0)
+
+  await fill(page, 'Ash stool')
+  await field(page, 'Status').selectOption('draft')
+  await available.fill('2027-03-01')
+  await field(page, 'Status').selectOption('live')
+  await expect(available).toHaveCount(0)
+  await button(page, 'Create').click()
+
+  await expect(heading(page, 'Ash stool')).toBeVisible()
+  expect((await record(page, ownServer, 129)).available_on?.value).toBeNull()
+})
+
+test('support can open a user and not edit it', async ({ page }) => {
+  await open(page, process.env.E2E_OPEN_URL as string, '/users/1', 'support')
+
+  await expect(heading(page, 'Ada Admin')).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: 'admin@example.com' })).toBeVisible()
+  await expect(button(page, 'Save')).toHaveCount(0)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expectAccessible(page)
+  await shot(page, 'form', 'read_only')
+})
+
+test('a member is refused by address, and another region’s customer isn’t found', async ({ page, problems }) => {
+  problems.allowConsole(/status of 40[34]/)
+  const server = process.env.E2E_OPEN_URL as string
+  await signIn(page, 'member', server)
+  expect((await page.goto(`${server}/admin/products/1`))?.status()).toBe(403)
+
+  await page.context().clearCookies()
+  // Customer 16 is the first outside the EU.
+  await open(page, server, '/customers/16', 'support')
+  await expect(heading(page, 'Page not found')).toBeVisible()
+})
+
+test('the whole form works from the keyboard', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products/new')
+  const name = textbox(page, /^Name/)
+  await name.focus()
+  await page.keyboard.type('Ash stool')
+  await field(page, 'Status').focus()
+  await page.keyboard.type('Live')
+  await textbox(page, /^Price(?! currency)/).focus()
+  await page.keyboard.type('3')
+  await page.getByRole('combobox', { name: 'Price currency' }).focus()
+  await page.keyboard.type('EUR')
+  await tab(page, /Details/).focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await textbox(page, /^Stock/).focus()
+  await page.keyboard.type('7')
+
+  await page.keyboard.press('Enter')
+
+  await expect(heading(page, 'Ash stool')).toBeVisible()
+  expect((await record(page, ownServer, 129)).stock?.value).toBe('7')
+})
+
+test('the heading takes focus when the form arrives after the record', async ({ page }) => {
+  await open(page, process.env.E2E_OPEN_URL as string, '/products')
+  await page.route('**/resources/products/form', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await route.continue()
+  })
+
+  await page.getByRole('table').getByRole('link').first().click()
+
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})
+
+test('a price and its currency share their row, inside the window', async ({ page }) => {
+  await open(page, process.env.E2E_OPEN_URL as string, '/products/new')
+  const price = textbox(page, /^Price(?! currency)/)
+  const currency = page.getByRole('combobox', { name: 'Price currency' })
+
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    const amount = (await price.boundingBox())!
+    const code = (await currency.boundingBox())!
+
+    expect(amount.width, `amount at ${width}`).toBeGreaterThan(code.width)
+    expect(code.x, `overlap at ${width}`).toBeGreaterThanOrEqual(amount.x + amount.width)
+    expect(code.x + code.width, `edge at ${width}`).toBeLessThanOrEqual(width)
+  }
+})
