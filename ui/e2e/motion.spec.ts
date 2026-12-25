@@ -97,3 +97,26 @@ test('a menu closed while it opens goes away', async ({ page }) => {
   await expect(menu(page)).toHaveCount(0)
   await expect(user(page)).toBeFocused()
 })
+
+test('icons stay in place while the sidebar folds', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await signIn(page, 'admin')
+  await page.goto('/admin/products')
+  const icon = page.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: /Products/ }).locator('svg')
+  await expect(icon).toBeVisible()
+
+  const places = await icon.evaluate(async (svg) => {
+    const seen = [svg.getBoundingClientRect().x]
+    document.querySelector<HTMLElement>('header button:not([aria-haspopup])')?.click()
+    for (const until = performance.now() + 400; performance.now() < until; ) {
+      await new Promise(requestAnimationFrame)
+      seen.push(svg.getBoundingClientRect().x)
+    }
+
+    return seen
+  })
+
+  expect(places.length).toBeGreaterThan(3)
+  expect(Math.max(...places) - Math.min(...places)).toBeLessThan(1)
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+})
