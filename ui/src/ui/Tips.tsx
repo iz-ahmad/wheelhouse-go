@@ -61,7 +61,8 @@ export function Tips() {
     on('focusout', hide)
     on('pointerdown', hide)
     on('keydown', (event) => event.key === 'Escape' && hide())
-    on('scroll', hide, true)
+    // Reaching something with the keyboard scrolls to it.
+    on('scroll', () => (shown?.isConnected && shown.matches(':focus-visible') ? place(tip, shown) : hide()), true)
 
     return () => {
       clearTimeout(timer)
@@ -81,6 +82,9 @@ export function Tips() {
 }
 
 function place(tip: HTMLElement, owner: Element) {
+  // Measured from the corner: where the last one stood could squeeze this one.
+  tip.style.left = '0'
+  tip.style.top = '0'
   const at = owner.getBoundingClientRect()
   const { width, height } = tip.getBoundingClientRect()
   const room = { x: document.documentElement.clientWidth, y: document.documentElement.clientHeight }
