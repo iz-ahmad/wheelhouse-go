@@ -153,3 +153,20 @@ export function useCheck(slug: string, key?: string) {
     }
   }
 }
+
+export function useOptions(slug: string, field: string, search: string, enabled: boolean) {
+  const api = useApi()
+
+  return useQuery({
+    // An answer is kept under its own search, so a late one replaces nothing.
+    queryKey: ['options', slug, field, search],
+    enabled,
+    queryFn: ({ signal }) =>
+      api.get('/resources/{resource}/options/{field}', {
+        params: { resource: slug, field },
+        query: search === '' ? {} : { search },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  })
+}
