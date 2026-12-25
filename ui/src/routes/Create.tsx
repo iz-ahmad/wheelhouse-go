@@ -7,6 +7,7 @@ import { inSentence } from '../form/words'
 import { m } from '../messages'
 import { useCrumb, useHeading } from '../shell/context'
 import { useNotice } from '../shell/Notices'
+import { release } from '../shell/unsaved'
 import { Button } from '../ui/Button'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
@@ -68,6 +69,7 @@ export default function CreatePage({ slug, locale }: { slug: string; locale: str
         save={async (values, another) => {
           const { key } = await create.mutateAsync(values)
           if (!another) {
+            release()
             navigate(`/${slug}/${encodeURIComponent(key)}`)
           }
           notice(m('created', { name: singular }))
