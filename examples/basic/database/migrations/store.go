@@ -19,7 +19,7 @@ func createStore(ctx context.Context) error {
 	if err := schema.Create(ctx, "products", func(t *schema.Blueprint) {
 		t.ID()
 		t.String("name")
-		t.BigInteger("category_id").Nullable().Index()
+		t.ForeignID("category_id").Nullable().Index().Constrained()
 		t.String("status").Nullable()
 		t.BigInteger("price_amount").Nullable()
 		t.String("price_currency").Nullable()
