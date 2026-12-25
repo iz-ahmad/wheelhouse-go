@@ -13,6 +13,7 @@ import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
 import { release } from '../shell/unsaved'
 import { Button, buttonClass } from '../ui/Button'
+import { PageSkeleton } from '../ui/Skeleton'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
 
@@ -66,7 +67,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
         action={<Button onClick={() => void Promise.all([record.refetch(), form.refetch()])}>{m('retry')}</Button>}
       />
     ) : (
-      <output>{m('loading')}</output>
+      <PageSkeleton />
     )
   }
 
@@ -93,9 +94,9 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 ref={heading} tabIndex={-1} className="min-w-0 grow text-xl font-semibold wrap-anywhere">
+    <div className="flex max-w-5xl flex-col gap-5">
+      <div className="flex min-h-9 flex-wrap items-center gap-3">
+        <h1 ref={heading} tabIndex={-1} className="title min-w-0 grow">
           {record.data.title}
         </h1>
         {record.data.can_delete && (
