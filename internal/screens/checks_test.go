@@ -1,6 +1,8 @@
 package screens_test
 
 import (
+	"database/sql"
+	"database/sql/driver"
 	"reflect"
 	"slices"
 	"strings"
@@ -205,4 +207,84 @@ func TestExceptTakesEveryNameOfWhatItHides(t *testing.T) {
 		}
 	}
 	refused(t, resource.Of[testapp.Product]().Only("name").Except("name"), "Except: it has no columns left.")
+}
+
+type floatTotal struct {
+	model.Model
+	ID    int64
+	Name  string
+	Total sql.NullFloat64
+}
+
+type floatMoney struct{ resource.Base[floatTotal] }
+
+func (floatMoney) Table() []column.Column {
+	return []column.Column{column.Money("total").Currency("EUR")}
+}
+
+type wrongTone struct{ resource.Base[testapp.Product] }
+
+func (wrongTone) Table() []column.Column {
+	return []column.Column{column.Badge("status").Tones(map[any]column.Tone{testapp.Live: "green"})}
+}
+
+func TestMoneyAndTonesAreChecked(t *testing.T) {
+	t.Parallel()
+
+	refused(t, floatMoney{},
+		`column.Money("total") needs a money struct or an integer, but Total is a sql.NullFloat64.`)
+	refused(t, wrongTone{},
+		`column.Badge("status") has the tone "green". Use column.Neutral, Positive, Warning, Negative or Info.`)
+}
+
+type nilPolicy struct{ resource.Base[testapp.Tag] }
+
+func (nilPolicy) Policy() policy.Policy {
+	var none *policy.For[testapp.User, testapp.Tag]
+
+	return none
+}
+
+type nilBase struct{ *resource.Base[testapp.Tag] }
+
+func TestANilPointerIsReportedNotAPanic(t *testing.T) {
+	t.Parallel()
+
+	refused(t, nilPolicy{}, "Policy returns nil. Return a policy, or remove the method.")
+	refused(t, nilBase{}, "Config.Resources[0] (screens_test.nilBase): it embeds a resource through a nil pointer. Embed resource.Base by value, not *resource.Base.")
+}
+
+type code string
+
+type coded struct {
+	model.Model
+	ID         code
+	CustomerID code
+}
+
+type serial struct{ text string }
+
+func (s serial) Value() (driver.Value, error) { return s.text, nil }
+
+func (s *serial) Scan(src any) error {
+	s.text, _ = src.(string)
+
+	return nil
+}
+
+type serialled struct {
+	model.Model
+	ID    serial
+	Stock int
+}
+
+func TestAKeyOfTheApplicationsOwnType(t *testing.T) {
+	t.Parallel()
+
+	if got := shape(build(t, resource.Of[coded]())[0]); !slices.Equal(got, []string{"id(text)"}) {
+		t.Errorf("a string key type: got %v", got)
+	}
+	if got := shape(build(t, resource.Of[serialled]())[0]); !slices.Equal(got, []string{"id(text)", "stock(number)"}) {
+		t.Errorf("a Valuer key type: got %v", got)
+	}
 }
