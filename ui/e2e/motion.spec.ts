@@ -86,6 +86,8 @@ test('a menu closed while it opens goes away', async ({ page }) => {
   await signIn(page, 'admin')
   await page.goto('/admin/products')
   await user(page).click()
+  // The first open fetches the menu's script, and there is nothing to close before it lands.
+  await expect(menu(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(menu(page)).toHaveCount(0)
 
