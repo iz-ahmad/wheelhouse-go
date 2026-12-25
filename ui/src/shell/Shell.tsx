@@ -6,7 +6,8 @@ import { m } from '../messages'
 import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
 import { Page, type PageContext } from './context'
-import { Notices } from './Notices'
+import { LeaveGuard } from './LeaveGuard'
+import { NoticeArea, Notices } from './Notices'
 import { useOnDemand } from './onDemand'
 import { lastSegment, samePath } from './path'
 import { Brand, Menu } from './Sidebar'
@@ -78,6 +79,7 @@ export function Shell({ config, meta, retried }: Props) {
   return (
     <Page value={page}>
       <Notices>
+        <LeaveGuard />
         <a href="#main" onClick={skip} className="skip-link">
           {m('skip')}
         </a>
@@ -99,6 +101,7 @@ export function Shell({ config, meta, retried }: Props) {
               <UserButton user={meta.user} theme={preferences.theme} onTheme={(theme) => choose({ theme })} notSaved={save.isError} />
             </TopBar>
             <main id="main" tabIndex={-1} className="min-w-0 grow p-4 sm:p-6">
+              <NoticeArea />
               <Suspense fallback={<output>{m('loading')}</output>}>
                 <Switch>
                   <Route path="/">
