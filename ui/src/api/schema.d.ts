@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Describe a resource's form. */
+        get: operations["form"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resources/{resource}/options/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search the records a relationship may point at. */
+        get: operations["options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/records": {
         parameters: {
             query?: never;
@@ -82,8 +116,28 @@ export interface paths {
         /** List a resource's records. */
         get: operations["records"];
         put?: never;
-        post?: never;
+        /** Create a record. */
+        post: operations["create"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resources/{resource}/records/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a record. */
+        get: operations["record"];
+        /** Save a record. */
+        put: operations["update"];
+        post?: never;
+        /** Delete a record. */
+        delete: operations["delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -105,6 +159,10 @@ export interface components {
             /** @description Null when there is none, or the user may not see it. */
             value: null | string;
         };
+        ApiChoice: {
+            label: string;
+            value: string;
+        };
         ApiColumn: {
             help: string;
             /** @enum {string} */
@@ -115,11 +173,22 @@ export interface components {
             since: boolean;
             sortable: boolean;
         };
+        ApiConflict: {
+            current: components["schemas"]["ApiRecordDetail"];
+            message: string;
+        };
         ApiCounts: {
             /** @description Records per resource. */
             counts: {
                 [key: string]: number;
             };
+        };
+        ApiCreated: {
+            key: string;
+        };
+        ApiCurrency: {
+            code: string;
+            decimals: number;
         };
         ApiErrorBody: {
             /** @description What is wrong with each input, on 422. */
@@ -127,6 +196,58 @@ export interface components {
                 [key: string]: string[];
             };
             message: string;
+        };
+        ApiForm: {
+            /** @description Whether the browser may keep what is typed. */
+            drafts: boolean;
+            /** @description In reading order. */
+            fields: components["schemas"]["ApiFormField"][];
+            layout: components["schemas"]["ApiFormNode"];
+            singular: string;
+        };
+        ApiFormField: {
+            /** @description A toggle also offers not set. */
+            blank: boolean;
+            /** @description A toggle offers not set for a new record, which the database then fills. */
+            blank_on_new: boolean;
+            /** @description What an amount may be in; absent for any. */
+            currencies?: components["schemas"]["ApiCurrency"][];
+            /** @description What a new record starts with. */
+            default?: null | string;
+            help: string;
+            /** @enum {string} */
+            kind: "text" | "textarea" | "email" | "number" | "decimal" | "money" | "select" | "toggle" | "date" | "datetime" | "belongs_to";
+            label: string;
+            max?: null | number;
+            min?: null | number;
+            name: string;
+            only_on_create: boolean;
+            /** @description A select's. */
+            options?: components["schemas"]["ApiChoice"][];
+            placeholder: string;
+            read_only: boolean;
+            required: boolean;
+            visible_when?: components["schemas"]["SpecCondition"];
+        };
+        ApiFormNode: {
+            children?: components["schemas"]["ApiFormNode"][];
+            columns?: number;
+            /** @description A field's name. */
+            field?: string;
+            /** @enum {string} */
+            kind: "field" | "stack" | "grid" | "section" | "tabs" | "tab" | "side";
+            title?: string;
+        };
+        ApiFormValue: {
+            /** @description It points at a record the user may not see. */
+            hidden?: boolean;
+            /** @description The related record's title. */
+            label?: string;
+            /** @description Null when the field is empty. */
+            value: null | string;
+        };
+        ApiInputs: {
+            [key: string]: null | string;
         };
         ApiMeta: {
             /** @description What the panel calls itself. */
@@ -151,6 +272,11 @@ export interface components {
             label: string;
             slug: string;
         };
+        ApiOptions: {
+            /** @description Whether a search would find others. */
+            more: boolean;
+            options: components["schemas"]["ApiChoice"][];
+        };
         ApiPreferences: {
             /** @enum {string} */
             sidebar: "open" | "collapsed";
@@ -164,6 +290,18 @@ export interface components {
             };
             key: string;
         };
+        ApiRecordDetail: {
+            can_delete: boolean;
+            can_update: boolean;
+            key: string;
+            title: string;
+            /** @description By input name. */
+            values: {
+                [key: string]: components["schemas"]["ApiFormValue"];
+            };
+            /** @description Sent back as _version with a save. */
+            version: string;
+        };
         ApiRecords: {
             data: components["schemas"]["ApiRecord"][];
             has_more: boolean;
@@ -175,17 +313,30 @@ export interface components {
             total: null | number;
         };
         ApiResource: {
+            can_create: boolean;
+            /** @description Whether a title may link to its record. */
+            can_view: boolean;
             columns: components["schemas"]["ApiColumn"][];
             label: string;
             per_page: number[];
             searchable: boolean;
+            /** @description What one record is called. */
+            singular: string;
             slug: string;
             /** @description The default order: a column, with - in front for descending. */
             sort: string;
         };
         ApiUser: {
             email: string;
+            /** @description Keeps one user's drafts from another's. */
+            id: string;
             name: string;
+        };
+        SpecCondition: {
+            field?: string;
+            of?: components["schemas"]["SpecCondition"][];
+            op?: string;
+            values?: string[];
         };
     };
     responses: never;
@@ -371,6 +522,119 @@ export interface operations {
             };
         };
     };
+    form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiForm"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    options: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A relationship field's name. */
+                field: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     records: {
         parameters: {
             query?: {
@@ -398,6 +662,254 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiRecords"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiInputs"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiCreated"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A record's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiRecordDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A record's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiInputs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiRecordDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiConflict"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A record's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {
