@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const list = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'MPL-2.0', 'Unlicense']
+const list = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'MPL-2.0', 'OFL-1.1', 'Unlicense']
 
 export function allowed(license) {
   return list.includes(license)
@@ -18,6 +18,7 @@ export function identify(text) {
   const flat = text.replace(/\s+/g, ' ')
   if (/Apache License,? Version 2\.0/i.test(flat)) return 'Apache-2.0'
   if (flat.includes('Mozilla Public License Version 2.0')) return 'MPL-2.0'
+  if (flat.includes('SIL Open Font License, Version 1.1')) return 'OFL-1.1'
   if (flat.includes('free and unencumbered software released into the public domain')) return 'Unlicense'
   if (flat.includes('Permission is hereby granted, free of charge')) return 'MIT'
   if (flat.includes('Redistribution and use in source and binary forms')) {

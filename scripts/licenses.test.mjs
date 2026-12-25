@@ -11,6 +11,7 @@ const texts = {
   'BSD-2-Clause': 'Redistribution and use in source and binary forms, with or without\nmodification, are permitted',
   'BSD-3-Clause': 'Redistribution and use in source and binary forms, with or without\nmodification... Neither the name of the\ncopyright holder',
   'MPL-2.0': 'Mozilla Public License Version 2.0',
+  'OFL-1.1': 'This Font Software is licensed under the SIL Open Font License, Version 1.1.',
   Unlicense: 'This is free and unencumbered software released into the public domain.\n\nAnyone is free to copy, modify, publish',
 }
 
