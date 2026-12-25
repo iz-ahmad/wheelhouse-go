@@ -1,0 +1,1 @@
+function e(e,t){let[n=``]=e.split(` `);return!t.startsWith(`en`)||/\p{Lu}/u.test(Array.from(n).slice(1).join(``))?e:e.charAt(0).toLowerCase()+e.slice(1)}export{e as t};
