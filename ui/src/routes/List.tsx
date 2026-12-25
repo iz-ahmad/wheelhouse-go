@@ -29,8 +29,12 @@ export default function List({ slug, items, locale }: Props) {
   const search = useRef<HTMLInputElement>(null)
   const table = useRef<HTMLElement>(null)
 
-  const error = resource.error ?? records.error
-  const status = error instanceof ApiError ? error.status : 0
+  const failure = resource.error ?? records.error
+  const status = failure instanceof ApiError ? failure.status : 0
+  // Rows already on screen outlast a server that can't answer for a while.
+  const passing = status === 0 || status === 429 || status >= 500
+  const kept = failure && passing && resource.data && records.data && !records.isPlaceholderData ? failure : null
+  const error = kept ? null : failure
   const label = resource.data?.label ?? items.find((item) => item.slug === slug)?.label
   const title = status === 403 ? m('denied', { name: label ?? words(slug) }) : status === 404 ? undefined : label
   const heading = useHeading(title)
@@ -53,18 +57,23 @@ export default function List({ slug, items, locale }: Props) {
   const page = records.data
   const none = page !== undefined && page.data.length === 0 && !records.isPlaceholderData
   const waiting = page === undefined || (page.data.length === 0 && records.isPlaceholderData)
-  const plural = lower(label ?? '', locale)
+  const name = label ?? ''
   const emptyTitle =
     state.page > 1
       ? m('pageEmpty')
       : state.search !== ''
-        ? m('noMatch', { name: plural, search: state.search })
-        : m('noneYet', { name: plural })
+        ? m('noMatch', { name, search: state.search })
+        : m('noneYet', { name })
   const range = page && !waiting ? formatRange(page.page, page.per_page, page.data.length, page.total, locale) : ''
   const announcement = error || !resource.data ? '' : none ? emptyTitle : range
   const clear = () => {
     go({ search: '', page: 1 }, true)
     search.current?.focus()
+  }
+  const retry = () => {
+    // The button goes away while the next try runs.
+    heading.current?.focus()
+    void (resource.isError ? resource.refetch() : records.refetch())
   }
 
   return (
@@ -77,22 +86,20 @@ export default function List({ slug, items, locale }: Props) {
       {resource.data?.searchable && (
         <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
       )}
+      {kept && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunken px-3 py-2">
+          <p className="grow">
+            {m('refreshFailed')} {kept.message}
+          </p>
+          <Button onClick={retry}>{m('retry')}</Button>
+        </div>
+      )}
       {error ? (
         <State
           kind="error"
           title={m('listFailed')}
           hint={error.message}
-          action={
-            <Button
-              onClick={() => {
-                // The button goes away while the next try runs.
-                heading.current?.focus()
-                void (resource.isError ? resource.refetch() : records.refetch())
-              }}
-            >
-              {m('retry')}
-            </Button>
-          }
+          action={<Button onClick={retry}>{m('retry')}</Button>}
         />
       ) : !resource.data ? (
         <output>{m('loading')}</output>
@@ -157,12 +164,4 @@ function words(slug: string): string {
   const text = slug.replaceAll('-', ' ')
 
   return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-function lower(label: string, locale: string): string {
-  try {
-    return label.toLocaleLowerCase(locale)
-  } catch {
-    return label.toLocaleLowerCase()
-  }
 }
