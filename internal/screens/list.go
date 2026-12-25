@@ -47,6 +47,8 @@ type Cell struct {
 	// Value is nil when there is none, or when the user may not see it.
 	Value                 *string
 	Label, Tone, Currency string
+	// Decimals is set for an amount that isn't in ISO 4217 minor units.
+	Decimals *int
 	// Translate says the label is the panel's text and not the record's.
 	Translate bool
 }
