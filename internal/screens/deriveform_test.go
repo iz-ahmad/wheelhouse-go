@@ -1,6 +1,7 @@
 package screens_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/field"
+	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -205,6 +207,89 @@ func TestAForeignKeyWithoutAResourceIsLeftOut(t *testing.T) {
 	together := build(t, resource.Of[book](), resource.Of[shelf]())[0]
 	if got := fieldNames(together); !slices.Equal(got, []string{"name", "shelf"}) || together.CreateOff != "" {
 		t.Errorf("got %v, %q", got, together.CreateOff)
+	}
+}
+
+type rawLinks struct {
+	model.Model
+	ID              int64
+	Name            string
+	SubjectType     string
+	SubjectID       int64
+	CommentableType *string
+	CommentableID   *string
+	TeamID          string
+}
+
+func TestADerivedFormNeverOffersARawReference(t *testing.T) {
+	t.Parallel()
+
+	s := build(t, resource.Of[rawLinks]())[0]
+
+	if got := fieldNames(s); !slices.Equal(got, []string{"name"}) {
+		t.Errorf("got %v", got)
+	}
+	for _, column := range []string{"subject_type", "subject_id", "team_id"} {
+		if !strings.Contains(s.CreateOff, column) {
+			t.Errorf("creating: got %q, want %s", s.CreateOff, column)
+		}
+	}
+}
+
+type owned struct {
+	model.Model
+	ID       int64
+	Name     string
+	UserID   int64
+	UserType string
+	User     *testapp.User `model:"belongs_to"`
+}
+
+func TestADerivedFormNamesEachFieldOnce(t *testing.T) {
+	t.Parallel()
+
+	s := build(t, resource.Of[parcel](), resource.Of[status]())[0]
+	if got := fieldNames(s); !slices.Equal(got, []string{"name", "status"}) {
+		t.Errorf("got %v", got)
+	}
+
+	pair := build(t, resource.Of[owned](), resource.Of[testapp.User]())[0]
+	if got := fieldNames(pair); !slices.Contains(got, "user_type") {
+		t.Errorf("a column beside a relationship's key: got %v", got)
+	}
+}
+
+type status struct {
+	model.Model
+	ID   int64
+	Name string
+}
+
+type parcel struct {
+	model.Model
+	ID       int64
+	Name     string
+	Legacy   *string `db:"status"`
+	StatusID *int64
+	Status   *status `model:"belongs_to"`
+}
+
+type parcelForm struct{ resource.Base[parcel] }
+
+func (parcelForm) Form() layout.Node {
+	return layout.Stack(field.Text("status"), field.BelongsTo("status"))
+}
+
+func TestAWrittenFormNamesEachFieldOnce(t *testing.T) {
+	t.Parallel()
+
+	var found problems.List
+	screens.Build([]resource.Resource{parcelForm{}, resource.Of[status]()},
+		screens.Options{UserType: reflect.TypeFor[testapp.User](), AllowAll: true}, &found)
+
+	want := `Form: two fields are named "status". Remove one.`
+	if err := found.Err(); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("got %v, want %q", err, want)
 	}
 }
 
