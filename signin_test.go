@@ -522,3 +522,68 @@ func TestAListenerThatFailsChangesNothing(t *testing.T) {
 
 	enter(client, "ana@example.com", password).AssertReported(down).AssertAuthenticated()
 }
+
+// theirLogin is an application with a route named login of its own.
+var theirLogin = laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+	options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+		route.Get("/login", func(*web.Request) *web.Response { return web.Text("the application's login") }).Name("login")
+		route.Middleware(auth.Session[testapp.User]{}).Get("/host/enter", func(r *web.Request) *web.Response {
+			user, err := model.Query[testapp.User]().Where("email", "=", "ana@example.com").First(r)
+			if err == nil {
+				err = auth.Login(r, &user, false)
+			}
+			if err != nil {
+				return web.Fail(err)
+			}
+
+			return auth.RedirectIntended("/")
+		})
+	}
+})
+
+func TestTheApplicationsLoginPageComesFirst(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, theirLogin)
+	account(t, client, "ana@example.com", true)
+
+	client.WithoutRedirects().Get("/admin/posts?page=2").AssertRedirect("/login")
+	client.Get("/admin/api/v1/meta").AssertUnauthorized()
+	enter(client, "ana@example.com", password).AssertNotFound().AssertGuest()
+	res := client.WithoutRedirects().Get("/host/enter")
+	if to := res.Header.Get("Location"); !strings.HasSuffix(to, "/admin/posts?page=2") {
+		t.Errorf("returned to %q", to)
+	}
+
+	client.WithoutRedirects().Get("/admin/login").AssertRedirect("/admin")
+	client.NewBrowser().WithoutRedirects().Get("/admin/login").AssertRedirect("/login")
+}
+
+func TestOwnSignInUsesThePanelsPage(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, func(cfg *settings) {
+		open(cfg)
+		cfg.OwnSignIn = true
+	}, theirLogin)
+	account(t, client, "ana@example.com", true)
+
+	client.WithoutRedirects().Get("/admin/posts").AssertRedirect("/admin/login")
+	client.Get("/admin/login").AssertOK().AssertSee(`name="password"`)
+	enter(client, "ana@example.com", password).AssertRedirect("/admin/posts").AssertAuthenticated()
+}
+
+func TestARequestGuardKeepsTheNotice(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, withMiddleware(func(m *laravel.Middleware) {
+		m.Web.Append(auth.Via(func(*web.Request) (*testapp.User, error) { return nil, nil }).Optional())
+	}))
+	account(t, client, "ana@example.com", true)
+
+	res := client.WithoutRedirects().Get("/admin")
+	res.AssertUnauthorized().AssertSee("Sign in to the application to open this panel.")
+	secured(t, res)
+	client.Get("/admin/login").AssertNotFound()
+	enter(client, "ana@example.com", password).AssertNotFound().AssertGuest()
+}
