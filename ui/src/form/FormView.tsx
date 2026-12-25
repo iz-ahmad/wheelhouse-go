@@ -17,6 +17,7 @@ import { merge } from './merge'
 import { ReadRow } from './ReadRow'
 import { ReadValue } from './ReadValue'
 import { useDraft } from './useDraft'
+import { changes } from './draft'
 import { inputNames, isDirty, payload, reduce, sameValue, start, type Values } from './state'
 import { initialValues } from './values'
 
@@ -124,6 +125,10 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   }
 
   const change = (name: string, value: string) => {
+    // What a save sends is what the form shows when it answers.
+    if (running.current) {
+      return
+    }
     if (checking.current?.name === name) {
       checking.current.controller.abort()
     }
@@ -181,7 +186,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
       return
     }
     setClash({ theirs, mine: merged.values, names, values, restoring })
-    void fetchConflict()
+    void fetchConflict().then((arrived) => arrived || setFailure(m('conflictUnavailable')))
   }
 
   const shownAs = (values: Values, label: (name: string) => string | undefined): RecordDetail['values'] =>
@@ -194,11 +199,11 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
 
   const restore = () => {
     const kept = draft.offered
-    if (!kept) return
+    if (!kept || running.current) return
     const inputs = new Set(form.fields.flatMap(inputNames))
     const known = (values: Values) => Object.fromEntries(Object.entries(values).filter(([name]) => inputs.has(name)))
     // What was typed since the page opened stays.
-    const typed = Object.fromEntries(Object.entries(state.values).filter(([name, value]) => !sameValue(value, state.base[name])))
+    const typed = changes(state.base, state.values, together).values
     const mine = { ...state.base, ...known(kept.values), ...typed }
     const labels = kept.labels ?? {}
     setPicked((now) => ({
@@ -390,6 +395,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
               </Link>
             </>
           )}
+          {busy && <output className="self-center text-muted">{m('saving')}</output>}
           {draft.saved && <span className="self-center text-muted">{m('draftSaved')}</span>}
         </div>
       </div>
