@@ -58,7 +58,7 @@ export default function Picker({ slug, field, value, trigger, face, triggerRef, 
         <Combobox.Positioner align="start" sideOffset={4} className="z-20">
           <Combobox.Popup
             aria-label={field.label}
-            className="flex w-(--anchor-width) max-w-[calc(100vw-1rem)] min-w-56 flex-col rounded-md border border-line bg-page shadow-lg"
+            className="menu pop flex w-(--anchor-width) max-w-[calc(100vw-1rem)] min-w-56 flex-col"
           >
             <Combobox.Input
               aria-label={m('searchFor', { name: field.label })}
@@ -73,7 +73,7 @@ export default function Picker({ slug, field, value, trigger, face, triggerRef, 
                 <Combobox.Item
                   key={option.value}
                   value={option}
-                  className="flex min-h-8 cursor-pointer items-center rounded-md px-2 wrap-anywhere data-highlighted:bg-sunken data-selected:font-semibold"
+                  className="menu-item wrap-anywhere data-selected:font-semibold"
                 >
                   {option.label}
                 </Combobox.Item>
