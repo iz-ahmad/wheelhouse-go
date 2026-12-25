@@ -28,6 +28,33 @@ type Value struct {
 // A money struct's currency is a second input, beside the amount.
 func currencyName(f Field) string { return f.Name + "_currency" }
 
+// Choice is one of a select's options.
+type Choice struct {
+	Value, Label string
+	// Translate says the label is the panel's text.
+	Translate bool
+}
+
+// Choices are what a select offers.
+func (f Field) Choices() []Choice {
+	var choices []Choice
+	for _, value := range texts(f.Options) {
+		label, translate := said(f.Labels, value, value)
+		choices = append(choices, Choice{Value: value, Label: label, Translate: translate})
+	}
+
+	return choices
+}
+
+// Starts is what a new record's input holds, or nil for empty.
+func (f Field) Starts() *string {
+	if f.Default == nil {
+		return nil
+	}
+
+	return canonical(plain(reflect.ValueOf(f.Default)))
+}
+
 // Values is what a record, a struct value, has for each input of the form.
 func (s *Screen) Values(record reflect.Value) map[string]Value {
 	values := map[string]Value{}
