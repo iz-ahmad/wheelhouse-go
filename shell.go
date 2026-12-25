@@ -59,6 +59,8 @@ type pageSettings struct {
 	Messages map[string]string `json:"messages"`
 	SignIn   string            `json:"signIn"`
 	SignOut  string            `json:"signOut"`
+	// NoticeFor is in milliseconds, and 0 keeps a notice open.
+	NoticeFor int64 `json:"noticeFor"`
 }
 
 // base is what a page takes from the request.
@@ -97,15 +99,16 @@ func linksTo(path string, entry assets.Entry) links {
 
 func (p *Panel[U]) shell(r *web.Request) *web.Response {
 	settings, err := json.Marshal(pageSettings{
-		Path:     p.cfg.Path,
-		APIBase:  p.cfg.Path + "/api/v1",
-		Brand:    p.cfg.Brand.Name,
-		Logo:     p.cfg.Brand.Logo,
-		DarkLogo: p.cfg.Brand.DarkLogo,
-		Locale:   strings.ReplaceAll(lang.Locale(r), "_", "-"),
-		Messages: messages.For(r),
-		SignIn:   p.gate.signInPath(r),
-		SignOut:  p.gate.signOutPath(),
+		NoticeFor: p.cfg.Notices.stay().Milliseconds(),
+		Path:      p.cfg.Path,
+		APIBase:   p.cfg.Path + "/api/v1",
+		Brand:     p.cfg.Brand.Name,
+		Logo:      p.cfg.Brand.Logo,
+		DarkLogo:  p.cfg.Brand.DarkLogo,
+		Locale:    strings.ReplaceAll(lang.Locale(r), "_", "-"),
+		Messages:  messages.For(r),
+		SignIn:    p.gate.signInPath(r),
+		SignOut:   p.gate.signOutPath(),
 	})
 	if err != nil {
 		return web.Fail(err)
