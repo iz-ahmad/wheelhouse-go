@@ -38,3 +38,15 @@ test('a new build is loaded by its new name', async ({ page, problems }) => {
     await server.stop()
   }
 })
+
+test('English text loads one font file, from the panel', async ({ page }) => {
+  const fonts: string[] = []
+  page.on('request', (request) => request.resourceType() === 'font' && fonts.push(request.url()))
+  await signIn(page, 'admin')
+  await page.goto('/admin/products')
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fonts.check('14px "Inter Variable"', 'Products'))).toBe(true)
+
+  expect(new Set(fonts).size).toBe(1)
+  expect(fonts[0]).toMatch(new RegExp(`^${new URL(page.url()).origin}/admin/assets/inter-latin-wght-normal-`))
+})
