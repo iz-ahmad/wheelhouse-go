@@ -42,14 +42,14 @@ export function Cell({ column, cell, locale, now }: Props) {
 
       return (
         <span className="inline-flex items-center gap-1.5">
-          <Drawn aria-hidden="true" className="size-4" />
+          <Drawn aria-hidden="true" className={`size-4 ${yes ? 'text-positive' : 'text-muted'}`} />
           {m(yes ? 'yes' : 'no')}
         </span>
       )
     }
     case 'badge':
       return (
-        <span className={`inline-block max-w-48 truncate rounded-full px-2 align-middle text-xs font-semibold leading-5 ${tones[cell?.tone ?? 'neutral']}`}>
+        <span className={`inline-block max-w-48 truncate badge ${tones[cell?.tone ?? 'neutral']}`}>
           {cell?.label || value}
         </span>
       )
