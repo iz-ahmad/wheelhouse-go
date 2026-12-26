@@ -72,6 +72,25 @@ jobs:
         if: steps.test.outcome == 'failure' && matrix.ref == 'latest'
         run: exit 1
 
+  tutorial:
+    name: tutorial, newest application
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+          cache: false
+      - name: Follow docs/first-resource.md
+        env:
+          WHEELHOUSE_TUTORIAL: "1"
+          WHEELHOUSE_TUTORIAL_SKELETON: origin/HEAD
+        run: go test -count=1 -timeout 8m -run TestTheTutorial -v ./internal/tutorial
+
   browsers:
     name: browsers, Laravel Go ${{ matrix.ref }}
     runs-on: ubuntu-24.04
