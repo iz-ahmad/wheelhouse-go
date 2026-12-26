@@ -52,6 +52,8 @@ func (b builder) screen() *Screen {
 	if b.model.Key.Secret {
 		b.add(fmt.Sprintf("its key %q holds a secret, so the panel can't list it.", b.model.Key.Name), "Use a key that isn't one.")
 	}
+	_, s.Written.Table = b.resource.(tabled)
+	_, s.Written.Form = b.resource.(formed)
 	s.Sort = b.sort(s.Sort)
 	s.Columns = b.columns()
 

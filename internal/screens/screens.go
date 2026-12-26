@@ -40,6 +40,9 @@ type Screen struct {
 	Form *Form
 	// CreateOff is why nothing can be created, or empty.
 	CreateOff string
+	// Written says which screens the resource wrote, rather than leaving them
+	// to be derived.
+	Written struct{ Table, Form bool }
 
 	allowAll bool
 }
@@ -56,6 +59,30 @@ type Column struct {
 	Relation *meta.Relation
 	// Related is the first resource of the related model, if there is one.
 	Related *Screen
+}
+
+// Omission is a column no derived screen shows.
+type Omission struct{ Column, Why string }
+
+// LeftOut names the columns that are never derived, and why.
+func (s *Screen) LeftOut() []Omission {
+	var out []Omission
+	for _, c := range s.Model.Columns {
+		why := ""
+		switch {
+		case c.Secret:
+			why = "secret"
+		case c.Hidden:
+			why = `json:"-"`
+		case c.Family == meta.Other && c.Name != s.Model.Key.Name:
+			why = "unsupported type"
+		default:
+			continue
+		}
+		out = append(out, Omission{Column: c.Name, Why: why})
+	}
+
+	return out
 }
 
 // Options is what the panel's settings say about every resource.
