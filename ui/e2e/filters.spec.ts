@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, expectAccessible, shot, signIn } from './fixtures'
+import { expect, expectAccessible, settled, shot, signIn } from './fixtures'
 import { now, test } from './frozen'
 
 const rows = (page: Page) => page.getByRole('table').locator('tbody').getByRole('row')
@@ -88,6 +88,57 @@ test('a press isn’t lost when the panel arrives in the middle of it', async ({
   await page.waitForTimeout(300)
   await page.mouse.up()
 
+  await expect(panel(page)).toBeVisible()
+})
+
+test('focus stays on the button when the panel takes its place', async ({ page }) => {
+  // React draws in a later task, which this holds back until the button has
+  // focus: a focus that comes after the script, but before the swap.
+  await page.addInitScript(() => {
+    const port = MessagePort.prototype
+    const post = port.postMessage
+    const channel = window.MessageChannel
+    const held: (() => void)[] = []
+    let draw: ((event: MessageEvent) => void) | null = null
+    window.MessageChannel = class extends channel {
+      constructor() {
+        super()
+        const from = this.port1
+        const to = this.port2
+        to.postMessage = (message: unknown) => {
+          if (!('slow' in window)) return post.call(to, message)
+          draw = from.onmessage as typeof draw
+          held.push(() => draw?.(new MessageEvent('message')))
+        }
+      }
+    }
+    addEventListener(
+      'focusin',
+      () => {
+        for (const run of held.splice(0)) run()
+        Reflect.deleteProperty(window, 'slow')
+      },
+      true,
+    )
+  })
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/FilterPanel-*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  await page.evaluate(() => Object.assign(window, { slow: true }))
+  const arrived = page.waitForResponse('**/FilterPanel-*.js')
+  release()
+  await arrived
+  await page.waitForTimeout(300)
+
+  await filtersButton(page).focus()
+
+  await expect(filtersButton(page)).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(panel(page)).toBeVisible()
 })
 
@@ -182,6 +233,8 @@ test('a category is picked by name and named after a reload', async ({ page }) =
   await open(page)
   await show(page)
   await group(page, 'Category').getByRole('combobox', { name: 'Choose Category' }).click()
+  // Clicked while it is still being placed, the option would be scrolled to.
+  await settled(page)
   await page.getByRole('option', { name: 'Kitchen' }).click()
 
   await expect(group(page, 'Category').getByRole('checkbox', { name: 'Kitchen' })).toBeChecked()
