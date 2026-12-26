@@ -256,45 +256,56 @@ func (b builder) tieField(f spec.Field, built []*Screen) (Field, bool) {
 }
 
 func (b builder) tieRelation(tied *Field, built []*Screen) bool {
-	source := call(tied.Field)
-	r, ok := b.model.Relation(tied.Name)
+	relation, related, ok := b.relation("Form", call(tied.Field), tied.Name, built)
+	if !ok {
+		return false
+	}
+	tied.Column, _ = b.model.Column(relation.ForeignKey)
+	tied.Relation, tied.Related = &relation, related
+
+	return true
+}
+
+// relation finds a belongs_to relationship and the resource of its model, which
+// a picker needs. from and call name what asks, for the messages.
+func (b builder) relation(from, call, name string, built []*Screen) (meta.Relation, *Screen, bool) {
+	none := func() (meta.Relation, *Screen, bool) { return meta.Relation{}, nil, false }
+	r, ok := b.model.Relation(name)
 	switch {
 	case !ok:
-		b.unknown("Form", tied.Name, b.model.Type, "relationship", b.belongsTo())
+		b.unknown(from, name, b.model.Type, "relationship", b.belongsTo())
 
-		return false
+		return none()
 	case r.Kind != meta.BelongsTo:
-		b.add(fmt.Sprintf("Form: %s is a %s relationship, and only belongs_to is supported.", source, r.Kind), "")
+		b.add(fmt.Sprintf("%s: %s is a %s relationship, and only belongs_to is supported.", from, call, r.Kind), "")
 
-		return false
+		return none()
 	}
 	related, err := meta.Of(r.Related)
 	if err != nil {
-		b.add(fmt.Sprintf("Form: %s.", reason(err)), "Fix the model's struct.")
+		b.add(fmt.Sprintf("%s: %s.", from, reason(err)), "Fix the model's struct.")
 
-		return false
+		return none()
 	}
-	if !b.joins("Form", r, related) {
-		return false
+	if !b.joins(from, r, related) {
+		return none()
 	}
 	at := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Type == r.Related })
 	if at < 0 {
 		if other := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Table == related.Table }); other >= 0 {
-			b.add(fmt.Sprintf("Form: %s reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
-				source, related.Table, related.Type, built[other].Model.Type),
+			b.add(fmt.Sprintf("%s: %s reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
+				from, call, related.Table, related.Type, built[other].Model.Type),
 				fmt.Sprintf("Point the relationship at %s.", built[other].Model.Type))
 
-			return false
+			return none()
 		}
-		b.add(fmt.Sprintf("Form: %s needs a resource for %s, whose policy decides what can be picked.", source, r.Related),
+		b.add(fmt.Sprintf("%s: %s needs a resource for %s, whose policy decides what can be picked.", from, call, r.Related),
 			fmt.Sprintf("Add resource.Of[%s]() to Config.Resources.", r.Related))
 
-		return false
+		return none()
 	}
-	tied.Column, _ = b.model.Column(r.ForeignKey)
-	tied.Relation, tied.Related = &r, built[at]
 
-	return true
+	return r, built[at], true
 }
 
 // Whether the kind of field can edit the column.
