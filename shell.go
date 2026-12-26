@@ -27,6 +27,7 @@ type page struct {
 	SignIn              *signInFields
 	SignedInAs, SignOut string
 	SignInAgain         string
+	Status              string
 }
 
 // frame is how the panel's own pages look.

@@ -93,6 +93,8 @@ func (p *Panel[U]) signInPage(r *web.Request) *web.Response {
 
 	view := p.frame().page(r)
 	view.Title = lang.Get(r, "Sign in") + " · " + p.cfg.Brand.Name
+	// Such as why a two-factor challenge sent the person back here.
+	view.Status, _ = r.Session().Value[string]("status")
 	view.SignIn = &signInFields{
 		Action: p.cfg.Path + "/login", Label: lang.Get(r, heading(p.gate.door.Username)),
 		Email: p.gate.door.Username == "email", Remember: p.gate.door.Remember,
