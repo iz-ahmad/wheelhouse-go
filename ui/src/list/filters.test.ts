@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { chipText, forApi, type Preset, readRange, writeRange } from './filters'
+import { chipText, forApi, mayBeNumber, type Preset, readNumber, readRange, writeNumber, writeRange } from './filters'
 
 const offered: Parameters<typeof forApi>[1] = [
   { name: 'status', label: 'Status', kind: 'select' },
@@ -134,5 +134,27 @@ describe('chipText', () => {
 
   it('takes the value the server used among several', () => {
     expect(said('price', [{ value: '1..2', label: '' }], ['1..2', 'soon'])).toBe('Price: €1.00 – €2.00')
+  })
+})
+
+describe('numbers as they are typed', () => {
+  it('takes the decimal separator of the language', () => {
+    expect(readNumber('17.5', '.')).toBe('17.5')
+    expect(readNumber('17,50', ',')).toBe('17.50')
+    expect(readNumber('-3', ',')).toBe('-3')
+    expect(writeNumber('17.50', ',')).toBe('17,50')
+  })
+
+  it('refuses what could be read two ways, or none', () => {
+    for (const [text, separator] of [['1,000', '.'], ['1.000', ','], ['17,', ','], ['', '.'], ['1e3', '.']] as const) {
+      expect(readNumber(text, separator)).toBeUndefined()
+    }
+  })
+
+  it('lets a number be half typed', () => {
+    expect(mayBeNumber('-', '.')).toBe(true)
+    expect(mayBeNumber('17,', ',')).toBe(true)
+    expect(mayBeNumber('17,', '.')).toBe(false)
+    expect(mayBeNumber('17e', '.')).toBe(false)
   })
 })
