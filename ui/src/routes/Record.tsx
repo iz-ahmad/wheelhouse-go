@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2Icon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { ApiError } from '../api/client'
 import { type NavigationItem, useCheck, useDelete, useFormSchema, useRecord, useSave } from '../api/queries'
@@ -41,6 +41,9 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
   // Undefined until first asked for, so that closing can hand focus back.
   const [asking, setAsking] = useState<boolean>()
+  const closed = useRef<() => void>(undefined)
+  // Leaving the page takes the question with it.
+  useEffect(() => () => closed.current?.(), [])
 
   const failure = record.error ?? form.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -73,7 +76,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
 
   const { singular } = form.data
   const destroy = async () => {
-    if (remove.isPending) {
+    if (remove.isPending || remove.isSuccess) {
       return
     }
     try {
@@ -84,6 +87,13 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
     }
     const storage = browserStorage()
     if (draftKey && storage) removeDraft(storage, draftKey)
+    if (here()) {
+      // The question moves out before the list takes the page.
+      await new Promise<void>((resolve) => {
+        closed.current = resolve
+        setAsking(false)
+      })
+    }
     // Someone who has moved on stays where they are.
     if (here()) {
       release()
@@ -150,6 +160,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
           failure={remove.error?.message}
           onCancel={() => setAsking(false)}
           onConfirm={() => void destroy()}
+          onClosed={() => closed.current?.()}
         />
       )}
     </div>
