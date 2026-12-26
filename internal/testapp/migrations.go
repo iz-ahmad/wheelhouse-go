@@ -77,5 +77,60 @@ func migrations() []db.Migration {
 				}),
 			)
 		},
+	}, {
+		Name: "2026_12_25_000000_create_write_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "offers", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.BigInteger("price_amount").Nullable()
+					t.String("price_currency")
+				}),
+				schema.Create(ctx, "orders", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("total")
+				}),
+				schema.Create(ctx, "shipments", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("order_id")
+				}),
+				schema.Create(ctx, "codes", func(t *schema.Blueprint) {
+					t.String("id").Primary()
+					t.String("name")
+				}),
+				schema.Create(ctx, "parts", func(t *schema.Blueprint) {
+					t.ID()
+					t.ForeignID("category_id").Constrained()
+					t.String("name")
+					t.BigInteger("qty")
+					t.Check("parts_qty_check", "qty >= 0")
+				}),
+				schema.Create(ctx, "widgets", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name").Unique()
+					t.Boolean("active").Default(true)
+					t.Integer("rank").Default(7)
+				}),
+				schema.Create(ctx, "meetings", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.Text("note").Nullable()
+					t.Timestamp("starts_at").Nullable()
+					t.Double("ratio").Nullable()
+					t.Integer("seats")
+					t.Integer("fee_amount")
+					t.String("fee_currency")
+					t.Boolean("online").Nullable()
+					t.BigInteger("deposit").Nullable()
+					t.String("alias").Nullable()
+				}),
+				schema.Create(ctx, "gadgets", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.String("trail")
+				}),
+			)
+		},
 	}}
 }

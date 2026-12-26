@@ -14,6 +14,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/conditions"
+	"github.com/iz-ahmad/wheelhouse-go/internal/forms"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
@@ -24,6 +25,8 @@ import (
 type Form struct {
 	Root   spec.Node
 	Fields []Field
+
+	create, update *forms.Form
 }
 
 // Field is an input, tied to the model's fields.
@@ -113,6 +116,15 @@ func (b builder) form(s *Screen, built []*Screen) {
 	}
 	form.Root = root
 	s.Form = form
+	for creating, checks := range map[bool]**forms.Form{true: &form.create, false: &form.update} {
+		built, err := s.inputs(form, creating)
+		if err != nil {
+			b.add("Form: "+reason(err)+".", "")
+
+			return
+		}
+		*checks = built
+	}
 	s.CreateOff = b.createOff(form, !ok)
 }
 

@@ -21,6 +21,8 @@ type Field struct {
 	Name  string
 	Label string
 	Type  reflect.Type
+	// Named, when set, is the label for this request's messages.
+	Named func(r *web.Request) string
 	Rules func(r *web.Request) []validation.Rule
 }
 
@@ -72,6 +74,14 @@ func (f *Form) Validate(r *web.Request, hidden ...string) (map[string]any, error
 	}
 	// A wrong type fails binding even without rules.
 	r.Transform(func(key string, value any) any {
+		// No database takes these in text. Nothing left is nothing sent.
+		if text, ok := value.(string); ok {
+			if kept := strings.ReplaceAll(strings.ToValidUTF8(text, ""), "\x00", ""); kept == "" {
+				value = nil
+			} else {
+				value = kept
+			}
+		}
 		name, below, nested := strings.Cut(key, ".")
 		typ, hidden := hide[name]
 		switch {
@@ -145,5 +155,10 @@ func (c check) FieldSpec() (ptr any, rules []validation.Rule, label, invalid str
 		rules = c.field.Rules(c.request)
 	}
 
-	return c.target, rules, c.field.Label, ""
+	label = c.field.Label
+	if c.field.Named != nil {
+		label = c.field.Named(c.request)
+	}
+
+	return c.target, rules, label, ""
 }

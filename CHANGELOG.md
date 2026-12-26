@@ -22,6 +22,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - `column.Money(…).Cents()` for amounts stored as `number.Cents` reads them.
 - Forms (`field`, `layout`, `cond`), written or derived from the model and checked at startup. The panel doesn't show them yet.
 - `View`, `Create`, `Update` and `Delete` abilities on policies, and `resource.Meta`'s `Singular` and `NoDrafts`.
+- The record API: a resource's form, reading, creating, saving and deleting a record, live validation, and the records a relationship may point at. The panel's pages don't use it yet.
 - The list API: a resource's columns and records, searched, sorted and paged within the policy's scope, with counts for the menu.
 - The user's theme and sidebar choice, kept in a cookie.
 - `Config.Brand` takes an accent color, logos and a favicon.

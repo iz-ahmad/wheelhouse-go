@@ -46,9 +46,16 @@ func run() error {
 		if op.Request != nil {
 			context.AddReqStructure(op.Request)
 		}
+		if op.Body != nil {
+			context.AddReqStructure(op.Body)
+		}
 		context.AddRespStructure(op.Response, openapi.WithHTTPStatus(op.Status))
 		for _, status := range append([]int{http.StatusUnauthorized, http.StatusForbidden}, op.Errors...) {
-			context.AddRespStructure(api.ErrorBody{}, openapi.WithHTTPStatus(status))
+			var body any = api.ErrorBody{}
+			if status == http.StatusConflict {
+				body = api.Conflict{}
+			}
+			context.AddRespStructure(body, openapi.WithHTTPStatus(status))
 		}
 		if err := reflector.AddOperation(context); err != nil {
 			return err

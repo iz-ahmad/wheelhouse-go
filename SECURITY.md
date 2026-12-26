@@ -17,7 +17,7 @@ Every secure default is listed here with the test that proves it.
 | An ability that fails is a server error, never access | `TestAnAbilityThatFailsIsAServerError` |
 | Every page and API response the panel answers has a strict Content Security Policy with its own nonce, and can't be framed (requests the framework rejects first, such as a failed CSRF check, carry the framework's headers) | `TestCanAccessDecidesWhoOpensThePanel`, `TestEveryResponseHasItsOwnNonce` |
 | Panel pages and API responses are never cached (`no-store`) | `TestCanAccessDecidesWhoOpensThePanel` |
-| Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused` |
+| Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused`, `TestWritesNeedTheSameSite` |
 | The panel closes if its middleware was removed or CSRF excludes it | `TestAPanelWithoutItsMiddlewareServesNothing`, `TestExcludingThePanelFromCSRFStopsItsWrites` |
 | Source maps are never served | `TestNothingElseIsServed` |
 | The panel closes if the web group signs in another user type by session | `TestAPanelCantShareTheSessionWithAnotherUserType` |
@@ -41,6 +41,16 @@ Every secure default is listed here with the test that proves it.
 | Search is literal, cleaned and limited, and the sort and page size come from a list | `TestSearchIsLiteralAndIgnoresCase`, `TestSearchSurvivesBrokenText`, `TestALongSearchIsRefused`, `TestAnUnknownSortUsesTheDefault`, `TestAnOldLinkStillOpens` |
 | The preferences cookie is encrypted and `HttpOnly`, only known values are read, and another site can't change it | `TestPreferences`, `TestACookieThatIsNotOursMeansTheDefaults`, `TestAnotherSiteCantChangePreferences` |
 | Brand images are paths on this site, and the accent is a color | `TestImagesMustBeOnThisSite`, `TestABadAccentStopsStartup` |
+| Reading, saving and deleting a record start from the policy's scope, and a record outside it answers 404 | `TestARecordOutsideTheScopeIs404Everywhere` |
+| A save can't move a record out of what the user may see | `TestARecordCantLeaveTheScope`, `TestASaveThatWouldHideTheRecordIsRolledBack` |
+| An amount is checked against its currency and its column, however a stored currency is written | `TestMoneyIsCheckedInAnyStoredCurrency` |
+| Only the form's fields are written; keys, timestamps and read-only fields sent anyway are ignored | `TestOnlyFormFieldsAreWritten` |
+| Editing a record needs `View` as well as `Update` | `TestEachOperationAsksItsOwnAbility` |
+| A save of a record changed since it was read is refused | `TestAStaleWriteIsRefused`, `TestOfEightWritersOneWins` |
+| What the database refuses is answered in the panel's words, never its own | `TestWhatTheDatabaseRefusesIsSaidInWords` |
+| A record picker offers and takes only what the related policy allows, and a hidden link isn't named | `TestOptionsOfferWhatTheUserMaySee`, `TestOptionsOfAResourceTheUserMayNotSeeAreRefused`, `TestAnInvisibleLinkIsKeptAndNotNamed` |
+| A live check writes and locks nothing | `TestALiveCheckWritesAndLocksNothing` |
+| No record, form, conflict or validation response holds a secret | `TestNoRecordResponseHoldsASecret` |
 
 ## What the application has to keep true
 

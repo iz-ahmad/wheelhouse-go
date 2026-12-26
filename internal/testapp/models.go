@@ -1,12 +1,17 @@
 package testapp
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"strconv"
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
+	"go.laravel.com/web"
 )
 
 type User struct {
@@ -107,4 +112,109 @@ type Product struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Category    *Category `model:"belongs_to"`
+}
+
+// Widget has database defaults and a unique name.
+type Widget struct {
+	model.Model
+	ID     int64
+	Name   string
+	Active bool  `db:",default"`
+	Rank   int64 `db:",default"`
+}
+
+// Gadget's hooks write what happened to it in Trail.
+type Gadget struct {
+	model.Model
+	ID    int64
+	Name  string
+	Trail string
+}
+
+func (g *Gadget) Creating(context.Context) error {
+	g.Trail = "creating"
+
+	return nil
+}
+
+func (g *Gadget) Updating(_ context.Context, values db.Values) error {
+	if g.Name == "locked" {
+		return web.Errorf(423, "This one is locked.")
+	}
+	values["trail"] = g.Trail + " updating"
+
+	return nil
+}
+
+func (g *Gadget) Deleting(context.Context) error {
+	if g.Name == "keep" {
+		return errors.New("this one stays")
+	}
+
+	return nil
+}
+
+// Code has a key that is text the application chooses.
+type Code struct {
+	model.Model
+	ID   string
+	Name string
+}
+
+// Part is held to its category and to its check by the database.
+type Part struct {
+	model.Model
+	ID         int64
+	CategoryID int64
+	Name       string
+	Qty        int64
+	Category   *Category `model:"belongs_to"`
+}
+
+// Fee is money in a small integer, so that an amount can be too large for it.
+type Fee struct {
+	Amount   int16
+	Currency string
+}
+
+// Meeting has the kinds of column that Product lacks.
+type Meeting struct {
+	model.Model
+	ID       int64
+	Name     string
+	Note     *string
+	StartsAt *time.Time
+	Ratio    *float64
+	Seats    uint8
+	Fee      Fee `db:",embed"`
+	Online   *bool
+	Deposit  *int64
+	Alias    sql.NullString
+}
+
+// Price is an amount that may be empty, in a currency column that may not.
+type Price struct {
+	Amount   *int64
+	Currency string
+}
+
+type Offer struct {
+	model.Model
+	ID    int64
+	Name  string
+	Price Price `db:",embed"`
+}
+
+// Order has no column to call it by but its key.
+type Order struct {
+	model.Model
+	ID    int64
+	Total int64
+}
+
+type Shipment struct {
+	model.Model
+	ID      int64
+	OrderID int64
+	Order   *Order `model:"belongs_to"`
 }

@@ -224,7 +224,8 @@ func decode[T any](t *testing.T, res *webtest.Response) T {
 func TestMetaNamesTheUserAndTheMenu(t *testing.T) {
 	t.Parallel()
 
-	got := get[api.Meta](t, store(t), "/meta")
+	client := store(t)
+	got := get[api.Meta](t, client, "/meta")
 
 	want := []api.NavigationItem{
 		{Slug: "products", Label: "Products", Icon: "package", Group: "Shop", Count: true},
@@ -234,7 +235,7 @@ func TestMetaNamesTheUserAndTheMenu(t *testing.T) {
 	if !slices.Equal(got.Navigation, want) {
 		t.Errorf("got menu %+v", got.Navigation)
 	}
-	if got.User != (api.User{Name: "Ana", Email: "ana@example.com"}) {
+	if got.User != (api.User{ID: signedInKey(t, client), Name: "Ana", Email: "ana@example.com"}) {
 		t.Errorf("got user %+v", got.User)
 	}
 	if got.Preferences != (api.Preferences{Theme: "system", Sidebar: "open"}) {
@@ -364,7 +365,8 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 	seed(t, client, product)
 
 	for _, op := range api.Operations() {
-		if op.Method != http.MethodGet {
+		// TestNoRecordResponseHoldsASecret asks about one record.
+		if op.Method != http.MethodGet || strings.Contains(op.Path, "{key}") || strings.Contains(op.Path, "{field}") {
 			continue
 		}
 		for _, slug := range []string{"products", "users"} {

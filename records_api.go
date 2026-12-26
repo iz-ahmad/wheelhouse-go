@@ -1,0 +1,159 @@
+package wheelhouse
+
+import (
+	"errors"
+	"net/http"
+
+	"go.laravel.com/web"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/currency"
+	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+)
+
+func (p *Panel[U]) form(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+
+	out := api.Form{
+		Singular: translated(r, s.Singular), Drafts: !s.NoDrafts,
+		Fields: []api.FormField{}, Layout: api.FormNode{Kind: "stack"},
+	}
+	if s.Form == nil {
+		return web.JSON(out)
+	}
+	for _, f := range s.Form.Fields {
+		out.Fields = append(out.Fields, formField(r, f))
+	}
+	out.Layout = formNode(r, s.Form.Root)
+
+	return web.JSON(out)
+}
+
+func formField(r *web.Request, f screens.Field) api.FormField {
+	toggle := f.Kind == spec.ToggleField
+	out := api.FormField{
+		Name: f.Name, Label: translated(r, f.Label), Kind: string(f.Kind),
+		Help: translated(r, f.Help), Placeholder: translated(r, f.Placeholder),
+		Required: f.Required, ReadOnly: f.ReadOnly, OnlyOnCreate: f.OnlyOnCreate,
+		Min: f.Min, Max: f.Max, Default: f.Starts(),
+		Blank:       toggle && f.Column.Nullable,
+		BlankOnNew:  toggle && !f.Column.Nullable && f.Column.HasDefault && f.Default == nil,
+		VisibleWhen: f.VisibleWhen,
+	}
+	for _, choice := range f.Choices() {
+		if choice.Translate {
+			choice.Label = translated(r, choice.Label)
+		}
+		out.Options = append(out.Options, api.Choice{Value: choice.Value, Label: choice.Label})
+	}
+	for _, code := range f.Currencies {
+		out.Currencies = append(out.Currencies, api.Currency{Code: code, Decimals: currency.Decimals(code, f.Cents)})
+	}
+
+	return out
+}
+
+func formNode(r *web.Request, n spec.Node) api.FormNode {
+	if n.Field != nil {
+		return api.FormNode{Kind: "field", Field: n.Field.Name}
+	}
+	out := api.FormNode{Kind: n.Kind, Title: translated(r, n.Title), Columns: n.Columns}
+	for _, child := range n.Children {
+		out.Children = append(out.Children, formNode(r, child))
+	}
+
+	return out
+}
+
+func (p *Panel[U]) record(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	record, err := s.Record(r, r.PathValue("key"))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(detail(record))
+}
+
+func (p *Panel[U]) create(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	key, err := s.Create(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(api.Created{Key: key}).WithStatus(http.StatusCreated)
+}
+
+func (p *Panel[U]) update(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	record, err := s.Update(r, r.PathValue("key"))
+	var stale *screens.Stale
+	switch {
+	case errors.As(err, &stale):
+		return web.JSON(api.Conflict{Message: translated(r, stale.Error()), Current: detail(stale.Current)}).WithStatus(stale.StatusCode())
+	case err != nil:
+		return web.Fail(err)
+	}
+
+	return web.JSON(detail(record))
+}
+
+func (p *Panel[U]) remove(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	if err := s.Delete(r, r.PathValue("key")); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.NoContent()
+}
+
+func (p *Panel[U]) options(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	search, invalid := searched(r)
+	if invalid != nil {
+		return invalid
+	}
+	options, more, err := s.Options(r, r.PathValue("field"), search)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	out := api.Options{Options: []api.Choice{}, More: more}
+	for _, o := range options {
+		out.Options = append(out.Options, api.Choice{Value: o.Value, Label: o.Label})
+	}
+
+	return web.JSON(out)
+}
+
+func detail(record screens.Record) api.RecordDetail {
+	out := api.RecordDetail{
+		Key: record.Key, Title: record.Title, Version: record.Version, Values: map[string]api.FormValue{},
+		CanUpdate: record.MayUpdate, CanDelete: record.MayDelete,
+	}
+	for name, v := range record.Values {
+		out.Values[name] = api.FormValue{Value: v.Value, Label: v.Label, Hidden: v.Hidden}
+	}
+
+	return out
+}

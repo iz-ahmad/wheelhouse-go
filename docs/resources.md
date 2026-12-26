@@ -114,6 +114,8 @@ func (Products) Form() layout.Node {
 
 Any field takes `Label`, `Help`, `Placeholder`, `Required`, `ReadOnly`, `OnlyOnCreate`, `Default`, `Rules` and `VisibleWhen`. Text, numbers and amounts take `Min` and `Max`, text takes `Regex`, and most take `Unique`.
 
+When a record is saved, only what changed is checked and written, so an old value that today's rules refuse doesn't stop an edit to another field. A field that a change brings into view is checked, and your own `Rules` always run, since they may compare one field with another.
+
 `layout.Stack` puts things one below another, `layout.Grid` in one to four columns, `layout.Section` under a heading, and `layout.Tabs` behind tabs made with `layout.Tab`. `layout.Side`, directly in the outermost stack, is the card beside the form.
 
 `VisibleWhen` shows a field only while other fields hold certain values, using `cond.Eq`, `Ne`, `In`, `Gt`, `Gte`, `Lt`, `Lte`, `Empty`, `And`, `Or` and `Not`. A hidden field is neither checked nor saved. A condition's values have to be ones its field can have, such as one of a select's options.
