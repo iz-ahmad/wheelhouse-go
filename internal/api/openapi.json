@@ -80,6 +80,10 @@
           "help": {
             "type": "string"
           },
+          "hidden": {
+            "description": "Left out until the reader turns it on.",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "text",
@@ -113,7 +117,23 @@
           "kind",
           "help",
           "sortable",
-          "since"
+          "since",
+          "hidden"
+        ],
+        "type": "object"
+      },
+      "ApiColumnChoice": {
+        "properties": {
+          "columns": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "By column name: true shows one.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "columns"
         ],
         "type": "object"
       },
@@ -778,6 +798,67 @@
         ],
         "type": "object"
       },
+      "ApiView": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "description": "The list's address after the ?.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "query"
+        ],
+        "type": "object"
+      },
+      "ApiViewInput": {
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "query"
+        ],
+        "type": "object"
+      },
+      "ApiViews": {
+        "properties": {
+          "columns": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Columns the user shows or hides against the resource's choice.",
+            "type": "object"
+          },
+          "views": {
+            "description": "The user's own, by name.",
+            "items": {
+              "$ref": "#/components/schemas/ApiView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "views",
+          "columns"
+        ],
+        "type": "object"
+      },
       "SpecCondition": {
         "properties": {
           "field": {
@@ -993,6 +1074,68 @@
           }
         },
         "summary": "Describe a resource's list."
+      }
+    },
+    "/resources/{resource}/columns": {
+      "put": {
+        "operationId": "columns",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiColumnChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Remember which columns the user sees."
       }
     },
     "/resources/{resource}/filters/{filter}/options": {
@@ -1730,6 +1873,295 @@
           }
         },
         "summary": "Count the records of each tab."
+      }
+    },
+    "/resources/{resource}/views": {
+      "get": {
+        "operationId": "views",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiViews"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Read the user's saved views and column choices."
+      },
+      "post": {
+        "operationId": "addView",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiViewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiView"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Save a view."
+      }
+    },
+    "/resources/{resource}/views/{view}": {
+      "delete": {
+        "operationId": "removeView",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A saved view's ID.",
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "description": "A saved view's ID.",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Delete a view."
+      },
+      "put": {
+        "operationId": "changeView",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A saved view's ID.",
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "description": "A saved view's ID.",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiViewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Rename or replace a view."
       }
     }
   },
