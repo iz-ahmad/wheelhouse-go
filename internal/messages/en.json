@@ -116,6 +116,7 @@
   "search": "Search",
   "searchDown": "The search service didn’t answer, so these are plain text matches.",
   "searchFor": "Search {name}",
+  "searchIn": "Search in {name}",
   "searching": "Searching…",
   "searchPanel": "Search pages and records",
   "seeAll": "See all in {name}",
