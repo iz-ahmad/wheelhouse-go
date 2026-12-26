@@ -21,6 +21,7 @@ type Panel[U auth.Authenticatable] struct {
 	links     links
 	screens   []*screens.Screen
 	accent    theme.Tones
+	gate      gate[U]
 }
 
 // New returns the panel. U must be the only user type signed in by session,

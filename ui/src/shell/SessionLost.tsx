@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
@@ -10,11 +10,13 @@ interface Props {
   user: string
   /** The panel's own page, which holds the session's token. */
   page: string
+  /** The sign-in page, or '' when the panel doesn't know one. */
+  signIn: string
   onResume: () => void
 }
 
 /** Covers a form with unsaved changes until the same user is signed in again. */
-export function SessionLost({ whoami, user, page, onResume }: Props) {
+export function SessionLost({ whoami, user, page, signIn, onResume }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
   const [said, setSaid] = useState('')
@@ -24,9 +26,10 @@ export function SessionLost({ whoami, user, page, onResume }: Props) {
   }
   useEffect(show, [])
 
-  const resume = async () => {
-    setSaid('')
-    try {
+  // One check at a time: coming back to the window and Continue share it.
+  const running = useRef<Promise<void>>(undefined)
+  const check = () => {
+    running.current ??= (async () => {
       if ((await whoami()) !== user) {
         // Someone else's session must not see what was typed.
         release()
@@ -36,11 +39,36 @@ export function SessionLost({ whoami, user, page, onResume }: Props) {
       }
       await renewToken(page)
       onResume()
+    })().finally(() => {
+      running.current = undefined
+    })
+
+    return running.current
+  }
+
+  const resume = async () => {
+    setSaid('')
+    try {
+      await check()
     } catch (error) {
       const signedOut = error instanceof ApiError && error.status === 401
       setSaid(signedOut ? m('stillSignedOut') : error instanceof Error ? error.message : String(error))
     }
   }
+
+  const look = useEffectEvent(() => {
+    // Nobody asked, so a failure says nothing: Continue is there to hear why.
+    if (document.visibilityState === 'visible') void check().catch(() => {})
+  })
+  useEffect(() => {
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+
+    return () => {
+      window.removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [])
 
   return (
     <dialog
@@ -57,7 +85,12 @@ export function SessionLost({ whoami, user, page, onResume }: Props) {
         </h2>
         <p>{m('sessionLostHint')}</p>
         <output className="text-danger">{said}</output>
-        <button type="button" className={buttonClass('primary')} onClick={() => void resume()}>
+        {signIn !== '' && (
+          <a href={signIn} target="_blank" rel="noopener" className={buttonClass('primary')}>
+            {m('signIn')}
+          </a>
+        )}
+        <button type="button" className={buttonClass(signIn === '' ? 'primary' : 'secondary')} onClick={() => void resume()}>
           {m('continue')}
         </button>
       </div>

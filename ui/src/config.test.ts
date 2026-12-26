@@ -18,6 +18,8 @@ describe('readConfig', () => {
       logo: '',
       darkLogo: '',
       locale: 'en',
+      signIn: '/admin/login',
+      signOut: '',
       messages: { retry: 'Reintentar' },
     }
 
@@ -31,7 +33,7 @@ describe('readConfig', () => {
     ['a missing setting', '{"path":"/admin","brand":"Acme"}'],
     [
       'messages that are not texts',
-      '{"path":"/a","apiBase":"/a","brand":"A","logo":"","darkLogo":"","locale":"en","messages":{"retry":1}}',
+      '{"path":"/a","apiBase":"/a","brand":"A","logo":"","darkLogo":"","locale":"en","signIn":"","signOut":"","messages":{"retry":1}}',
     ],
   ])('says what is wrong with %s', (_name, value) => {
     expect(() => readConfig(root(value))).toThrow(/data-config/)

@@ -14,8 +14,7 @@ export interface Problems {
 
 export const test = base.extend<{ problems: Problems; ownServer: string }>({
   // A server over its own copy of the seeded database, for a test that writes.
-  // oxlint-disable-next-line no-empty-pattern
-  ownServer: async ({}, use) => {
+  ownServer: async ({ page }, use) => {
     const directory = mkdtempSync(join(tmpdir(), 'wheelhouse-own-'))
     const database = join(directory, 'database.sqlite')
     cpSync(process.env.E2E_TEMPLATE as string, database)
@@ -24,6 +23,8 @@ export const test = base.extend<{ problems: Problems; ownServer: string }>({
 
     await use(server.url)
 
+    // A script still being fetched ahead would be logged as refused.
+    await page.close()
     await server.stop()
     rmSync(directory, { recursive: true, force: true })
   },

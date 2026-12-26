@@ -14,6 +14,17 @@ Every secure default is listed here with the test that proves it.
 | --- | --- |
 | Nobody opens the panel until `Config.CanAccess` says who may | `TestAPanelWithoutCanAccessIsClosedToEveryone` |
 | A guest is refused, on pages and on the API | `TestAGuestIsAskedToSignIn` |
+| A panel closed to everyone has no sign-in page | `TestAClosedPanelHasNoSignInPage` |
+| Nobody the panel would refuse is signed in by its page | `TestSigningInWithoutAccessIsRefused`, `TestAnAbilityThatFailsNeverSignsIn` |
+| A wrong password and an unknown login get the same answer | `TestAWrongPasswordAndAnUnknownLoginLookTheSame` |
+| Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
+| The cache never holds a typed login | `TestTheCacheNeverHoldsTheLogin` |
+| Signing in starts a new session with a new CSRF token | `TestTheSessionChangesOnSigningIn` |
+| Signing in and out are refused from another site | `TestSigningInNeedsTheSameSite`, `TestSigningOutNeedsAPostFromThisSite` |
+| After signing in, only a page of the panel is returned to | `TestAGuestSignsInAndReturnsToThePage`, `TestTheApplicationsIntendedPageIsLeftAlone` |
+| The application's own login page is used when it has one, so its checks aren't skipped | `TestTheApplicationsLoginPageComesFirst` |
+| Signing out ends the browser's session and every "Keep me signed in" | `TestSigningOut` |
+| Pressing Back after signing out shows no record | `ui/e2e/sign-in.spec.ts`, "signing out from the menu leaves nothing behind Back" |
 | An ability that fails is a server error, never access | `TestAnAbilityThatFailsIsAServerError` |
 | Every page and API response the panel answers has a strict Content Security Policy with its own nonce, and can't be framed (requests the framework rejects first, such as a failed CSRF check, carry the framework's headers) | `TestCanAccessDecidesWhoOpensThePanel`, `TestEveryResponseHasItsOwnNonce` |
 | Panel pages and API responses are never cached (`no-store`) | `TestCanAccessDecidesWhoOpensThePanel` |
@@ -59,6 +70,12 @@ Every secure default is listed here with the test that proves it.
 ## What the application has to keep true
 
 Secrets are recognized only by their column and field names, and by `crypt.Encrypted`. Tag a secret with an unusual name `json:"-"`, and don't name it in `Table` or `Only`.
+
+The limits on signing in are counted in the application's cache. With more than one process, set `CACHE_STORE` to a shared store: `memory` counts in each process apart, and `discard` counts nothing. Behind a load balancer, list it in `Middleware.Proxies`, or every visitor shares one network's count, and one person's guessing locks everyone out.
+
+With `SESSION_DRIVER=cookie`, the framework's default when none is set, the session lives in the browser's cookie. Signing out clears it there, but can't recall a copy made earlier, which works until the session lapses or the password changes. Use the `database` or `redis` driver where that matters.
+
+The panel's sign-in page asks only for a password. If your own login asks for more, name its route `login` and leave `Config.OwnSignIn` off.
 
 Drafts of unsaved forms stay in the browser's `localStorage`, unencrypted, until the record is saved or a week has passed, and signing out doesn't remove them. Set `Meta.NoDrafts` where a form holds what shouldn't stay on a device, such as on shared computers.
 

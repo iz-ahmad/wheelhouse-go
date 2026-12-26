@@ -127,8 +127,8 @@ func TestAGuestIsAskedToSignIn(t *testing.T) {
 
 	client := serve(t, open)
 
-	res := client.Get("/admin")
-	res.AssertUnauthorized().AssertSee("Sign in to the application to open this panel.")
+	res := client.WithoutRedirects().Get("/admin")
+	res.AssertRedirect("/admin/login")
 	secured(t, res)
 
 	api := client.GetJSON("/admin/api/nope")
@@ -377,7 +377,7 @@ func TestAUserTheApplicationSignedInOpensThePanel(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		client.Get("/admin").AssertUnauthorized()
+		client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
 		client.Get("/sign-in").AssertOK()
 
 		want := http.StatusForbidden

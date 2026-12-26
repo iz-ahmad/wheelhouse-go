@@ -1,16 +1,22 @@
 <!DOCTYPE html>
 <html lang="{{htmlLang}}" dir="{{.Dir}}"{{with .Theme}} data-theme="{{.}}"{{end}}>
 <head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<meta property="csp-nonce" nonce="{{cspNonce}}">
-	<title>{{.Title}}</title>
-	{{range .Styles}}<link rel="stylesheet" href="{{.}}" nonce="{{cspNonce}}">
-	{{end}}</head>
+	{{template "wheelhouse::head" .}}
+</head>
 <body>
 	<main class="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 p-6 text-center">
 		<h1 class="text-lg font-semibold wrap-anywhere">{{.Title}}</h1>
 		{{with .Hint}}<p>{{.}}</p>{{end}}
+		{{with .SignedInAs}}<p class="text-muted wrap-anywhere">{{.}}</p>{{end}}
+		{{with .SignInAgain}}
+		<a href="{{.}}" class="inline-flex min-h-8 items-center justify-center rounded-md border border-transparent bg-accent px-3 font-medium text-on-accent hover:brightness-90">{{__ "Sign in"}}</a>
+		{{end}}
+		{{with .SignOut}}
+		<form method="POST" action="{{.}}">
+			{{csrfField}}
+			<button type="submit" class="inline-flex min-h-8 cursor-pointer items-center justify-center rounded-md border border-line bg-page px-3 font-medium hover:bg-sunken">{{__ "Sign out"}}</button>
+		</form>
+		{{end}}
 	</main>
 </body>
 </html>

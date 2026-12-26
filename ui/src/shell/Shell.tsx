@@ -104,7 +104,13 @@ export function Shell({ config, meta, retried }: Props) {
               onCollapse={(to) => choose({ sidebar: to ? 'collapsed' : 'open' })}
               menu={{ open: drawer, button: menuButton, onOpen: open, onIntent: () => void fetchDrawer() }}
             >
-              <UserButton user={meta.user} theme={preferences.theme} onTheme={(theme) => choose({ theme })} notSaved={save.isError} />
+              <UserButton
+                user={meta.user}
+                theme={preferences.theme}
+                onTheme={(theme) => choose({ theme })}
+                notSaved={save.isError}
+                signOutTo={config.signOut}
+              />
             </TopBar>
             <main id="main" tabIndex={-1} className="min-w-0 grow p-4 sm:p-6">
               <NoticeArea />

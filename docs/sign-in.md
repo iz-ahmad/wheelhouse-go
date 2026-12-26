@@ -1,0 +1,116 @@
+# Signing in
+
+The panel signs in the users your application already has, with their passwords, into the same session as the rest of the application.
+
+## Who gets in
+
+`Config.CanAccess` decides. Without it the panel is closed to everyone and has no sign-in page.
+
+```go
+wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+	cfg.CanAccess = func(_ context.Context, user *models.User) error {
+		return auth.Allow(user.IsAdmin)
+	}
+})
+```
+
+The panel only signs in someone this ability allows. A right password without access is refused on the form, and the person stays a guest.
+
+## Which page a guest sees
+
+- If your application has a route named `login`, guests go there. After signing in, `auth.RedirectIntended` brings them back to the page they asked for.
+- Otherwise they see the panel's own page at `{path}/login`, such as `/admin/login`, which works without JavaScript.
+
+`OwnSignIn` shows the panel's page even when you have a `login` route:
+
+```go
+cfg.OwnSignIn = true
+```
+
+A password alone then opens your application's session, so leave it off if your own login checks more, such as a second factor.
+
+Behind a request guard (`auth.Via`), the panel has no sign-in page and no sign-out: the guard decides who the user is. Name your route `login` to send guests there.
+
+## Signing in by another column
+
+Users sign in by `email`. To use another column, set it where your application sets up its session:
+
+```go
+Middleware: func(m *laravel.Middleware, _ *config.Config) {
+	m.Web.Append(auth.Session[models.User]{Username: "name"})
+},
+```
+
+The panel lowercases an email before looking it up, so store addresses in lowercase. Another column is used as typed.
+
+## Keep me signed in
+
+The box appears when your user model has a `remember_token` column. It lasts 400 days unless you set `RememberFor`:
+
+```go
+m.Web.Append(auth.Session[models.User]{RememberFor: 30 * 24 * time.Hour})
+```
+
+## Keeping someone out
+
+Who can sign in is your application's user provider. To shut out suspended accounts, replace the queries of `auth.ModelUsers`, as the framework's authentication guide shows:
+
+```go
+type Users struct{ auth.ModelUsers[models.User] }
+
+func (Users) Find(ctx context.Context, id string) (*models.User, error) {
+	user, err := model.Query[models.User]().WhereNull("suspended_at").Find(ctx, id)
+
+	return auth.Found(&user, err)
+}
+
+func (Users) FindForLogin(ctx context.Context, email string) (*models.User, error) {
+	user, err := model.Query[models.User]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
+
+	return auth.Found(&user, err)
+}
+```
+
+```go
+Users: []laravel.UserProvider{laravel.Users[models.User](Users{})},
+```
+
+To close only the panel to them, say so in `CanAccess` instead.
+
+## Guessing is limited
+
+- 5 attempts a minute for one login from one network. Signing in clears the count.
+- 30 attempts a minute from one network, over all logins.
+
+The counts live in your application's cache. See [SECURITY.md](../SECURITY.md) for what that asks of your setup.
+
+Listeners for the framework's `auth.AttemptingLogin`, `auth.LoginFailed[models.User]`, `auth.LoginThrottled`, `auth.LoggedIn[models.User]` and `auth.LoggedOut[models.User]` hear the panel's sign-ins too. A listener that fails is reported and doesn't stop anyone signing in.
+
+## Signing out
+
+"Sign out" is in the user menu, and on the page that refuses a signed-in user. It posts to `{path}/logout`, and ends "Keep me signed in" on the user's other devices too.
+
+It then shows the panel's sign-in page. With a `login` route of your own it says "You've signed out." with a link to sign in, because a browser won't follow a form to another site, where your login may lead.
+
+With the `cookie` session driver, signing out can't recall a copy of the session cookie. [SECURITY.md](../SECURITY.md) says more.
+
+## Replacing the page
+
+Publish the view and change the copy:
+
+```sh
+go run . vendor:publish wheelhouse login
+```
+
+It lands in `resources/views/vendor/wheelhouse/login.html`, and receives:
+
+| Data | What it holds |
+| --- | --- |
+| `.SignIn.Action` | Where the form posts |
+| `.SignIn.Label` | The login's label, such as "Email" |
+| `.SignIn.Email` | Whether the login is an email address |
+| `.SignIn.Remember` | Whether "Keep me signed in" applies |
+| `.Brand.Name`, `.Brand.Logo`, `.Brand.DarkLogo` | `Config.Brand` |
+| `.Title`, `.Dir`, `.Theme` | The page's title, direction and chosen theme |
+
+Keep `{{csrfField}}` and the field names `login`, `password` and `remember`. The errors are `{{error "login"}}` and `{{error "password"}}`. The panel's Content Security Policy allows no script or style without the nonce.

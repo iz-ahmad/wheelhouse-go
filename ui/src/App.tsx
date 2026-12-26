@@ -25,7 +25,13 @@ export function App({ config }: { config: PanelConfig }) {
   if (ended === 'gone') {
     return (
       <Centered>
-        <Failure title={m('sessionEnded')} action={m('reload')} onAction={() => location.reload()} actionRef={focus} />
+        {/* Reloading leads through the gate to the sign-in page, and back here. */}
+        <Failure
+          title={m('sessionEnded')}
+          action={m(config.signIn === '' ? 'reload' : 'signIn')}
+          onAction={() => location.reload()}
+          actionRef={focus}
+        />
       </Centered>
     )
   }
@@ -43,6 +49,7 @@ export function App({ config }: { config: PanelConfig }) {
                 user={queries.getQueryData<Meta>(['meta'])?.user.id ?? ''}
                 whoami={async () => (await api.get('/meta')).user.id}
                 page={config.path}
+                signIn={config.signIn}
                 onResume={() => {
                   setEnded(undefined)
                   void queries.invalidateQueries()

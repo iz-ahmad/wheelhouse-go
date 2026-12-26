@@ -22,6 +22,29 @@ type page struct {
 	// Dir is the text's direction, and Theme is empty to follow the system.
 	Dir, Theme, Favicon string
 	Accent              theme.Tones
+	Brand               Brand
+	SignIn              *signInFields
+	SignedInAs, SignOut string
+	SignInAgain         string
+}
+
+// frame is how the panel's own pages look.
+type frame struct {
+	brand  Brand
+	accent theme.Tones
+	styles []string
+}
+
+func (f frame) page(r *web.Request) page {
+	out := base(r)
+	out.Brand, out.Favicon = f.brand, f.brand.Favicon
+	out.Accent, out.Styles = f.accent, f.styles
+
+	return out
+}
+
+func (p *Panel[U]) frame() frame {
+	return frame{brand: p.cfg.Brand, accent: p.accent, styles: p.links.styles}
 }
 
 // pageSettings is what the page tells the interface.
@@ -33,9 +56,11 @@ type pageSettings struct {
 	DarkLogo string            `json:"darkLogo"`
 	Locale   string            `json:"locale"`
 	Messages map[string]string `json:"messages"`
+	SignIn   string            `json:"signIn"`
+	SignOut  string            `json:"signOut"`
 }
 
-// base is what every page of the panel needs.
+// base is what a page takes from the request.
 func base(r *web.Request) page {
 	out := page{Dir: "ltr"}
 	language, _, _ := strings.Cut(strings.ReplaceAll(lang.Locale(r), "_", "-"), "-")
@@ -74,15 +99,16 @@ func (p *Panel[U]) shell(r *web.Request) *web.Response {
 		DarkLogo: p.cfg.Brand.DarkLogo,
 		Locale:   strings.ReplaceAll(lang.Locale(r), "_", "-"),
 		Messages: messages.For(r),
+		SignIn:   p.gate.signInPath(r),
+		SignOut:  p.gate.signOutPath(),
 	})
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	view := base(r)
+	view := p.frame().page(r)
 	view.Title, view.Config = p.cfg.Brand.Name, string(settings)
-	view.Script, view.Styles = p.links.script, p.links.styles
-	view.Favicon, view.Accent = p.cfg.Brand.Favicon, p.accent
+	view.Script = p.links.script
 
 	return web.View("wheelhouse::shell", view)
 }

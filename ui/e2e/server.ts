@@ -25,6 +25,8 @@ export function environment(database: string, port: number, extra: Record<string
     APP_NAME: 'Wheelhouse sample',
     APP_ENV: 'local',
     APP_DEBUG: 'false',
+    // Lets a test be signed in without its page, and past the limits.
+    BASIC_TEST_LOGIN: 'true',
     APP_KEY: (process.env.E2E_APP_KEY ??= `base64:${randomBytes(32).toString('base64')}`),
     APP_URL: `http://127.0.0.1:${port}`,
     DATABASE_URL: `sqlite:${database}`,

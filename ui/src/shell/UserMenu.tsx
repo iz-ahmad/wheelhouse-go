@@ -1,8 +1,10 @@
 import { Menu } from '@base-ui/react/menu'
-import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
+import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
 import type { Ref } from 'react'
 import type { Meta, Preferences } from '../api/queries'
 import { m } from '../messages'
+import { signOut } from './signOut'
+import { leaving } from './unsaved'
 import { UserFace, userButtonClass } from './UserButton'
 
 const themes = [
@@ -18,9 +20,11 @@ export interface UserMenuProps {
   theme: Preferences['theme']
   onTheme: (theme: Preferences['theme']) => void
   notSaved: boolean
+  /** Where signing out posts to, or '' when the panel doesn't offer it. */
+  signOutTo: string
 }
 
-export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved }: UserMenuProps) {
+export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo }: UserMenuProps) {
   const name = user.name || user.email
 
   return (
@@ -55,6 +59,18 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
               <Menu.Group>
                 <output className="block max-w-56 px-2 py-1.5 text-danger">{m('notSaved')}</output>
               </Menu.Group>
+            )}
+            {signOutTo !== '' && (
+              <>
+                <Menu.Separator className="my-1 h-px bg-line" />
+                <Menu.Item
+                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 data-highlighted:bg-sunken"
+                  onClick={() => leaving(() => signOut(signOutTo))}
+                >
+                  <LogOutIcon aria-hidden="true" className="size-4" />
+                  {m('signOut')}
+                </Menu.Item>
+              </>
             )}
           </Menu.Popup>
         </Menu.Positioner>

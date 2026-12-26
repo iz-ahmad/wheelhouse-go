@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"encoding/json"
-	"net/http"
 	"slices"
 	"testing"
 
@@ -14,10 +13,7 @@ import (
 func as(t *testing.T, email string) *laraveltest.Client {
 	t.Helper()
 
-	client := tests.New(t, map[string]string{"APP_ENV": "local"}).WithHeader("Sec-Fetch-Site", "same-origin")
-	client.Post("/dev/login/"+email, nil).AssertStatus(http.StatusNoContent)
-
-	return client
+	return tests.SignIn(t, email)
 }
 
 func answer[T any](t *testing.T, client *laraveltest.Client, path string) T {
