@@ -30,7 +30,7 @@ cp .env.example .env && go run . key:generate
 go run . migrate --seed && go run . serve
 ```
 
-Open <http://127.0.0.1:8000/admin> and sign in as `admin@example.com` with the password `password`. `support@example.com` may do less, and `member@example.com` may not open the panel.
+Open <http://127.0.0.1:8000/admin> and sign in as `admin@example.com` with the password `password`. `Ctrl+K` searches everything. `support@example.com` may do less, and `member@example.com` may not open the panel.
 
 ## Contributing
 
