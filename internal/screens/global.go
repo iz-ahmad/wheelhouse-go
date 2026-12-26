@@ -3,7 +3,6 @@ package screens
 import (
 	"context"
 	"reflect"
-	"slices"
 
 	"go.laravel.com/lang"
 	"go.laravel.com/pagination"
@@ -22,7 +21,7 @@ type Hit struct{ Key, Title, Detail string }
 // a record page to open.
 func (s *Screen) Global() bool {
 	return !s.NoGlobalSearch && (s.Policy == nil || s.Policy.Has("view")) &&
-		slices.ContainsFunc(s.Columns, func(c Column) bool { return c.Searchable && c.Relation == nil })
+		len(s.SearchIn()) > 0
 }
 
 // Find is the first few records that match, and whether there are more. The
@@ -38,15 +37,12 @@ func (s *Screen) Find(ctx context.Context, search string) ([]Hit, bool, error) {
 	var detail *Column
 	query := records.Query{
 		Scope: s.Visible(ctx), Columns: []string{name.Name}, Search: search,
-		Sort: sort, Key: s.Model.Key.Name, Desc: desc, Engine: s.Engine, ByRank: true,
+		Sort: sort, Key: s.Model.Key.Name, Desc: desc, Engine: s.Engine, ByRank: true, SearchIn: s.SearchIn(),
 		Page: pagination.Page{Number: 1, Size: mostHits}, SkipTotal: true,
 	}
 	for i, c := range s.Columns {
 		if c.Relation != nil {
 			continue
-		}
-		if c.Searchable {
-			query.SearchIn = append(query.SearchIn, c.Field.Name)
 		}
 		switch {
 		case c.Field.Name == name.Name:
