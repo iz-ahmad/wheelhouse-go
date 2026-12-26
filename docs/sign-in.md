@@ -16,7 +16,7 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 
 The panel only signs in someone this ability allows. A right password without access is refused on the form, and the person stays a guest.
 
-`Grant` is the other half: it makes a user one whom `CanAccess` lets in. Only [`wheelhouse:make-user`](commands.md#wheelhousemake-user) calls it.
+`Grant` is the other half: it makes a user one whom `CanAccess` lets in. Only [`wheelhouse:make-user`](commands.md#wheelhousemake-user) calls it, and it saves the user's own columns that `Grant` changes, not relationships.
 
 ```go
 cfg.Grant = func(user *models.User) { user.IsAdmin = true }
