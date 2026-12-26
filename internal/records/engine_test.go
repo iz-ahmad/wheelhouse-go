@@ -195,16 +195,25 @@ func TestCandidatesNeverLeaveTheScope(t *testing.T) {
 	}
 }
 
-func TestNothingFoundShowsNothing(t *testing.T) {
+// An engine limits how many words the start of a word can mean, and an index
+// can be behind, so finding nothing isn't the last word.
+func TestAnEmptyAnswerIsCheckedAgainstTheDatabase(t *testing.T) {
 	t.Parallel()
 
 	s := withEngine(t, "meilisearch")
-	shelves(t, s, 1, "acme")
+	shelves(t, s, 1, "acme", "other")
+	shelves(t, s, 2, "acme theirs")
 
 	for _, ranked := range []bool{false, true} {
 		got := found[shelf](t, s.Context(), asking(func(q *records.Query) { q.ByRank = ranked }))
 
-		expect(t, "no keys", got, read{total: 0, ranked: ranked})
+		expect(t, "no keys", got, read{names: []string{"acme"}, total: 1})
+	}
+	got := found[shelf](t, s.Context(), asking(func(q *records.Query) { q.Search = "zebra" }))
+
+	expect(t, "nothing anywhere", got, read{total: 0})
+	if reports := s.reports(); len(reports) != 0 {
+		t.Errorf("reported %v", reports)
 	}
 }
 
@@ -383,8 +392,9 @@ func TestTheEngineIsAskedForShownColumnsOnly(t *testing.T) {
 	t.Parallel()
 
 	for engine, want := range map[string]map[string]any{
-		"meilisearch": {"matchingStrategy": "all", "attributesToSearchOn": []string{"name"}},
-		"typesense":   {"drop_tokens_threshold": 0, "query_by": "name", "query_by_weights": "3"},
+		"meilisearch": {"matchingStrategy": "all", "attributesToSearchOn": []string{"name"}, "attributesToRetrieve": []string{"id"}},
+		// Typesense looks at only a few of the words a prefix can mean unless told.
+		"typesense": {"drop_tokens_threshold": 0, "max_candidates": 10000, "include_fields": "id", "query_by": "name", "query_by_weights": "3"},
 	} {
 		s := withEngine(t, engine)
 
@@ -397,6 +407,24 @@ func TestTheEngineIsAskedForShownColumnsOnly(t *testing.T) {
 		if asked.Terms != "ac" || asked.Limit != 1000 || asked.Offset != 0 || !reflect.DeepEqual(asked.Options, want) {
 			t.Errorf("%s: asked for %q, %d from %d, with %#v", engine, asked.Terms, asked.Limit, asked.Offset, asked.Options)
 		}
+	}
+}
+
+// A column the index doesn't know has to show up here, as it would in a search.
+func TestTheIndexIsProbedAsAListSearches(t *testing.T) {
+	t.Parallel()
+
+	s := withEngine(t, "meilisearch")
+	s.engine.keys = []string{"1"}
+
+	held, err := records.Of[shelf]().Indexed(s.Context(), "meilisearch", []string{"name"})
+
+	if !held || err != nil || len(s.engine.asked) != 1 {
+		t.Fatalf("got %v and %v, asked %d times", held, err, len(s.engine.asked))
+	}
+	asked := s.engine.asked[0]
+	if asked.Terms != "" || asked.Limit != 1 || !reflect.DeepEqual(asked.Options["attributesToSearchOn"], []string{"name"}) {
+		t.Errorf("asked for %q, %d, with %#v", asked.Terms, asked.Limit, asked.Options)
 	}
 }
 
