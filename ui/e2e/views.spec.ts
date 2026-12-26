@@ -54,6 +54,8 @@ test('a view brings back its tab, filters, search and order', async ({ page, bro
 
   await expect(notice(page, 'View saved.')).toBeVisible()
   await expect(viewsButton(page)).toHaveText('Sets running low')
+  // The name alone wouldn't say what the button is.
+  await expect(viewsButton(page)).toHaveAccessibleName('Views: Sets running low')
   await page.goto(`${ownServer}/admin/products?page=2`)
   await expect(viewsButton(page)).toHaveText('Views')
   const item = await menuItem(page, 'Sets running low')
@@ -118,6 +120,8 @@ test('a view is renamed, updated and deleted', async ({ page, ownServer }) => {
   await question.getByRole('button', { name: 'Delete' }).click()
   await expect(notice(page, 'View deleted.')).toBeVisible()
   await expect(viewsButton(page)).toHaveText('Views')
+  await expect(question).toHaveCount(0)
+  await expect(viewsButton(page)).toBeFocused()
   await viewsButton(page).click()
   await expect(menu(page)).toContainText('No saved views yet.')
 })
@@ -247,4 +251,76 @@ test('of two views of one list, the one saved or opened is the one shown', async
   await expect(viewsButton(page)).toHaveText('First')
   await (await menuItem(page, 'Second')).click()
   await expect(viewsButton(page)).toHaveText('Second')
+})
+
+test('a choice made before the saved ones are known can’t replace them', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 500/)
+  await open(page, ownServer, '/admin/customers')
+  await showColumns(page)
+  const kept = page.waitForResponse((response) => response.request().method() === 'PUT')
+  await column(page, 'Email').uncheck()
+  await kept
+  const writes: string[] = []
+  page.on('request', (request) => request.method() === 'PUT' && writes.push(request.url()))
+
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/resources/customers/views', async (route) => {
+    await held
+    await route.fulfill({ status: 500, json: { message: 'No.' } })
+  })
+  await page.reload()
+  await columnsButton(page).click()
+  await expect(column(page, 'Region')).toBeDisabled()
+  answer()
+  await column(page, 'Region').uncheck()
+
+  await expect(notice(page, 'Your columns couldn’t be saved.')).toBeVisible()
+  await expect(heading(page, 'Region')).toHaveCount(0)
+  expect(writes).toEqual([])
+  await page.unroute('**/resources/customers/views')
+  await page.reload()
+  await expect(heading(page, 'Region')).toBeVisible()
+  await expect(heading(page, 'Email')).toHaveCount(0)
+})
+
+test('a list stays put while views that failed are tried again', async ({ page, problems }) => {
+  problems.allowConsole(/status of 500/)
+  let asked = 0
+  await page.route('**/resources/products/views', async (route) => {
+    // The second answer never comes.
+    if (++asked === 1) await route.fulfill({ status: 500, json: { message: 'No.' } })
+  })
+  await signIn(page, 'admin')
+  await page.goto('/admin/products')
+  await expect(rows(page)).toHaveCount(25)
+
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+
+  await expect.poll(() => asked).toBe(2)
+  await expect(rows(page)).toHaveCount(25)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+test('views already loaded stay when a refresh fails', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 500/)
+  await page.clock.install()
+  await open(page, ownServer)
+  await expect(await save(page, 'Kept')).toHaveCount(0)
+  let failed = 0
+  await page.route('**/resources/products/views', (route) => {
+    failed++
+
+    return route.fulfill({ status: 500, json: { message: 'No.' } })
+  })
+
+  // Past the time an answer is taken as fresh.
+  await page.clock.fastForward('01:00')
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  // A server error is tried once more, a second later.
+  await expect.poll(async () => (await page.clock.fastForward(2000), failed)).toBeGreaterThan(0)
+  await page.waitForLoadState('networkidle')
+  await viewsButton(page).click()
+
+  await expect(menu(page).getByRole('menuitemradio', { name: 'Kept' })).toBeVisible()
 })
