@@ -169,6 +169,8 @@ func (Products) Filters() []filter.Filter {
 - A select of a plain string needs `Options`, and `Labels` names its values.
 - A column the table doesn't show can be filtered, but a secret never can. A field over a single-precision column needs the type `float32`, or a range can miss the number at its end.
 
+In the panel, the Filters button beside the search opens them, in a sheet on a phone, and what is applied shows as chips. They stay in the list's address, so a link or a reload opens the same list. There a date range takes days, `created_at:2026-01-01..2026-01-31`, or `today`, `7d`, `30d` or `month`, which move with the calendar, and a day is the reader's.
+
 In the API, each value is `filter=name:value`, repeated: `filter=status:live&filter=stock:..5`. A range has two ends, either of which may be empty. A date and time range takes two RFC 3339 times, and the second isn't included. A filter or a value the list doesn't know is left out, so that an old link still opens, and the response says what was used. A request carries at most 100 values of 200 characters.
 
 A relationship filter matches only records its own resource shows the user, so it can't be used to find out what points at a hidden one.

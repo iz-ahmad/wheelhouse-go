@@ -162,6 +162,8 @@ test('a lost list page offers to sign in, and returns to the same address', asyn
   await signIn(page, 'admin', ownServer)
   await page.goto(`${ownServer}/admin/products?search=chair`)
   await expect(heading(page, 'Products')).toBeVisible()
+  // An answer still on its way would set the session's cookie again.
+  await page.waitForLoadState('networkidle')
   await context.clearCookies()
 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))

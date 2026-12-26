@@ -29,6 +29,16 @@ const states: State[] = [
   { name: 'list', path: '/products' },
   { name: 'empty list', path: '/suppliers' },
   { name: 'search without a match', path: '/products?search=zzzz' },
+  { name: 'filtered list', path: '/products?tab=live&filter=status:live&filter=category:1&filter=stock:1..&filter=created_at:2000-01-01..' },
+  { name: 'filters without a match', path: '/products?filter=price:..1' },
+  {
+    name: 'open filters',
+    path: '/products?filter=status:live',
+    reach: async (page) => {
+      await page.getByRole('button', { name: /^Filters/ }).click()
+      await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible()
+    },
+  },
   { name: 'open drawer', path: '/products', widths: narrow, reach: (page) => button(page, 'Open menu').click() },
   { name: 'open user menu', path: '/products', reach: (page) => page.getByRole('button', { name: /Ada Admin|AA/ }).click() },
   { name: 'create', path: '/products/new' },

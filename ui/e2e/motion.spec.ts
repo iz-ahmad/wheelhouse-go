@@ -43,6 +43,27 @@ test('popups move in and out', async ({ page }) => {
   await expect.poll(faded).toBeGreaterThan(before)
 })
 
+test('the filter panel moves in and out', async ({ page }) => {
+  await watch(page)
+  await signIn(page, 'admin')
+  await page.goto('/admin/products')
+  const button = page.getByRole('button', { name: 'Filters' })
+  const panel = page.getByRole('dialog', { name: 'Filters' })
+  await button.click()
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  // A sheet slides up on a phone, and a popover fades in elsewhere.
+  const kind = (page.viewportSize()?.width ?? 1280) < 640 ? 'dialog translate' : 'dialog opacity'
+  const times = async () => (await moves(page)).filter((move) => move === kind).length
+  const before = await times()
+
+  await button.click()
+
+  await expect(panel).toBeVisible()
+  await expect.poll(times).toBeGreaterThan(before)
+})
+
 test('nothing moves for someone who asked for less motion', async ({ page, ownServer }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await watch(page)
@@ -78,6 +99,13 @@ test('nothing moves for someone who asked for less motion', async ({ page, ownSe
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(await moves(page)).toEqual([])
+
+  await page.goto(`${ownServer}/admin/products`)
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Filters' })).toHaveCount(0)
 
   expect(await moves(page)).toEqual([])
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatMoney, formatNumber, formatSince } from './format'
+import { decimalSeparator, formatDate, formatMoney, formatNumber, formatSince } from './format'
 
 const plain = (text: string) => text.replace(/\s/g, ' ')
 
@@ -102,5 +102,17 @@ describe('dates', () => {
     ['never', 'never'],
   ])('says %s is %s', (iso, want) => {
     expect(formatSince(iso, now, 'en')).toBe(want)
+  })
+})
+
+describe('decimalSeparator', () => {
+  it('is the language’s', () => {
+    expect(decimalSeparator('en')).toBe('.')
+    expect(decimalSeparator('de')).toBe(',')
+    expect(decimalSeparator('pt-BR')).toBe(',')
+  })
+
+  it('falls back for a locale the browser can’t take', () => {
+    expect(['.', ',']).toContain(decimalSeparator('not a locale'))
   })
 })

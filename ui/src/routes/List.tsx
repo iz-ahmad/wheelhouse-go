@@ -3,13 +3,17 @@ import { useRef } from 'react'
 import { Link, useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
 import { ApiError } from '../api/client'
-import { type NavigationItem, useRecords, useResource } from '../api/queries'
+import { type NavigationItem, useRecords, useResource, useTabCounts } from '../api/queries'
 import { inSentence } from '../form/words'
+import { Chips } from '../list/Chips'
+import { chipText } from '../list/filters'
+import { Filters } from '../list/Filters'
 import { formatRange } from '../list/format'
 import { ListTable } from '../list/ListTable'
-import { firstPage, type ListState, nextSort, readState, writeState } from '../list/listState'
+import { chosen, firstPage, type ListState, nextSort, readState, withFilter, writeState } from '../list/listState'
 import { Pagination } from '../list/Pagination'
 import { SearchBox } from '../list/SearchBox'
+import { Tabs } from '../list/Tabs'
 import { m } from '../messages'
 import { useHeading } from '../shell/context'
 import { Button, buttonClass } from '../ui/Button'
@@ -26,9 +30,14 @@ export default function List({ slug, items, locale }: Props) {
   const [, navigate] = useLocation()
   const state = readState(new URLSearchParams(useSearch()))
   const resource = useResource(slug)
-  const records = useRecords(slug, { page: state.page, per_page: state.perPage, sort: state.sort, search: state.search })
+  const records = useRecords(slug, state, resource.data?.filters)
   const search = useRef<HTMLInputElement>(null)
   const table = useRef<HTMLElement>(null)
+  const filtersButton = useRef<HTMLButtonElement>(null)
+  // The address the open filter panel last wrote.
+  const visit = useRef<string>(undefined)
+  const tabs = resource.data?.tabs ?? []
+  const counts = useTabCounts(slug, tabs.some((tab) => tab.count))
 
   const failure = resource.error ?? records.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -47,26 +56,50 @@ export default function List({ slug, items, locale }: Props) {
     return <State kind="denied" as="h1" headingRef={heading} title={title ?? ''} hint={m('deniedHint')} />
   }
 
+  const defaults = { ...firstPage, sort: resource.data?.sort ?? '' }
   const go = (change: Partial<ListState>, replace = false) => {
-    const defaults = { ...firstPage, sort: resource.data?.sort ?? '' }
     const next = writeState({ ...state, ...change }, defaults)
     // A second press before the answer arrives would add the same entry again.
     if (next !== writeState(state, defaults)) {
       navigate(`/${slug}${next}`, { replace })
     }
+
+    return next
+  }
+  // One visit to the panel is one step for Back, however many changes it makes.
+  const filter = (changed: string, values: string[]) => {
+    const again = visit.current === writeState(state, defaults)
+    visit.current = go({ filters: withFilter(state.filters, changed, values), page: 1 }, again)
   }
   const page = records.data
+  const offered = resource.data?.filters ?? []
+  // What the server says it used, and the address still asks for.
+  const chips = (page?.filters ?? []).flatMap((applied) => {
+    const of = offered.find((one) => one.name === applied.name)
+    const values = chosen(state.filters, applied.name)
+
+    return of && values.length > 0
+      ? [{ name: of.name, label: of.label, text: chipText(of, applied, values, locale, new Date(page?.readAt ?? 0)) }]
+      : []
+  })
+  const tab = (tabs.find((one) => one.name === state.tab) ?? tabs[0])?.name ?? ''
+  const narrowing = tabs.find((one) => one.name === page?.tab && one.name !== 'all')
   const none = page !== undefined && page.data.length === 0 && !records.isPlaceholderData
   const waiting = page === undefined || (page.data.length === 0 && records.isPlaceholderData)
   const name = label ?? ''
   const emptyTitle =
     state.page > 1
       ? m('pageEmpty')
-      : state.search !== ''
-        ? m('noMatch', { name, search: state.search })
-        : m('noneYet', { name })
+      : chips.length > 0
+        ? m('noMatchFilters', { name })
+        : state.search !== ''
+          ? m('noMatch', { name, search: state.search })
+          : narrowing
+            ? m('noneOnTab', { name, tab: narrowing.label })
+            : m('noneYet', { name })
   const range = page && !waiting ? formatRange(page.page, page.per_page, page.data.length, page.total, locale) : ''
-  const announcement = error || !resource.data ? '' : none ? emptyTitle : range
+  const announcement = error || !resource.data ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text)].filter(Boolean).join('. ')
+  const unfilter = () => go({ filters: {}, page: 1 })
   const clear = () => {
     go({ search: '', page: 1 }, true)
     search.current?.focus()
@@ -98,10 +131,39 @@ export default function List({ slug, items, locale }: Props) {
         </div>
       )}
       <div className="card overflow-clip">
-        {resource.data?.searchable && (
-          <div className="border-b border-line p-3">
-            <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
+        {resource.data && tabs.length > 0 && (
+          <Tabs
+            label={resource.data.label}
+            tabs={tabs}
+            current={tab}
+            counts={counts.data?.counts}
+            href={(to) => `/${slug}${writeState({ ...state, tab: to === tabs[0]?.name ? '' : to, page: 1 }, defaults)}`}
+            locale={locale}
+          />
+        )}
+        {(resource.data?.searchable || offered.length > 0) && (
+          <div className="flex items-center gap-2 border-b border-line p-3">
+            {resource.data?.searchable && (
+              <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
+            )}
+            {offered.length > 0 && (
+              <Filters
+                ref={filtersButton}
+                slug={slug}
+                filters={offered}
+                values={state.filters}
+                applied={page?.filters ?? []}
+                used={chips.length}
+                locale={locale}
+                onChange={filter}
+                // Not on closing: a number being typed still applies after it.
+                onOpenChange={(open) => open && (visit.current = undefined)}
+              />
+            )}
           </div>
+        )}
+        {chips.length > 0 && (
+          <Chips chips={chips} onRemove={(gone) => go({ filters: withFilter(state.filters, gone, []), page: 1 })} onClear={unfilter} fallback={filtersButton} />
         )}
         {kept && (
           <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line bg-sunken px-4 py-2">
@@ -132,6 +194,21 @@ export default function List({ slug, items, locale }: Props) {
                 }}
               >
                 {m('goFirstPage')}
+              </Button>
+            }
+          />
+        ) : none && chips.length > 0 ? (
+          <State
+            kind="missing"
+            title={emptyTitle}
+            action={
+              <Button
+                onClick={() => {
+                  unfilter()
+                  heading.current?.focus()
+                }}
+              >
+                {m('clearFilters')}
               </Button>
             }
           />

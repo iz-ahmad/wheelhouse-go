@@ -302,6 +302,13 @@
     }
   }
 }
+@utility slide-up {
+  transition: translate var(--wh-slow) var(--wh-ease);
+  &[data-starting-style],
+  &[data-ending-style] {
+    translate: 0 100%;
+  }
+}
 @utility appear {
   transition: opacity var(--wh-fast) var(--wh-ease);
   @starting-style {

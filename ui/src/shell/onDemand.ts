@@ -1,23 +1,48 @@
-import { type ComponentType, useCallback, useEffect, useState } from 'react'
+import { type ComponentType, useCallback, useEffect, useRef, useState } from 'react'
+
+let pressed = false
+for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]] as const) {
+  addEventListener(type, () => (pressed = down), true)
+}
+
+// Swapping a part for the button that stands in for it during a press would
+// lose the press's click.
+function released(): Promise<void> {
+  return new Promise((done) => {
+    if (!pressed) {
+      done()
+
+      return
+    }
+    const end = () => {
+      removeEventListener('pointerup', end, true)
+      removeEventListener('pointercancel', end, true)
+      // The click follows the release in the same turn.
+      setTimeout(done)
+    }
+    addEventListener('pointerup', end, true)
+    addEventListener('pointercancel', end, true)
+  })
+}
 
 /**
  * A part of the shell whose script is fetched ahead when there is time, and
  * again on request if that failed. fetch answers whether the part arrived.
  */
-export function useOnDemand<Props>(load: () => Promise<{ default: ComponentType<Props> }>, onArrive?: () => void) {
+export function useOnDemand<Props>(load: () => Promise<{ default: ComponentType<Props> }>) {
   const [Part, setPart] = useState<ComponentType<Props>>()
   const fetch = useCallback(
     () =>
       load().then(
-        (module) => {
-          onArrive?.()
+        async (module) => {
+          await released()
           setPart(() => module.default)
 
           return true
         },
         () => false,
       ),
-    [load, onArrive],
+    [load],
   )
 
   useEffect(() => {
@@ -34,4 +59,25 @@ export function useOnDemand<Props>(load: () => Promise<{ default: ComponentType<
   }, [fetch])
 
   return [Part, fetch] as const
+}
+
+/**
+ * Keeps focus on a button that its part replaces. Give the ref to the stand-in
+ * and to the button that takes its place.
+ */
+export function useKeptFocus() {
+  const focused = useRef(false)
+
+  return useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return
+    if (focused.current) {
+      focused.current = false
+      button.focus()
+    }
+
+    // Read as the button leaves: focus can come after the part's script has.
+    return () => {
+      focused.current = document.activeElement === button
+    }
+  }, [])
 }

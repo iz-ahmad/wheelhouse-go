@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Meta } from '../api/queries'
 import { buttonClass } from '../ui/Button'
-import { useOnDemand } from './onDemand'
+import { useKeptFocus, useOnDemand } from './onDemand'
 import type { UserMenuProps } from './UserMenu'
 
 const load = () => import('./UserMenu')
@@ -24,30 +24,20 @@ export function UserFace({ user }: { user: Meta['user'] }) {
 /** The user menu's button, which stands in for the menu until its script is here. */
 export function UserButton(props: Omit<UserMenuProps, 'defaultOpen' | 'triggerRef'>) {
   const [wanted, setWanted] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const focused = useRef(false)
-  const arrive = useCallback(() => {
-    focused.current ||= button.current !== null && document.activeElement === button.current
-  }, [])
-  const [Menu, fetch] = useOnDemand(load, arrive)
-  const takeFocus = useCallback((trigger: HTMLButtonElement | null) => {
-    if (focused.current) {
-      focused.current = false
-      trigger?.focus()
-    }
-  }, [])
+  const [Menu, fetch] = useOnDemand(load)
+  const keep = useKeptFocus()
   const open = () => {
     setWanted(true)
     void fetch().then((arrived) => arrived || setWanted(false))
   }
 
   if (Menu) {
-    return <Menu {...props} defaultOpen={wanted} triggerRef={takeFocus} />
+    return <Menu {...props} defaultOpen={wanted} triggerRef={keep} />
   }
 
   return (
     <button
-      ref={button}
+      ref={keep}
       type="button"
       className={userButtonClass}
       aria-haspopup="menu"

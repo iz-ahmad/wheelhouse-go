@@ -2,11 +2,17 @@
 package panel
 
 import (
+	"context"
+
+	"go.laravel.com/model"
+
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/cond"
 	"github.com/iz-ahmad/wheelhouse-go/field"
+	"github.com/iz-ahmad/wheelhouse-go/filter"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
 
 	"app/models"
 )
@@ -30,6 +36,34 @@ func (Products) Table() []column.Column {
 		column.Money("price").Sortable(),
 		column.Number("stock").Sortable(),
 		column.DateTime("created_at").Label("Created").Since().Sortable(),
+	}
+}
+
+func (Products) Filters() []filter.Filter {
+	return []filter.Filter{
+		filter.Select("status").Options(models.Draft, models.Live, models.Archived),
+		filter.BelongsTo("category"),
+		filter.NumberRange("stock"),
+		filter.NumberRange("price").Currency("EUR"),
+		filter.DateRange("created_at"),
+		filter.DateRange("available_on").Label("Available from"),
+	}
+}
+
+func (Products) Tabs() []tab.Tab {
+	return []tab.Tab{
+		tab.All(),
+		tab.Where("live", inStatus(models.Live)),
+		tab.Where("drafts", inStatus(models.Draft)),
+		tab.Where("low-stock", func(_ context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] {
+			return q.Where("stock", "<", 10)
+		}),
+	}
+}
+
+func inStatus(status models.ProductStatus) func(context.Context, *model.Builder[models.Product]) *model.Builder[models.Product] {
+	return func(_ context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] {
+		return q.WhereEq("status", status)
 	}
 }
 
