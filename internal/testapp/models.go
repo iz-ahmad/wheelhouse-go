@@ -192,6 +192,14 @@ type Meeting struct {
 	Alias    sql.NullString
 }
 
+// Gauge holds a number in single precision.
+type Gauge struct {
+	model.Model
+	ID      int64
+	Name    string
+	Reading float32
+}
+
 // Price is an amount that may be empty, in a currency column that may not.
 type Price struct {
 	Amount   *int64
