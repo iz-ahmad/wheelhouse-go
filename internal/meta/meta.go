@@ -17,6 +17,10 @@ import (
 	"go.laravel.com/model"
 )
 
+// IntendedKey is the session key auth.RedirectIntended reads, which the
+// framework keeps to itself.
+const IntendedKey = "url.intended"
+
 // Model is shared between callers; don't change it.
 type Model struct {
 	Type      reflect.Type
