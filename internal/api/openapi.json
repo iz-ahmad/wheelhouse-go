@@ -1,6 +1,25 @@
 {
   "components": {
     "schemas": {
+      "ApiAppliedFilter": {
+        "properties": {
+          "choices": {
+            "description": "What was matched: each value of a select or a picker, or a range as it was read.",
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "choices"
+        ],
+        "type": "object"
+      },
       "ApiCell": {
         "properties": {
           "currency": {
@@ -172,6 +191,47 @@
         },
         "required": [
           "message"
+        ],
+        "type": "object"
+      },
+      "ApiFilter": {
+        "properties": {
+          "currency": {
+            "description": "What a number range's amounts are in.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "select",
+              "boolean",
+              "belongs_to",
+              "date_range",
+              "number_range"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "moment": {
+            "description": "A date range takes times, not days.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "description": "A select's.",
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind"
         ],
         "type": "object"
       },
@@ -551,6 +611,13 @@
             },
             "type": "array"
           },
+          "filters": {
+            "description": "What narrowed the list. What it didn't know is left out.",
+            "items": {
+              "$ref": "#/components/schemas/ApiAppliedFilter"
+            },
+            "type": "array"
+          },
           "has_more": {
             "type": "boolean"
           },
@@ -562,6 +629,10 @@
           },
           "sort": {
             "description": "The order used.",
+            "type": "string"
+          },
+          "tab": {
+            "description": "The tab used, or empty.",
             "type": "string"
           },
           "total": {
@@ -578,7 +649,9 @@
           "per_page",
           "total",
           "has_more",
-          "sort"
+          "sort",
+          "tab",
+          "filters"
         ],
         "type": "object"
       },
@@ -594,6 +667,13 @@
           "columns": {
             "items": {
               "$ref": "#/components/schemas/ApiColumn"
+            },
+            "type": "array"
+          },
+          "filters": {
+            "description": "Those the user may use.",
+            "items": {
+              "$ref": "#/components/schemas/ApiFilter"
             },
             "type": "array"
           },
@@ -619,6 +699,13 @@
           "sort": {
             "description": "The default order: a column, with - in front for descending.",
             "type": "string"
+          },
+          "tabs": {
+            "description": "A list opens on the first.",
+            "items": {
+              "$ref": "#/components/schemas/ApiTab"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -630,7 +717,44 @@
           "searchable",
           "sort",
           "per_page",
-          "columns"
+          "columns",
+          "filters",
+          "tabs"
+        ],
+        "type": "object"
+      },
+      "ApiTab": {
+        "properties": {
+          "count": {
+            "description": "Whether to show how many records it has.",
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "count"
+        ],
+        "type": "object"
+      },
+      "ApiTabCounts": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Records per tab, within what the user may see.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "counts"
         ],
         "type": "object"
       },
@@ -871,6 +995,94 @@
         "summary": "Describe a resource's list."
       }
     },
+    "/resources/{resource}/filters/{filter}/options": {
+      "get": {
+        "operationId": "filterOptions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A relationship filter's name.",
+            "in": "path",
+            "name": "filter",
+            "required": true,
+            "schema": {
+              "description": "A relationship filter's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Search the records a filter may narrow by."
+      }
+    },
     "/resources/{resource}/form": {
       "get": {
         "operationId": "form",
@@ -1055,6 +1267,28 @@
             "schema": {
               "maxLength": 100,
               "type": "string"
+            }
+          },
+          {
+            "description": "A tab's name.",
+            "in": "query",
+            "name": "tab",
+            "schema": {
+              "description": "A tab's name.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Each name:value, repeated. A range is name:from..to.",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Each name:value, repeated. A range is name:from..to.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
             }
           },
           {
@@ -1436,6 +1670,66 @@
           }
         },
         "summary": "Save a record."
+      }
+    },
+    "/resources/{resource}/tabs": {
+      "get": {
+        "operationId": "tabCounts",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTabCounts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Count the records of each tab."
       }
     }
   },

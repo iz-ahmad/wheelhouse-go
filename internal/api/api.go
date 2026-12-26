@@ -52,6 +52,32 @@ type Resource struct {
 	Sort       string   `json:"sort" required:"true" description:"The default order: a column, with - in front for descending."`
 	PerPage    []int    `json:"per_page" required:"true" nullable:"false"`
 	Columns    []Column `json:"columns" required:"true" nullable:"false"`
+	Filters    []Filter `json:"filters" required:"true" nullable:"false" description:"Those the user may use."`
+	Tabs       []Tab    `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
+}
+
+type Filter struct {
+	Name     string   `json:"name" required:"true"`
+	Label    string   `json:"label" required:"true"`
+	Kind     string   `json:"kind" required:"true" enum:"select,boolean,belongs_to,date_range,number_range"`
+	Moment   bool     `json:"moment,omitempty" description:"A date range takes times, not days."`
+	Options  []Choice `json:"options,omitempty" description:"A select's."`
+	Currency string   `json:"currency,omitempty" description:"What a number range's amounts are in."`
+}
+
+type Tab struct {
+	Name  string `json:"name" required:"true"`
+	Label string `json:"label" required:"true"`
+	Count bool   `json:"count" required:"true" description:"Whether to show how many records it has."`
+}
+
+type TabCounts struct {
+	Counts map[string]int `json:"counts" required:"true" nullable:"false" description:"Records per tab, within what the user may see."`
+}
+
+type AppliedFilter struct {
+	Name    string   `json:"name" required:"true"`
+	Choices []Choice `json:"choices" required:"true" nullable:"false" description:"What was matched: each value of a select or a picker, or a range as it was read."`
 }
 
 type Column struct {
@@ -64,12 +90,14 @@ type Column struct {
 }
 
 type Records struct {
-	Data    []Record `json:"data" required:"true" nullable:"false"`
-	Page    int      `json:"page" required:"true"`
-	PerPage int      `json:"per_page" required:"true"`
-	Total   *int     `json:"total" required:"true" description:"Null when the resource doesn't count."`
-	HasMore bool     `json:"has_more" required:"true"`
-	Sort    string   `json:"sort" required:"true" description:"The order used."`
+	Data    []Record        `json:"data" required:"true" nullable:"false"`
+	Page    int             `json:"page" required:"true"`
+	PerPage int             `json:"per_page" required:"true"`
+	Total   *int            `json:"total" required:"true" description:"Null when the resource doesn't count."`
+	HasMore bool            `json:"has_more" required:"true"`
+	Sort    string          `json:"sort" required:"true" description:"The order used."`
+	Tab     string          `json:"tab" required:"true" description:"The tab used, or empty."`
+	Filters []AppliedFilter `json:"filters" required:"true" nullable:"false" description:"What narrowed the list. What it didn't know is left out."`
 }
 
 type Record struct {
@@ -175,6 +203,12 @@ type OptionsRequest struct {
 	Search   string `query:"search" maxLength:"100"`
 }
 
+type FilterOptionsRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Filter   string `path:"filter" required:"true" description:"A relationship filter's name."`
+	Search   string `query:"search" maxLength:"100"`
+}
+
 type ResourceRequest struct {
 	Resource string `path:"resource" required:"true" description:"A resource's slug."`
 }
@@ -185,6 +219,9 @@ type RecordsRequest struct {
 	PerPage  int    `query:"per_page" description:"Another size than the resource's means 25."`
 	Sort     string `query:"sort" description:"A sortable column, with - in front for descending."`
 	Search   string `query:"search" maxLength:"100"`
+	Tab      string `query:"tab" description:"A tab's name."`
+	// Each is a filter's name, a colon and a value.
+	Filter []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
 }
 
 // ErrorBody has the framework's error shape.
@@ -228,6 +265,8 @@ func Operations() []Operation {
 		{Method: http.MethodPut, Path: "/resources/{resource}/records/{key}", ID: "update", Summary: "Save a record.", Request: KeyRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid}},
 		{Method: http.MethodDelete, Path: "/resources/{resource}/records/{key}", ID: "delete", Summary: "Delete a record.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/options/{field}", ID: "options", Summary: "Search the records a relationship may point at.", Request: OptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/tabs", ID: "tabCounts", Summary: "Count the records of each tab.", Request: ResourceRequest{}, Status: ok, Response: TabCounts{}, Errors: []int{missing}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/filters/{filter}/options", ID: "filterOptions", Summary: "Search the records a filter may narrow by.", Request: FilterOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodPut, Path: "/preferences", ID: "preferences", Summary: "Remember the user's theme and sidebar.", Request: Preferences{}, Status: http.StatusNoContent, Errors: []int{invalid}},
 	}
 }
