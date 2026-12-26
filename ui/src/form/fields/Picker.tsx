@@ -9,7 +9,9 @@ import type { Option } from './BelongsTo'
 
 interface Props {
   slug: string
-  field: FormField
+  field: Pick<FormField, 'name' | 'label' | 'required'>
+  /** A filter's records come from their own place. */
+  source?: 'options' | 'filters'
   value: Option | null
   trigger: ComponentProps<'button'>
   face: ReactNode
@@ -18,11 +20,11 @@ interface Props {
   onPick: (option: Option | null) => void
 }
 
-export default function Picker({ slug, field, value, trigger, face, triggerRef, defaultOpen, onPick }: Props) {
+export default function Picker({ slug, field, source, value, trigger, face, triggerRef, defaultOpen, onPick }: Props) {
   const [open, setOpen] = useState(defaultOpen)
   const arrived = useArrived()
   const [typed, setTyped] = useState('')
-  const options = useOptions(slug, field.name, useSettled(typed), open)
+  const options = useOptions(slug, field.name, useSettled(typed), open, source)
   const found = options.error ? [] : (options.data?.options ?? [])
   const denied = options.error instanceof ApiError && options.error.status === 403
 
