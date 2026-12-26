@@ -72,6 +72,16 @@ WHEELHOUSE_TEST_DATABASE_URL=mysql://user:password@127.0.0.1:3306/wheelhouse go 
 
 Use a login that may create databases: the tests run on numbered copies beside the one you name, such as `wheelhouse_test_1`. MariaDB URLs start with `mariadb://`.
 
+## Search engines
+
+A plain `go test ./...` needs no search service. The integration tests need Meilisearch on port 7700 and Typesense on port 8108, with their keys in `MEILISEARCH_KEY` and `TYPESENSE_API_KEY`:
+
+```sh
+go test -count=1 -tags integration ./internal/records ./internal/screens .
+```
+
+Each run uses indexes of its own and deletes them.
+
 ## Commits and pull requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`.
