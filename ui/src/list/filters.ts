@@ -29,6 +29,20 @@ export function writeRange(range: Preset | Range): string {
   return range.from === '' && range.to === '' ? '' : `${range.from}..${range.to}`
 }
 
+/** A number as the address holds it, or undefined for text that isn't one. */
+export function readNumber(text: string, separator: ',' | '.'): string | undefined {
+  return new RegExp(`^-?\\d+([${separator}]\\d+)?$`).test(text) ? text.replace(separator, '.') : undefined
+}
+
+export function writeNumber(value: string, separator: ',' | '.'): string {
+  return value.replace('.', separator)
+}
+
+/** Whether more typing could still make a number of it. */
+export function mayBeNumber(text: string, separator: ',' | '.'): boolean {
+  return new RegExp(`^-?\\d*([${separator}]\\d*)?$`).test(text)
+}
+
 /** What the API is asked, with presets and days turned into days or moments. */
 export function forApi(filters: FilterState, offered: ApiFilter[], now: Date): string[] {
   return offered.flatMap((filter) =>
