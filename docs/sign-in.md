@@ -45,9 +45,38 @@ Behind a request guard (`auth.Via`), the panel has no sign-in page and no sign-o
 
 ## Two-factor sign-in
 
-The panel asks for the second factor your application has. When your user model implements `auth.TwoFactorAuthenticatable` and the person has set it up, a right password doesn't sign them in. They go to your route named `two-factor.challenge`, and `auth.RedirectIntended` or `auth.RedirectIntendedRoute` after the code brings them back to the panel.
+The panel asks for the framework's two-factor code. When your user model implements `auth.TwoFactorAuthenticatable` and the person has set it up, a right password doesn't sign them in. They go to your route named `two-factor.challenge`, and `auth.RedirectIntended` or `auth.RedirectIntendedRoute` after the code brings them back to the panel.
 
-That route and its page are your application's, as the framework's two-factor authentication guide shows. Without them such a person can't sign in through the panel. Setting two-factor up is your application's page too: the panel has none yet.
+That route and its page are your application's, as the framework's two-factor authentication guide shows. An application whose user model has two-factor doesn't start without the route, when `auth.Session` is in its web stack. Setting two-factor up is your application's page too: the panel has none yet.
+
+A challenge lapses after ten minutes. The guide's handlers then send the person to a route named `login`. If the panel's page is your only sign-in, you have no such route: send them to `wheelhouse.login`, which says why they are there.
+
+```go
+func challengeForm(r *web.Request) *web.Response {
+	user, err := auth.ChallengedUser[models.User](r)
+	switch {
+	case err != nil:
+		return web.Fail(err)
+	case user == nil:
+		return web.RedirectRoute("wheelhouse.login")
+	}
+
+	// Your own page, with a field named "code".
+	return web.View("auth.two-factor-challenge", nil)
+}
+
+func challenge(r *web.Request) *web.Response {
+	err := auth.CompleteTwoFactorChallenge(r, r.PostFormValue("code"))
+	switch {
+	case errors.Is(err, auth.ErrUnauthenticated):
+		return web.RedirectRoute("wheelhouse.login")
+	case err != nil:
+		return web.Fail(err)
+	}
+
+	return auth.RedirectIntended("/")
+}
+```
 
 ## Signing in by another column
 
