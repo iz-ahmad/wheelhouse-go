@@ -8,7 +8,8 @@ import Picker from '../form/fields/Picker'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
 import { useArrived } from '../ui/motion'
-import { type ApiFilter, presetNames, presets, readRange, writeRange } from './filters'
+import { type ApiFilter, mayBeNumber, presetNames, presets, readNumber, readRange, writeNumber, writeRange } from './filters'
+import { decimalSeparator } from './format'
 import { chosen, type FilterState, longestSearch } from './listState'
 
 interface Fields {
@@ -17,6 +18,7 @@ interface Fields {
   values: FilterState
   /** What the server said of them, which names the records picked. */
   applied: components['schemas']['ApiAppliedFilter'][]
+  locale: string
   onChange: (name: string, values: string[]) => void
 }
 
@@ -33,6 +35,10 @@ export default function FilterPanel({ trigger, face, triggerRef, defaultOpen, on
   const arrived = useArrived()
   const sheet = useNarrow()
   const change = (next: boolean) => {
+    // A number still being typed applies on blur, as part of this visit.
+    if (!next && document.activeElement instanceof HTMLInputElement) {
+      document.activeElement.blur()
+    }
     setOpen(next)
     onOpenChange(next)
   }
@@ -97,7 +103,7 @@ function useNarrow(): boolean {
   )
 }
 
-function Groups({ slug, filters, values, applied, onChange }: Fields) {
+function Groups({ slug, filters, values, applied, locale, onChange }: Fields) {
   return filters.map((filter) => {
     const given = chosen(values, filter.name)
     const last = given.at(-1) ?? ''
@@ -124,7 +130,7 @@ function Groups({ slug, filters, values, applied, onChange }: Fields) {
           ) : filter.kind === 'date_range' ? (
             <Dates given={last} onChange={write} />
           ) : (
-            <Numbers given={last} onChange={write} />
+            <Numbers given={last} locale={locale} onChange={write} />
           )}
         </fieldset>
       </div>
@@ -229,12 +235,14 @@ function Records({ slug, filter, given, named, onChange }: RecordsProps) {
             checked
             onChange={(event) => {
               const group = event.currentTarget.closest('fieldset')
-              const rest = [...(group?.querySelectorAll('input') ?? [])].filter((one) => one !== event.currentTarget)
+              // Not every input: the picker has a hidden one of its own.
+              const boxes = group?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []
+              const rest = [...boxes].filter((one) => one !== event.currentTarget)
               ;(rest[0] ?? group?.querySelector('button'))?.focus()
               onChange(given.filter((one) => one !== value))
             }}
           />
-          {names.get(value) ?? value}
+          {names.get(value) ?? m('hiddenRecord')}
         </label>
       ))}
       <Picker
@@ -284,36 +292,46 @@ function Dates({ given, onChange }: { given: string; onChange: (value: string) =
   )
 }
 
-function Numbers({ given, onChange }: { given: string; onChange: (value: string) => void }) {
+function Numbers({ given, locale, onChange }: { given: string; locale: string; onChange: (value: string) => void }) {
   const range = readRange(given)
   const { from, to } = typeof range === 'object' ? range : { from: '', to: '' }
+  const separator = decimalSeparator(locale)
 
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <Bound type="number" label={m('atLeast')} value={from} onApply={(next) => onChange(writeRange({ from: next, to }))} />
-      <Bound type="number" label={m('atMost')} value={to} onApply={(next) => onChange(writeRange({ from, to: next }))} />
+    <div className="grid grid-cols-2 items-start gap-2">
+      <Bound type="number" separator={separator} label={m('atLeast')} value={from} onApply={(next) => onChange(writeRange({ from: next, to }))} />
+      <Bound type="number" separator={separator} label={m('atMost')} value={to} onApply={(next) => onChange(writeRange({ from, to: next }))} />
     </div>
   )
 }
 
 interface BoundProps {
   type: 'date' | 'number'
+  /** A number's. */
+  separator?: ',' | '.'
   label: string
+  /** As the address holds it. */
   value: string
   onApply: (value: string) => void
 }
 
+// The panel scrolls, and a message may appear below its edge.
+const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
+
 // One end of a range. It applies once complete: a year being typed passes
 // through 0002, 0020 and 0202.
-function Bound({ type, label, value, onApply }: BoundProps) {
-  const [draft, setDraft] = useState(value)
+function Bound({ type, separator = '.', label, value, onApply }: BoundProps) {
+  const shown = type === 'number' ? writeNumber(value, separator) : value
+  const [draft, setDraft] = useState(shown)
   const [written, setWritten] = useState(value)
+  const id = useId()
   // The address changed by itself, as on Back.
   if (value !== written) {
     setWritten(value)
-    setDraft(value)
+    setDraft(shown)
   }
-  const complete = (type === 'date' ? /^[1-9]\d{3}-\d\d-\d\d$/ : /^-?\d+(\.\d+)?$/).test(draft)
+  const read = type === 'number' ? readNumber(draft, separator) : /^[1-9]\d{3}-\d\d-\d\d$/.test(draft) ? draft : undefined
+  const wrong = type === 'number' && !mayBeNumber(draft, separator)
   const apply = (text: string) => {
     if (text !== written) {
       setWritten(text)
@@ -321,30 +339,39 @@ function Bound({ type, label, value, onApply }: BoundProps) {
     }
   }
   const settle = useEffectEvent(apply)
-  const leave = () => (complete || draft === '') && apply(draft)
+  const leave = () => (read !== undefined || draft === '') && apply(read ?? '')
 
   useEffect(() => {
-    if (!complete) return
+    if (read === undefined) return
     // A number may have more digits coming.
-    const timer = setTimeout(() => settle(draft), type === 'date' ? 0 : 600)
+    const timer = setTimeout(() => settle(read), type === 'date' ? 0 : 600)
 
     return () => clearTimeout(timer)
-  }, [draft, complete, type])
+  }, [read, type])
 
   return (
-    <label className="flex min-w-0 flex-col gap-1">
-      <span className="text-muted">{label}</span>
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-muted">
+        {label}
+      </label>
       <input
+        id={id}
         type={type === 'date' ? 'date' : 'text'}
         inputMode={type === 'number' ? 'decimal' : undefined}
         value={draft}
         maxLength={40}
-        aria-invalid={type === 'number' && !/^-?\d*\.?\d*$/.test(draft) ? true : undefined}
+        aria-invalid={wrong || undefined}
+        aria-describedby={wrong ? `${id}-wrong` : undefined}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={leave}
         onKeyDown={(event) => event.key === 'Enter' && leave()}
         className="field"
       />
-    </label>
+      {wrong && (
+        <p ref={reveal} id={`${id}-wrong`} className="text-[0.8125rem] text-danger">
+          {m('writeNumber', { example: `17${separator}50` })}
+        </p>
+      )}
+    </div>
   )
 }

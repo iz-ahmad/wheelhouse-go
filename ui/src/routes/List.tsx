@@ -153,8 +153,11 @@ export default function List({ slug, items, locale }: Props) {
                 filters={offered}
                 values={state.filters}
                 applied={page?.filters ?? []}
+                used={chips.length}
+                locale={locale}
                 onChange={filter}
-                onOpenChange={() => (visit.current = undefined)}
+                // Not on closing: a number being typed still applies after it.
+                onOpenChange={(open) => open && (visit.current = undefined)}
               />
             )}
           </div>

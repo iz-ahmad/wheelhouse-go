@@ -9,10 +9,12 @@ const load = () => import('./FilterPanel')
 
 type Props = Omit<FilterPanelProps, 'trigger' | 'face' | 'triggerRef' | 'defaultOpen'> & {
   ref: Ref<HTMLButtonElement | null>
+  /** How many the server narrowed the list by, which an old link may not match. */
+  used: number
 }
 
 /** The Filters button, which stands in for the panel until its script is here. */
-export function Filters({ ref, ...panel }: Props) {
+export function Filters({ ref, used, ...panel }: Props) {
   const [wanted, setWanted] = useState(false)
   const button = useRef<HTMLButtonElement | null>(null)
   const [Panel, fetch] = useOnDemand(load)
@@ -30,18 +32,17 @@ export function Filters({ ref, ...panel }: Props) {
     focus: () => button.current?.focus(),
   }) as HTMLButtonElement)
 
-  const count = panel.filters.filter((filter) => Object.hasOwn(panel.values, filter.name)).length
   const trigger: ComponentProps<'button'> = { type: 'button', className: `${buttonClass()} shrink-0` }
   const face = (
     <>
       <SlidersHorizontalIcon aria-hidden="true" className="size-4" />
       {m('filters')}
-      {count > 0 && (
+      {used > 0 && (
         <>
           <span aria-hidden="true" className="badge tone-info tabular-nums">
-            {count}
+            {used}
           </span>
-          <span className="sr-only">{m('filtersUsed', { count })}</span>
+          <span className="sr-only">{m('filtersUsed', { count: used })}</span>
         </>
       )}
     </>

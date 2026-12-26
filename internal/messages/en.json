@@ -120,6 +120,7 @@
   "tooSlow": "The server is taking too long to answer. Check your connection and try again.",
   "unreachable": "The server can't be reached. Check your connection.",
   "useTheirs": "Use theirs",
+  "writeNumber": "Write a number such as {example}.",
   "yes": "Yes",
   "yours": "Yours"
 }
