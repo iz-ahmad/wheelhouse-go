@@ -6,6 +6,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
+- Saved views: a list's tab, filters, search, order and page size, kept under a name for one person. A Columns button shows and hides columns, and `HiddenByDefault` starts one hidden. See `docs/resources.md`.
 - Filters and tabs for lists: filters derived from a table's columns or written with `filter`, tabs with `Tabs`, a count for each tab and a search for relationship filters. The panel shows a Filters button, chips for what is applied and the tabs, and keeps them in the list's address. See `docs/resources.md`.
 - `Tab` and `Filter` on `wheelhousetest`'s resources. The kit also fails a test that sends a value the form would ignore, or names a resource the panel doesn't have.
 - An installable package: `wheelhouse.New[U]()`.
@@ -48,6 +49,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Changed
 
+- Upgrading needs `laravel migrate`, for the panel's first tables: `wheelhouse_views` and `wheelhouse_preferences`.
 - `resource.Resource` no longer asks for `Meta`: every method but the model is optional.
 - `{path}/login` and `{path}/logout` are the panel's: an application with its own route there no longer starts. Move that route, or the panel with `WHEELHOUSE_PATH`.
 - "Records can't be created" is logged on the first request to the panel, not by every command of the application.

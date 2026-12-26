@@ -1,0 +1,1 @@
+import{It as e,Nt as t}from"./main-I_h-9buc.js";var n=e(t(),1),r=n.createContext(void 0);function i(){return n.useContext(r)?.direction??`ltr`}export{i as t};

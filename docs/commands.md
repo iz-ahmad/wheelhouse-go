@@ -80,6 +80,7 @@ laravel wheelhouse:doctor
 | --- | --- |
 | A database that can't be read | problem |
 | A model's table or column that the database doesn't have, the user's included | problem |
+| `wheelhouse_views` or `wheelhouse_preferences` missing, before `laravel migrate` | problem |
 | `CanAccess` not set, which closes the panel | problem |
 | A missing web middleware, or a CSRF exception that covers the panel | problem |
 | A resource whose records can't be created, and why | warning |

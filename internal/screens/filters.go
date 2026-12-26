@@ -105,6 +105,9 @@ func derivedFilters(model *meta.Model, columns []Column) []spec.Filter {
 	var out []spec.Filter
 	related := map[string]bool{}
 	for _, c := range columns {
+		if c.Hidden {
+			continue
+		}
 		f := spec.Filter{Name: c.Name}
 		switch {
 		case c.Relation != nil:

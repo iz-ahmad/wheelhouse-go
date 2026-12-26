@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ListState, narrowed, nextSort, readState, withFilter, writeState } from './listState'
+import { firstPage, type ListState, narrowed, nextSort, readState, withFilter, writeState, viewQuery } from './listState'
 
 const read = (query: string) => readState(new URLSearchParams(query))
 const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {} }
@@ -119,5 +119,25 @@ describe('withFilter', () => {
     expect(withFilter(filters, 'status', [])).toEqual({ stock: ['1..'] })
     expect(withFilter({}, 'constructor', ['a'])).toEqual({ constructor: ['a'] })
     expect(filters).toEqual({ status: ['live'], stock: ['1..'] })
+  })
+})
+
+describe('viewQuery', () => {
+  const defaults = { ...firstPage, sort: '-created_at' }
+
+  it('keeps what a view keeps, and not the page', () => {
+    const state = readState(new URLSearchParams('page=3&per_page=50&sort=name&search=a&tab=live&filter=status:draft'))
+
+    expect(viewQuery(state, defaults)).toBe('search=a&sort=name&tab=live&filter=status:draft&per_page=50')
+  })
+
+  it('writes one list one way, however it was typed', () => {
+    const typed = readState(new URLSearchParams('filter=stock:1..&sort=-created_at&filter=price:..2&page=1&unknown=x'))
+
+    expect(viewQuery(typed, defaults)).toBe('filter=price:..2&filter=stock:1..')
+  })
+
+  it('cannot lead off the list', () => {
+    expect(viewQuery(readState(new URLSearchParams('?next=//example.com&../users')), defaults)).toBe('')
   })
 })

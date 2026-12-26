@@ -25,6 +25,7 @@ Decision records, one for each choice that was hard to make:
 - [010. Sign-in](adr/010-sign-in.md)
 - [011. Look and motion](adr/011-look-and-motion.md)
 - [012. Setting up an application](adr/012-setup.md)
+- [013. Filters, tabs, saved views and columns](adr/013-filters-and-views.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved

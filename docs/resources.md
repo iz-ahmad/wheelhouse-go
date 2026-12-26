@@ -57,6 +57,7 @@ func (Products) Table() []column.Column {
 		column.Badge("status").Tones(map[any]column.Tone{models.Live: column.Positive}),
 		column.Money("price").Sortable(),
 		column.DateTime("created_at").Since().Sortable(),
+		column.DateTime("updated_at").HiddenByDefault(),
 	}
 }
 ```
@@ -75,7 +76,7 @@ A column is named by the database column, by a money struct's prefix (`price` fo
 | `column.Boolean` | Yes or no |
 | `column.Date`, `column.DateTime` | A day, or a moment in the reader's time zone; `Since` shows "3 days ago" |
 
-Any column takes `Label`, `Help`, `Sortable` and `Display`. `Searchable` is for text. A `Display` column is shown as the text your function returns.
+Any column takes `Label`, `Help`, `Sortable`, `Display` and `HiddenByDefault`. `Searchable` is for text. A `Display` column is shown as the text your function returns.
 
 A badge value without a label is shown as words: `out_of_stock` reads "Out of stock".
 
@@ -167,7 +168,7 @@ func (Products) Filters() []filter.Filter {
 - A number range is never derived, so write the ones people need.
 - Amounts are typed in whole units, so money needs its `Currency`. A money struct is matched in that currency only.
 - A select of a plain string needs `Options`, and `Labels` names its values.
-- A column the table doesn't show can be filtered, but a secret never can. A field over a single-precision column needs the type `float32`, or a range can miss the number at its end.
+- A column the table doesn't show can be filtered, but a secret never can. One that starts hidden gets no filter of its own, so write it here if people need it. A field over a single-precision column needs the type `float32`, or a range can miss the number at its end.
 
 In the panel, the Filters button beside the search opens them, in a sheet on a phone, and what is applied shows as chips. They stay in the list's address, so a link or a reload opens the same list. There a date range takes days, `created_at:2026-01-01..2026-01-31`, or `today`, `7d`, `30d` or `month`, which move with the calendar, and a day is the reader's.
 
@@ -196,6 +197,20 @@ func (Posts) Tabs() []tab.Tab {
 A tab's name is lowercase words with dashes, and is in the list's address. Its label comes from the name, or from `Label`. Each tab shows how many records it has among those the user may see, whatever the filters and search. `NoCount` leaves the number off a tab that is slow to count, and `Meta.SkipTotal` counts none. A list has at most 12 tabs.
 
 A tab is not a permission: it narrows what the policy's `Scope` allows and can't widen it, and anyone who may open the list may open every tab. Keep records from people with `Scope`.
+
+## Saved views
+
+The Views button keeps the list as it is under a name: its tab, filters, search, order and rows per page, but not its columns or the page number. The button shows a view's name while the list matches it, and the menu renames it, updates it to what is on screen, or deletes it.
+
+A view is its owner's alone. A person keeps up to 50 of them on a resource, with names of up to 60 characters. Opening one is like opening a link to the list: the policy and its `Scope` apply as they always do, so a view never shows more than its owner may see.
+
+## Choosing columns
+
+The Columns button shows and hides the columns of the table, for one person on one resource. The first column, which leads to the record, is always shown. A column with `HiddenByDefault`, as `updated_at` above, starts hidden. Only what someone changed is kept, so a column you add later shows for everyone.
+
+Hiding a column is not a permission: leave it out of `Table`. The panel sends every column of the table to everyone who may list the records.
+
+Views and column choices are stored in the application's database, in `wheelhouse_views` and `wheelhouse_preferences`. An application that was [upgraded](installation.md#upgrading) without its migration still lists, but can't keep either.
 
 ## Say who may see what
 

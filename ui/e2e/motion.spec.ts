@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures'
+import { expect, settled, signIn, test } from './fixtures'
 
 const mobile = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
 const user = (page: Page) => page.getByRole('button', { name: /Ada Admin/ })
@@ -64,6 +64,64 @@ test('the filter panel moves in and out', async ({ page }) => {
   await expect.poll(times).toBeGreaterThan(before)
 })
 
+test('the views menu and the column picker move in and out', async ({ page }) => {
+  await watch(page)
+  await signIn(page, 'admin')
+  await page.goto('/admin/products')
+  const popups = [
+    [page.locator('button[data-views]'), page.getByRole('menu'), 'menu opacity'],
+    [page.getByRole('button', { name: 'Columns' }), page.getByRole('dialog', { name: 'Columns' }), 'dialog opacity'],
+  ] as const
+  for (const [button, popup, kind] of popups) {
+    // The first opening may still be waiting for the script.
+    await button.click()
+    await expect(popup).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(popup).toHaveCount(0)
+    const times = async () => (await moves(page)).filter((move) => move === kind).length
+    const before = await times()
+
+    await button.click()
+
+    await expect(popup).toBeVisible()
+    await expect.poll(times).toBeGreaterThan(before)
+    await page.keyboard.press('Escape')
+    await expect(popup).toHaveCount(0)
+  }
+})
+
+test('the view dialogs move out as well as in', async ({ page, ownServer }) => {
+  await watch(page)
+  await signIn(page, 'admin', ownServer)
+  await page.goto(`${ownServer}/admin/products?tab=drafts`)
+  const button = page.locator('button[data-views]')
+  const leaves = async (dialog: Locator, kind: string) => {
+    await expect(dialog).toBeVisible()
+    await settled(page)
+    const times = async () => (await moves(page)).filter((move) => move === kind).length
+    await expect.poll(times).toBeGreaterThan(0)
+    const before = await times()
+
+    await page.keyboard.press('Escape')
+
+    // It leaves the accessibility tree before it has finished moving.
+    await expect.poll(times).toBeGreaterThan(before)
+    await expect(dialog).toHaveCount(0)
+  }
+
+  await button.click()
+  await page.getByRole('menuitem', { name: 'Save this view…' }).click()
+  await leaves(page.getByRole('dialog', { name: 'Save this view' }), 'dialog opacity')
+  await button.click()
+  await page.getByRole('menuitem', { name: 'Save this view…' }).click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('Moving')
+  await page.keyboard.press('Enter')
+  await expect(button).toHaveText('Moving')
+  await button.click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await leaves(page.getByRole('alertdialog', { name: 'Delete “Moving”?' }), 'alertdialog opacity')
+})
+
 test('nothing moves for someone who asked for less motion', async ({ page, ownServer }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await watch(page)
@@ -106,6 +164,16 @@ test('nothing moves for someone who asked for less motion', async ({ page, ownSe
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Filters' })).toHaveCount(0)
+
+  await page.locator('button[data-views]').click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Save this view…' }).click()
+  await expect(page.getByRole('dialog', { name: 'Save this view' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Save this view' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Columns' }).click()
+  await expect(page.getByRole('dialog', { name: 'Columns' })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   expect(await moves(page)).toEqual([])
 })

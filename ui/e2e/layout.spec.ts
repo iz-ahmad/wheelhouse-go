@@ -39,6 +39,34 @@ const states: State[] = [
       await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible()
     },
   },
+  {
+    name: 'open views',
+    path: '/products',
+    reach: async (page) => {
+      await page.locator('button[data-views]').click()
+      await expect(page.getByRole('menu')).toBeVisible()
+    },
+  },
+  {
+    name: 'name a view',
+    path: '/products',
+    reach: async (page) => {
+      await page.locator('button[data-views]').click()
+      await page.getByRole('menuitem', { name: 'Save this view…' }).click()
+      await expect(page.getByRole('dialog', { name: 'Save this view' })).toBeVisible()
+    },
+  },
+  {
+    name: 'open columns',
+    path: '/customers',
+    reach: async (page) => {
+      await button(page, 'Columns').click()
+      await page.getByRole('checkbox', { name: 'Added' }).check()
+      // Nothing here may stay chosen for the next test.
+      await button(page, 'Reset').click()
+      await expect(page.getByRole('dialog', { name: 'Columns' })).toBeVisible()
+    },
+  },
   { name: 'open drawer', path: '/products', widths: narrow, reach: (page) => button(page, 'Open menu').click() },
   { name: 'open user menu', path: '/products', reach: (page) => page.getByRole('button', { name: /Ada Admin|AA/ }).click() },
   { name: 'create', path: '/products/new' },

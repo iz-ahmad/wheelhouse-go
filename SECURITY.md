@@ -56,6 +56,10 @@ Every secure default is listed here with the test that proves it.
 | A relationship filter offers and matches only records its own policy shows, so it can't reveal what points at a hidden one | `TestAFilterNeverReachesAHiddenRecord`, `TestFilterOptionsFollowTheRelatedPolicy` |
 | A resource the user may not open gives no tab counts and no filter options | `TestARefusedResourceHasNoFiltersOrCounts` |
 | A list request carries at most 100 filter values of 200 characters | `TestTooManyFiltersAreRefused` |
+| Saved views and column choices are their owner's: nobody else reads, changes or deletes them | `TestViewsArePersonal`, `TestColumnChoicesAreKept`, `TestUserIDsThatDifferInCaseAreTwoPeople` |
+| A resource the user may not open gives and takes no views or column choices, and another site can't change them | `TestARefusedResourceHasNoViews`, `TestAnotherSiteCantChangeViews` |
+| A view's name and address are limited, and a person keeps at most 50 views on a resource | `TestAViewIsChecked` |
+| Opening a saved view can't leave the list it belongs to | `ui/src/list/listState.test.ts`, "cannot lead off the list" |
 | A resource the user may not open is absent from the menu and refused by the API | `TestARefusedResourceIsAbsentAndClosed` |
 | A related record's name follows its own resource's policy | `TestARelatedNameFollowsItsOwnPolicy` |
 | Secret columns are never read for a list or sent | `TestSecretsAreNeverSelected`, `TestARelatedModelsSecretsStayInTheDatabase`, `TestNoResponseHoldsASecret` |

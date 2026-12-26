@@ -87,6 +87,32 @@ type Column struct {
 	Help     string `json:"help" required:"true"`
 	Sortable bool   `json:"sortable" required:"true"`
 	Since    bool   `json:"since" required:"true" description:"Show how long ago the date was."`
+	Hidden   bool   `json:"hidden" required:"true" description:"Left out until the reader turns it on."`
+}
+
+type View struct {
+	ID    int64  `json:"id" required:"true"`
+	Name  string `json:"name" required:"true"`
+	Query string `json:"query" required:"true" description:"The list's address after the ?."`
+}
+
+type Views struct {
+	Views   []View          `json:"views" required:"true" nullable:"false" description:"The user's own, by name."`
+	Columns map[string]bool `json:"columns" required:"true" nullable:"false" description:"Columns the user shows or hides against the resource's choice."`
+}
+
+type ViewInput struct {
+	Name  string `json:"name" required:"true" maxLength:"60"`
+	Query string `json:"query" required:"true" maxLength:"2000"`
+}
+
+type ColumnChoice struct {
+	Columns map[string]bool `json:"columns" required:"true" nullable:"false" description:"By column name: true shows one."`
+}
+
+type ViewRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	View     int64  `path:"view" required:"true" description:"A saved view's ID."`
 }
 
 type Records struct {
@@ -267,6 +293,11 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/resources/{resource}/options/{field}", ID: "options", Summary: "Search the records a relationship may point at.", Request: OptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/tabs", ID: "tabCounts", Summary: "Count the records of each tab.", Request: ResourceRequest{}, Status: ok, Response: TabCounts{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/filters/{filter}/options", ID: "filterOptions", Summary: "Search the records a filter may narrow by.", Request: FilterOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/views", ID: "views", Summary: "Read the user's saved views and column choices.", Request: ResourceRequest{}, Status: ok, Response: Views{}, Errors: []int{missing}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/views", ID: "addView", Summary: "Save a view.", Request: ResourceRequest{}, Body: ViewInput{}, Status: created, Response: View{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodPut, Path: "/resources/{resource}/views/{view}", ID: "changeView", Summary: "Rename or replace a view.", Request: ViewRequest{}, Body: ViewInput{}, Status: ok, Response: View{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodDelete, Path: "/resources/{resource}/views/{view}", ID: "removeView", Summary: "Delete a view.", Request: ViewRequest{}, Status: gone, Errors: []int{missing}},
+		{Method: http.MethodPut, Path: "/resources/{resource}/columns", ID: "columns", Summary: "Remember which columns the user sees.", Request: ResourceRequest{}, Body: ColumnChoice{}, Status: gone, Errors: []int{missing}},
 		{Method: http.MethodPut, Path: "/preferences", ID: "preferences", Summary: "Remember the user's theme and sidebar.", Request: Preferences{}, Status: http.StatusNoContent, Errors: []int{invalid}},
 	}
 }

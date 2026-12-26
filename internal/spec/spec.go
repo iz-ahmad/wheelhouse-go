@@ -22,7 +22,9 @@ type Column struct {
 	Kind                 Kind
 	Sortable, Searchable bool
 	Since                bool
-	Currency             string
+	// Hidden leaves the column out until a reader turns it on.
+	Hidden   bool
+	Currency string
 	// Cents says a money integer is stored as number.Cents reads it.
 	Cents   bool
 	Tones   map[any]string

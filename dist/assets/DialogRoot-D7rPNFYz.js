@@ -1,1 +1,0 @@
-import{P as e}from"./InternalBackdrop-Brto0iTm.js";import{s as t}from"./DialogTitle-CXzeRtm4.js";var n=e(function(e){return t(`dialog`,e)});export{n as t};

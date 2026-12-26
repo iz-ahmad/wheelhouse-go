@@ -23,6 +23,7 @@ func (Customers) Table() []column.Column {
 		column.Badge("region").Labels(map[any]string{"eu": "Europe", "us": "United States", "apac": "Asia Pacific"}),
 		column.Number("orders").Sortable(),
 		column.Date("joined_on").Label("Joined").Sortable(),
+		column.DateTime("created_at").Label("Added").Sortable().HiddenByDefault(),
 	}
 }
 

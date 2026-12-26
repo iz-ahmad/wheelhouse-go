@@ -106,6 +106,15 @@ func addIsAdminToUsersTable(ctx context.Context) error {
 
 Any other way of saying who is an admin works too, such as a role or a team: change `CanAccess` and `Grant`. See [signing in](sign-in.md#who-gets-in).
 
+## Upgrading
+
+```sh
+go get github.com/iz-ahmad/wheelhouse-go@latest
+laravel migrate
+```
+
+The panel has two tables of its own: `wheelhouse_views` for [saved views](resources.md#saved-views) and `wheelhouse_preferences` for [column choices](resources.md#choosing-columns). `laravel migrate` creates them, in a new installation too. Until it has run, lists open with their default columns, the Views menu says that views couldn't be loaded, and [`wheelhouse:doctor`](commands.md#wheelhousedoctor) reports the missing tables.
+
 ## Taking it out
 
-Remove the panel from `Packages` in `bootstrap/app.go`, then delete `panel/`, `.agents/skills/wheelhouse/` and its line in `AGENTS.md`, and run `go mod tidy`. Keep `is_admin` if your own code reads it, or drop it in a new migration.
+Remove the panel from `Packages` in `bootstrap/app.go`, then delete `panel/`, `.agents/skills/wheelhouse/` and its line in `AGENTS.md`, and run `go mod tidy`. Keep `is_admin` if your own code reads it, or drop it in a new migration. `wheelhouse_views` and `wheelhouse_preferences` can be dropped the same way.
