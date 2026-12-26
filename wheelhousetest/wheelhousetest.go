@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -131,7 +132,34 @@ func (p *Panel) Resource(slug string) *Resource {
 type Resource struct {
 	panel *Panel
 	slug  string
+	tab   string
+	// Each is a filter's name, a colon and a value, as in the list's address.
+	filters []string
 }
+
+// Tab is the resource's list on one of its tabs.
+func (r *Resource) Tab(name string) *Resource {
+	copied := *r
+	copied.tab = name
+
+	return &copied
+}
+
+// Filter is the resource's list narrowed by a filter, with the values as they
+// are in the address: "live", or "10..50" for a range. Each call adds to the
+// others, and listing fails the test if the panel leaves a value out.
+func (r *Resource) Filter(name string, values ...string) *Resource {
+	copied := *r
+	copied.filters = slices.Clone(r.filters)
+	for _, value := range values {
+		copied.filters = append(copied.filters, name+":"+value)
+	}
+
+	return &copied
+}
+
+// narrowed says whether the list shows only some of what the user may see.
+func (r *Resource) narrowed() bool { return r.tab != "" || len(r.filters) > 0 }
 
 func (r *Resource) url(route string, key ...string) string {
 	r.panel.t.Helper()
@@ -173,14 +201,15 @@ func (r *Resource) Keys() []string {
 	}](p, r.listed(r.url("resource")))
 	size := slices.Max(append(described.PerPage, 1))
 
+	query := url.Values{"per_page": {strconv.Itoa(size)}, "filter": r.filters}
+	if r.tab != "" {
+		query.Set("tab", r.tab)
+	}
 	var keys []string
 	for page := 1; ; page++ {
-		found := decode[struct {
-			Data []struct {
-				Key string `json:"key"`
-			} `json:"data"`
-			HasMore bool `json:"has_more"`
-		}](p, r.listed(r.url("records")+"?per_page="+strconv.Itoa(size)+"&page="+strconv.Itoa(page)))
+		query.Set("page", strconv.Itoa(page))
+		found := decode[listing](p, r.listed(r.url("records")+"?"+query.Encode()))
+		r.check(found)
 		for _, record := range found.Data {
 			keys = append(keys, record.Key)
 		}
@@ -189,6 +218,41 @@ func (r *Resource) Keys() []string {
 		}
 		if !found.HasMore {
 			return keys
+		}
+	}
+}
+
+type listing struct {
+	Data []struct {
+		Key string `json:"key"`
+	} `json:"data"`
+	HasMore bool   `json:"has_more"`
+	Tab     string `json:"tab"`
+	Filters []struct {
+		Name    string `json:"name"`
+		Choices []struct {
+			Value string `json:"value"`
+		} `json:"choices"`
+	} `json:"filters"`
+}
+
+// check fails the test if the list wasn't narrowed as asked: an assertion on
+// all the records could pass without meaning anything.
+func (r *Resource) check(found listing) {
+	p := r.panel
+	p.t.Helper()
+	if r.tab != "" && found.Tab != r.tab {
+		p.t.Fatalf("%s: %s has no tab %q", p.who, r.slug, r.tab)
+	}
+	var used []string
+	for _, f := range found.Filters {
+		for _, choice := range f.Choices {
+			used = append(used, f.Name+":"+choice.Value)
+		}
+	}
+	for _, filter := range r.filters {
+		if !slices.Contains(used, filter) {
+			p.t.Fatalf("%s: %s left out the filter %s", p.who, r.slug, filter)
 		}
 	}
 }
@@ -219,7 +283,8 @@ func (r *Resource) AssertSees(keys ...any) *Resource {
 }
 
 // AssertDoesNotSee fails unless each of the records is in no page of the user's
-// list, and isn't found when read, saved or deleted.
+// list, and isn't found when read, saved or deleted. On a tab or with filters it
+// looks at the list alone.
 func (r *Resource) AssertDoesNotSee(keys ...any) *Resource {
 	p := r.panel
 	p.t.Helper()
@@ -229,6 +294,10 @@ func (r *Resource) AssertDoesNotSee(keys ...any) *Resource {
 		if slices.Contains(listed, text) {
 			p.t.Errorf("%s: %s lists record %s", p.who, r.slug, text)
 
+			continue
+		}
+		// A tab or a filter leaves records out that the user may still open.
+		if r.narrowed() {
 			continue
 		}
 		record := r.url("record", text)
