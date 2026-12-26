@@ -272,6 +272,15 @@ test('a record the user may not view says so, outside the breadcrumb', async ({ 
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).not.toContainText('open')
 })
 
+test('the breadcrumb of a record that isn’t there ends at the resource', async ({ page, problems }) => {
+  problems.allowConsole(/status of 404/)
+  await signIn(page, 'admin')
+  await page.goto('/admin/products/999999')
+
+  await expect(heading(page, 'Page not found')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem').last()).toHaveText('Products')
+})
+
 test('a record that didn’t load can be tried again', async ({ page, problems }) => {
   problems.allowConsole(/status of 500/)
   const server = process.env.E2E_OPEN_URL as string

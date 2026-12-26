@@ -84,6 +84,8 @@ The limits on signing in are counted in the application's cache. With more than 
 
 With `SESSION_DRIVER=cookie`, the framework's default when none is set, the session lives in the browser's cookie. Signing out clears it there, but can't recall a copy made earlier, which works until the session lapses or the password changes. Use the `database` or `redis` driver where that matters.
 
+Serve the panel over HTTPS. Passwords and session cookies cross the network, and sign-in's protection against forged requests relies on a header browsers send only to secure origins.
+
 The panel's sign-in page asks only for a password. If your own login asks for more, name its route `login` and leave `Config.OwnSignIn` off.
 
 Drafts of unsaved forms stay in the browser's `localStorage`, unencrypted, until the record is saved or a week has passed, and signing out doesn't remove them. Set `Meta.NoDrafts` where a form holds what shouldn't stay on a device, such as on shared computers.

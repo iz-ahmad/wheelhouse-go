@@ -17,6 +17,7 @@ ls "$(go list -m -f '{{.Dir}}' github.com/iz-ahmad/wheelhouse-go)/docs"
 | Who may open the panel, and signing in | `sign-in.md` |
 | `wheelhouse:make-user`, `wheelhouse:make-resource`, `wheelhouse:doctor` | `commands.md` |
 | What the installer changed, and doing it by hand | `installation.md` |
+| Testing who sees and changes what | `testing.md` |
 
 ## A resource
 

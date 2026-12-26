@@ -6,8 +6,12 @@ import (
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+
+	"github.com/iz-ahmad/wheelhouse-go/wheelhousetest"
 
 	"app/bootstrap"
+	"app/models"
 )
 
 func New(t testing.TB, env map[string]string) *laraveltest.Client {
@@ -21,6 +25,18 @@ func New(t testing.TB, env map[string]string) *laraveltest.Client {
 	client.Seed()
 
 	return client
+}
+
+// As is the panel as a seeded user finds it.
+func As(t testing.TB, client *laraveltest.Client, email string) *wheelhousetest.Panel {
+	t.Helper()
+
+	user, err := model.Query[models.User]().WhereEq("email", email).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return wheelhousetest.As(t, client, &user)
 }
 
 // SignIn starts the application and signs a seeded user in on the panel's page.

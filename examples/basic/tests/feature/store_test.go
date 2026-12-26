@@ -2,10 +2,10 @@ package feature_test
 
 import (
 	"encoding/json"
-	"slices"
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"app/tests"
 )
@@ -19,7 +19,12 @@ func as(t *testing.T, email string) *laraveltest.Client {
 func answer[T any](t *testing.T, client *laraveltest.Client, path string) T {
 	t.Helper()
 
-	res := client.GetJSON("/admin/api/v1" + path)
+	return read[T](t, client.GetJSON("/admin/api/v1"+path))
+}
+
+func read[T any](t *testing.T, res *webtest.Response) T {
+	t.Helper()
+
 	res.AssertOK()
 	var out T
 	if err := json.Unmarshal([]byte(res.Body), &out); err != nil {
@@ -27,10 +32,6 @@ func answer[T any](t *testing.T, client *laraveltest.Client, path string) T {
 	}
 
 	return out
-}
-
-type menu struct {
-	Navigation []struct{ Slug, Group string }
 }
 
 type records struct {
@@ -43,19 +44,11 @@ type records struct {
 func TestWhatEachUserFindsInTheMenu(t *testing.T) {
 	t.Parallel()
 
-	for email, want := range map[string][]string{
-		"admin@example.com":   {"Shop/products", "/categories", "People/customers", "/suppliers", "/users"},
-		"support@example.com": {"Shop/products", "/categories", "People/customers", "/users"},
-	} {
-		var got []string
-		for _, item := range answer[menu](t, as(t, email), "/meta").Navigation {
-			got = append(got, item.Group+"/"+item.Slug)
-		}
+	client := tests.New(t, nil)
 
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: got %v", email, got)
-		}
-	}
+	tests.As(t, client, "admin@example.com").AssertMenu("products", "categories", "customers", "suppliers", "users")
+	tests.As(t, client, "support@example.com").AssertMenu("products", "categories", "customers", "users")
+	tests.As(t, client, "member@example.com").AssertClosed()
 }
 
 func TestTheStoreHasSomethingToShow(t *testing.T) {
@@ -81,6 +74,5 @@ func TestSupportSeesOnlyItsOwn(t *testing.T) {
 	if got := answer[records](t, sam, "/resources/customers/records").Total; got != 15 {
 		t.Errorf("got %d customers", got)
 	}
-	sam.GetJSON("/admin/api/v1/resources/suppliers").AssertForbidden()
-	sam.GetJSON("/admin/api/v1/resources/suppliers/records").AssertForbidden()
+	tests.As(t, sam, "support@example.com").Resource("suppliers").AssertClosed()
 }

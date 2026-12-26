@@ -1,0 +1,438 @@
+// Package wheelhousetest tests an application's panel: who may open it, what
+// each user sees and what they may change.
+//
+//	admin := wheelhousetest.As(t, client, &user)
+//	admin.Resource("products").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
+//
+// It goes through the panel's own API, as the browser does, so that the
+// policies and rules it meets are the ones users meet.
+package wheelhousetest
+
+import (
+	"database/sql/driver"
+	"encoding"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
+)
+
+// Values are what a form sends, by field name. A nil empties the field. Write a
+// date or a time as text, as the form does.
+type Values map[string]any
+
+// Panel is the panel as one user finds it.
+type Panel struct {
+	t      testing.TB
+	client *laraveltest.Client
+	who    string
+	limit  int
+}
+
+// As is the panel for a signed-in user. The client it is given stays as it was.
+func As[U auth.Authenticatable](t testing.TB, client *laraveltest.Client, user *U) *Panel {
+	t.Helper()
+	panel := AsGuest(t, client)
+	panel.client = panel.client.ActingAs(user)
+	panel.who = "user " + (*user).AuthIdentifier()
+
+	return panel
+}
+
+// AsGuest is the panel for someone who hasn't signed in.
+func AsGuest(t testing.TB, client *laraveltest.Client) *Panel {
+	t.Helper()
+
+	return &Panel{
+		t: t,
+		// The header a browser sends from the panel's own pages.
+		client: client.NewBrowser().WithHeader("Sec-Fetch-Site", "same-origin"),
+		who:    "a guest",
+		limit:  10_000,
+	}
+}
+
+type menu struct {
+	Navigation []struct {
+		Slug string `json:"slug"`
+	} `json:"navigation"`
+}
+
+// menu returns the resources in the user's menu, and the status of asking.
+func (p *Panel) menu() ([]string, int) {
+	p.t.Helper()
+	res := p.client.GetJSON(p.client.Route("wheelhouse.api.meta"))
+	if res.Status != http.StatusOK {
+		return nil, res.Status
+	}
+	var slugs []string
+	for _, item := range decode[menu](p, res).Navigation {
+		slugs = append(slugs, item.Slug)
+	}
+
+	return slugs, res.Status
+}
+
+// AssertOpen fails unless the user may open the panel.
+func (p *Panel) AssertOpen() *Panel {
+	p.t.Helper()
+	if _, status := p.menu(); status != http.StatusOK {
+		p.t.Errorf("%s: the panel is closed to them: status %d", p.who, status)
+	}
+
+	return p
+}
+
+// AssertClosed fails unless the panel refuses the user.
+func (p *Panel) AssertClosed() *Panel {
+	p.t.Helper()
+	if _, status := p.menu(); status != http.StatusUnauthorized && status != http.StatusForbidden {
+		p.t.Errorf("%s: the panel isn't closed to them: status %d", p.who, status)
+	}
+
+	return p
+}
+
+// AssertMenu fails unless the menu holds these resources, in this order, and no
+// others.
+func (p *Panel) AssertMenu(slugs ...string) *Panel {
+	p.t.Helper()
+	got, status := p.menu()
+	switch {
+	case status != http.StatusOK:
+		p.t.Errorf("%s: the panel is closed to them: status %d", p.who, status)
+	case !slices.Equal(got, slugs):
+		p.t.Errorf("%s: the menu holds %v, not %v", p.who, got, slugs)
+	}
+
+	return p
+}
+
+// Resource is one resource as the user finds it.
+func (p *Panel) Resource(slug string) *Resource {
+	return &Resource{panel: p, slug: slug}
+}
+
+// Resource is one resource of a panel.
+type Resource struct {
+	panel *Panel
+	slug  string
+}
+
+func (r *Resource) url(route string, key ...string) string {
+	r.panel.t.Helper()
+	params := []any{"resource", r.slug}
+	if len(key) > 0 {
+		params = append(params, "key", key[0])
+	}
+
+	return r.panel.client.Route("wheelhouse.api."+route, params...)
+}
+
+// AssertClosed fails unless the resource is out of the user's menu and the API
+// refuses it to them.
+func (r *Resource) AssertClosed() *Resource {
+	p := r.panel
+	p.t.Helper()
+	if slugs, _ := p.menu(); slices.Contains(slugs, r.slug) {
+		p.t.Errorf("%s: %s is in their menu", p.who, r.slug)
+	}
+	switch status := p.client.GetJSON(r.url("records")).Status; status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusNotFound:
+		p.t.Errorf("%s: the panel has no resource %s: status %d", p.who, r.slug, status)
+	default:
+		p.t.Errorf("%s: %s isn't closed to them: status %d", p.who, r.slug, status)
+	}
+
+	return r
+}
+
+// Keys are every record the user finds in the list, in its order.
+func (r *Resource) Keys() []string {
+	p := r.panel
+	p.t.Helper()
+	described := decode[struct {
+		PerPage []int `json:"per_page"`
+	}](p, r.listed(r.url("resource")))
+	size := slices.Max(append(described.PerPage, 1))
+
+	var keys []string
+	for page := 1; ; page++ {
+		found := decode[struct {
+			Data []struct {
+				Key string `json:"key"`
+			} `json:"data"`
+			HasMore bool `json:"has_more"`
+		}](p, r.listed(r.url("records")+"?per_page="+strconv.Itoa(size)+"&page="+strconv.Itoa(page)))
+		for _, record := range found.Data {
+			keys = append(keys, record.Key)
+		}
+		if len(keys) > p.limit {
+			p.t.Fatalf("%s: %s has more than %d records: make fewer in the test", p.who, r.slug, p.limit)
+		}
+		if !found.HasMore {
+			return keys
+		}
+	}
+}
+
+func (r *Resource) listed(url string) *webtest.Response {
+	p := r.panel
+	p.t.Helper()
+	res := p.client.GetJSON(url)
+	if res.Status != http.StatusOK {
+		p.t.Fatalf("%s: %s can't be listed: status %d", p.who, r.slug, res.Status)
+	}
+
+	return res
+}
+
+// AssertSees fails unless each of the records is in the user's list.
+func (r *Resource) AssertSees(keys ...any) *Resource {
+	p := r.panel
+	p.t.Helper()
+	listed := r.Keys()
+	for _, key := range keys {
+		if text := p.key(key); !slices.Contains(listed, text) {
+			p.t.Errorf("%s: %s doesn't list record %s", p.who, r.slug, text)
+		}
+	}
+
+	return r
+}
+
+// AssertDoesNotSee fails unless each of the records is in no page of the user's
+// list, and isn't found when read, saved or deleted.
+func (r *Resource) AssertDoesNotSee(keys ...any) *Resource {
+	p := r.panel
+	p.t.Helper()
+	listed := r.Keys()
+	for _, key := range keys {
+		text := p.key(key)
+		if slices.Contains(listed, text) {
+			p.t.Errorf("%s: %s lists record %s", p.who, r.slug, text)
+
+			continue
+		}
+		record := r.url("record", text)
+		// Saving and deleting are tried only on a record that reads as missing.
+		if status := p.client.GetJSON(record).Status; status != http.StatusNotFound {
+			p.t.Errorf("%s: %s record %s is read with status %d, not 404", p.who, r.slug, text, status)
+
+			continue
+		}
+		if status := p.client.PutJSON(r.url("update", text), map[string]any{}).Status; status != http.StatusNotFound {
+			p.t.Errorf("%s: %s record %s is saved with status %d, not 404", p.who, r.slug, text, status)
+		}
+		if status := p.client.DeleteJSON(r.url("delete", text)).Status; status != http.StatusNotFound {
+			p.t.Errorf("%s: %s record %s is deleted with status %d, not 404", p.who, r.slug, text, status)
+		}
+	}
+
+	return r
+}
+
+// Record reads one record.
+func (r *Resource) Record(key any) *webtest.Response {
+	r.panel.t.Helper()
+
+	return r.panel.client.GetJSON(r.url("record", r.panel.key(key)))
+}
+
+// Create saves a new record. A field the test doesn't name starts as the form
+// starts it: at its default, or off for a toggle.
+func (r *Resource) Create(values Values) *webtest.Response {
+	p := r.panel
+	p.t.Helper()
+
+	return p.client.PostJSON(r.url("create"), p.inputs(r.blank(), values))
+}
+
+// blank is what a new record's form holds before anything is typed. A user the
+// form is refused to has none, and the create says why.
+func (r *Resource) blank() map[string]*string {
+	p := r.panel
+	p.t.Helper()
+	inputs := map[string]*string{}
+	res := p.client.GetJSON(r.url("form"))
+	if res.Status != http.StatusOK {
+		return inputs
+	}
+	form := decode[struct {
+		Fields []struct {
+			Name          string  `json:"name"`
+			Kind          string  `json:"kind"`
+			Default       *string `json:"default"`
+			Blank         bool    `json:"blank"`
+			BlankOnNew    bool    `json:"blank_on_new"`
+			CurrencyInput string  `json:"currency_input"`
+			Currencies    []struct {
+				Code string `json:"code"`
+			} `json:"currencies"`
+		} `json:"fields"`
+	}](p, res)
+	for _, f := range form.Fields {
+		value := f.Default
+		if value == nil && f.Kind == "toggle" && !f.Blank && !f.BlankOnNew {
+			value = new("false")
+		}
+		inputs[f.Name] = value
+		if f.CurrencyInput != "" {
+			inputs[f.CurrencyInput] = nil
+			if len(f.Currencies) == 1 {
+				inputs[f.CurrencyInput] = &f.Currencies[0].Code
+			}
+		}
+	}
+
+	return inputs
+}
+
+// Update saves a record with these values. The others keep theirs.
+func (r *Resource) Update(key any, values Values) *webtest.Response {
+	p := r.panel
+	p.t.Helper()
+	text := p.key(key)
+
+	// The form sends every value it read, and the version it read them at. A
+	// record the user can't read has neither, and the save says why.
+	inputs := map[string]*string{}
+	if read := p.client.GetJSON(r.url("record", text)); read.Status == http.StatusOK {
+		record := decode[struct {
+			Version string `json:"version"`
+			Values  map[string]struct {
+				Value *string `json:"value"`
+			} `json:"values"`
+		}](p, read)
+		for name, value := range record.Values {
+			inputs[name] = value.Value
+		}
+		inputs["_version"] = &record.Version
+	}
+
+	return p.client.PutJSON(r.url("update", text), p.inputs(inputs, values))
+}
+
+// Delete deletes a record.
+func (r *Resource) Delete(key any) *webtest.Response {
+	r.panel.t.Helper()
+
+	return r.panel.client.DeleteJSON(r.url("delete", r.panel.key(key)))
+}
+
+func (p *Panel) inputs(inputs map[string]*string, values Values) map[string]*string {
+	p.t.Helper()
+	for name, value := range values {
+		text, ok := written(value)
+		if !ok {
+			if _, is := dereferenced(value).(time.Time); is {
+				p.t.Fatalf("the value of %q is a time.Time: write it as text, \"2006-01-02\" for a date or \"2006-01-02T15:04:05Z\" for a date and time", name)
+			}
+			p.t.Fatalf("the value of %q is a %T: use a string, a boolean, an integer, a fmt.Stringer or nil", name, value)
+		}
+		inputs[name] = text
+	}
+
+	return inputs
+}
+
+func (p *Panel) key(key any) string {
+	p.t.Helper()
+	text, ok := written(key)
+	// A struct that only describes itself, such as a model passed for its ID,
+	// would name no record and read as hidden. So would the key of one that was
+	// never saved.
+	if !ok || text == nil || *text == "" || *text == "0" || onlyDescribed(dereferenced(key)) {
+		p.t.Fatalf("pass the key of a saved record, such as post.ID, not %T(%v)", key, dereferenced(key))
+	}
+
+	return *text
+}
+
+// written is a value as the panel writes it, and so as a form sends it back:
+// nil for an empty field.
+func written(value any) (*string, bool) {
+	var text string
+	switch v := dereferenced(value).(type) {
+	case nil:
+		return nil, true
+	case time.Time:
+		return nil, false
+	case encoding.TextMarshaler:
+		marshaled, err := v.MarshalText()
+		if err != nil {
+			return nil, false
+		}
+		text = string(marshaled)
+	case driver.Valuer:
+		stored, err := v.Value()
+		if err != nil {
+			return nil, false
+		}
+		if bytes, is := stored.([]byte); is {
+			stored = string(bytes)
+		}
+
+		return written(stored)
+	default:
+		switch r := reflect.ValueOf(v); {
+		case r.Kind() == reflect.String:
+			text = r.String()
+		case r.Kind() == reflect.Bool:
+			text = strconv.FormatBool(r.Bool())
+		case r.CanInt():
+			text = strconv.FormatInt(r.Int(), 10)
+		case r.CanUint():
+			text = strconv.FormatUint(r.Uint(), 10)
+		default:
+			described, is := v.(fmt.Stringer)
+			if !is {
+				return nil, false
+			}
+			text = described.String()
+		}
+	}
+
+	return &text, true
+}
+
+// dereferenced is what a pointer leads to, nil for a nil one.
+func dereferenced(value any) any {
+	v := reflect.ValueOf(value)
+	for v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	if !v.IsValid() {
+		return nil
+	}
+
+	return v.Interface()
+}
+
+func onlyDescribed(value any) bool {
+	switch value.(type) {
+	case encoding.TextMarshaler, driver.Valuer:
+		return false
+	}
+
+	return reflect.ValueOf(value).Kind() == reflect.Struct
+}
+
+func decode[T any](p *Panel, res *webtest.Response) T {
+	p.t.Helper()
+	var out T
+	if err := json.Unmarshal([]byte(res.Body), &out); err != nil {
+		p.t.Fatalf("%s: the panel's answer can't be read: %v", p.who, err)
+	}
+
+	return out
+}
