@@ -21,6 +21,24 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
     '/products?filter=status:draft&filter=stock:1..',
     async (page) => expect(page.getByRole('list', { name: 'Filters in use' }).getByRole('listitem')).toHaveCount(2),
   ],
+  [
+    'views-menu',
+    '/products?tab=drafts',
+    async (page) => {
+      await expect(page.getByRole('row').nth(1)).toBeVisible()
+      await page.locator('button[data-views]').click()
+      await expect(page.getByRole('menuitem', { name: 'Save this view…' })).toBeVisible()
+    },
+  ],
+  [
+    'columns',
+    '/customers',
+    async (page) => {
+      await expect(page.getByRole('row').nth(1)).toBeVisible()
+      await page.getByRole('button', { name: 'Columns' }).click()
+      await expect(page.getByRole('dialog', { name: 'Columns' })).toBeVisible()
+    },
+  ],
   ['form', '/products/1', async (page) => expect(page.getByRole('combobox', { name: /^Category/ })).toContainText('Kitchen')],
   [
     'form-errors',
