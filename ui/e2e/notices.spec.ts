@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures'
+import { expect, shot, signIn, test } from './fixtures'
 
 const name = (page: Page) => page.getByRole('textbox', { name: /^Name/ })
 const notice = (page: Page, text: string) => page.getByRole('status').getByText(text)
@@ -134,6 +134,7 @@ test('a notice floats over the page, and moves in and out', async ({ page, ownSe
   // Under the top bar, so the user's menu stays free.
   expect(box.y).toBeGreaterThanOrEqual(56)
   expect(box.y).toBeLessThan(100)
+  await shot(page, 'record', 'notice')
 
   await page.getByRole('status').getByRole('button', { name: 'Close' }).click()
   await expect(card).toHaveCount(0)
