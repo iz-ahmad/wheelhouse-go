@@ -98,6 +98,11 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		}
 		out.Columns = append(out.Columns, column)
 	}
+	offered, err := s.Offered(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	out.Filters, out.Tabs = filtered(r, offered), tabbed(r, s)
 
 	return web.JSON(out)
 }
@@ -122,14 +127,25 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 		perPage = defaultPerPage
 	}
 
-	request := screens.Request{Search: search, Sort: query.Get("sort"), Page: r.Page(perPage)}
+	filters := query["filter"]
+	if len(filters) > screens.MostFilterValues {
+		return web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
+	}
+
+	request := screens.Request{Search: search, Sort: query.Get("sort"), Page: r.Page(perPage), Tab: query.Get("tab"), Filters: filters}
 	request.Page.Number = page
 	list, err := s.List(r, request)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	out := api.Records{Data: []api.Record{}, Page: page, PerPage: perPage, Total: list.Total, HasMore: list.More, Sort: list.Sort}
+	out := api.Records{
+		Data: []api.Record{}, Page: page, PerPage: perPage, Total: list.Total, HasMore: list.More, Sort: list.Sort,
+		Tab: list.Tab, Filters: []api.AppliedFilter{},
+	}
+	for _, f := range list.Filters {
+		out.Filters = append(out.Filters, api.AppliedFilter{Name: f.Name, Choices: chosen(r, f.Choices)})
+	}
 	for _, row := range list.Rows {
 		record := api.Record{Key: row.Key, Cells: map[string]api.Cell{}}
 		for name, cell := range row.Cells {
