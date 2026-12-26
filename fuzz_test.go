@@ -48,15 +48,42 @@ func (fuzzedProducts) Tabs() []tab.Tab {
 	})}
 }
 
+// indexedProduct is a product that a search engine keeps an index of.
+type indexedProduct struct {
+	model.Model
+	ID    int64
+	Name  string `search:"text"`
+	Stock int64
+}
+
+func (indexedProduct) TableName() string { return "products" }
+
+type indexedProducts struct{ resource.Base[indexedProduct] }
+
+func (indexedProducts) Meta() resource.Meta {
+	return resource.Meta{Slug: "indexed", EngineSearch: true}
+}
+
+func (indexedProducts) Policy() policy.Policy {
+	return policy.For[testapp.User, indexedProduct]{
+		ViewAny: everyone,
+		View:    func(*indexedProduct) auth.Ability[testapp.User] { return everyone() },
+		Scope: func(_ context.Context, q *model.Builder[indexedProduct]) *model.Builder[indexedProduct] {
+			return q.Where("stock", "<", 100)
+		},
+	}
+}
+
 // current lets one client, made for the whole fuzz run, report to each run's t.
 type current struct{ testing.TB }
 
 func FuzzListParameters(f *testing.F) {
 	now := &current{TB: f}
+	stub := &engineStub{}
 	client := testapp.New(now, wheelhouse.New(func(cfg *settings) {
 		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
-		cfg.Resources = []resource.Resource{fuzzedProducts{}, teamCategories{}}
-	}))
+		cfg.Resources = []resource.Resource{fuzzedProducts{}, teamCategories{}, indexedProducts{}}
+	}), searchedBy(stub, indexedProduct{})...)
 	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
 	mine := testapp.Category{TeamID: 1, Name: "Tools"}
 	if err := model.Create(client.Context(), &user); err != nil {
@@ -65,17 +92,20 @@ func FuzzListParameters(f *testing.F) {
 	if err := model.Create(client.Context(), &mine); err != nil {
 		f.Fatal(err)
 	}
-	var visible []string
+	var visible, every []string
 	for _, stock := range []int64{1, 50, 100, 500} {
 		product := goods("p")
 		product.Stock, product.CategoryID, product.Active = stock, &mine.ID, true
 		if err := model.Create(client.Context(), product); err != nil {
 			f.Fatal(err)
 		}
+		every = append(every, strconv.FormatInt(product.ID, 10))
 		if stock < 100 {
 			visible = append(visible, strconv.FormatInt(product.ID, 10))
 		}
 	}
+	// The engine knows nothing of the scope, and its index holds a deleted record.
+	stub.answer(append(every, "999999"), nil)
 	client = client.ActingAs(&user)
 
 	for _, value := range []string{
@@ -97,18 +127,20 @@ func FuzzListParameters(f *testing.F) {
 			"search": {search}, "sort": {sort}, "tab": {chosen}, "filter": {one, two}, "page": {page}, "per_page": {perPage},
 		}
 
-		res := client.GetJSON("/admin/api/v1/resources/products/records?" + query.Encode())
+		for _, slug := range []string{"products", "indexed"} {
+			res := client.GetJSON("/admin/api/v1/resources/" + slug + "/records?" + query.Encode())
 
-		switch res.Status {
-		case http.StatusUnprocessableEntity:
-		case http.StatusOK:
-			for _, record := range decode[api.Records](t, res).Data {
-				if !slices.Contains(visible, record.Key) {
-					t.Fatalf("%q lists record %s, outside the scope", query.Encode(), record.Key)
+			switch res.Status {
+			case http.StatusUnprocessableEntity:
+			case http.StatusOK:
+				for _, record := range decode[api.Records](t, res).Data {
+					if !slices.Contains(visible, record.Key) {
+						t.Fatalf("%q lists %s %s, outside the scope", query.Encode(), slug, record.Key)
+					}
 				}
+			default:
+				t.Fatalf("%q answers %d for %s: %s", query.Encode(), res.Status, slug, res.Body)
 			}
-		default:
-			t.Fatalf("%q answers %d: %s", query.Encode(), res.Status, res.Body)
 		}
 	})
 }
