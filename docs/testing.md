@@ -1,0 +1,41 @@
+# Testing your panel
+
+`wheelhousetest` checks what matters about a panel: who may open it, which records each user sees, and what they may change. It goes through the panel's API, so your policies, scopes and rules are the ones your users meet.
+
+It works with the framework's test client:
+
+```go
+wheelhousetest.As(t, client, &admin).
+	AssertOpen().
+	AssertMenu("products", "categories")
+wheelhousetest.As(t, client, &member).AssertClosed()
+wheelhousetest.AsGuest(t, client).AssertClosed()
+```
+
+`AssertMenu` wants exactly the resources you name, in the menu's order.
+
+## Records
+
+```go
+products := wheelhousetest.As(t, client, &support).Resource("products")
+products.AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
+products.Create(wheelhousetest.Values{"name": "Lamp", "price": "49.90"}).AssertCreated()
+products.Create(wheelhousetest.Values{"name": ""}).AssertInvalid("name")
+products.Update(mine.ID, wheelhousetest.Values{"status": "live"}).AssertOK()
+products.Delete(mine.ID).AssertForbidden()
+```
+
+- `AssertSees` reads every page of the list.
+- `AssertDoesNotSee` also checks that the record isn't found when it's read, saved or deleted. If a policy is wrong, it can change or delete that record, which a test database can take.
+- `Update` changes the fields you name and keeps the others, as the form does.
+- `Create`, `Update`, `Delete` and `Record` return the framework's response, so its assertions work.
+
+A resource a user may not open:
+
+```go
+wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
+```
+
+## Values
+
+A form sends text, so give `Values` what you would type: `"49.90"` for an amount, `"2026-05-01"` for a date, a related record's ID for a picker. Booleans, integers, `fmt.Stringer` and `nil`, which empties the field, work too.

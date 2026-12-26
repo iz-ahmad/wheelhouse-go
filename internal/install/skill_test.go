@@ -70,20 +70,27 @@ func TestTheSkillMatchesThePackage(t *testing.T) {
 	}
 }
 
-func TestTheInstallationGuideCompiles(t *testing.T) {
+func TestTheGuidesCompile(t *testing.T) {
 	t.Parallel()
 
-	compiled, err := os.ReadFile("../../installation_example_test.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	guide, err := os.ReadFile("../../docs/installation.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, block := range goBlocks.FindAllStringSubmatch(string(guide), -1) {
-		if !strings.Contains(indent.ReplaceAllString(string(compiled), ""), indent.ReplaceAllString(block[1], "")) {
-			t.Errorf("not in installation_example_test.go:\n%s", block[1])
+	for guide, example := range map[string]string{
+		"docs/installation.md": "installation_example_test.go",
+		"docs/testing.md":      "wheelhousetest/example_test.go",
+	} {
+		//nolint:gosec // Both paths are written above.
+		compiled, err := os.ReadFile("../../" + example)
+		if err != nil {
+			t.Fatal(err)
+		}
+		//nolint:gosec // As above.
+		text, err := os.ReadFile("../../" + guide)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, block := range goBlocks.FindAllStringSubmatch(string(text), -1) {
+			if !strings.Contains(indent.ReplaceAllString(string(compiled), ""), indent.ReplaceAllString(block[1], "")) {
+				t.Errorf("%s: not in %s:\n%s", guide, example, block[1])
+			}
 		}
 	}
 }
