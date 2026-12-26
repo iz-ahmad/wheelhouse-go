@@ -27,6 +27,8 @@ type makeUser[U auth.Authenticatable] struct {
 
 	login, name, email   string
 	passwordStdin, grant bool
+	// capitals is an account whose stored email signing in can't match.
+	capitals bool
 }
 
 func (*makeUser[U]) Name() string { return "wheelhouse:make-user" }
@@ -49,6 +51,7 @@ func (m *makeUser[U]) Run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
+	m.capitals = false
 	column := m.panel.gate.door.Username
 	for _, needed := range []string{column, "password"} {
 		if !fillable(model, needed) {
@@ -59,7 +62,9 @@ func (m *makeUser[U]) Run(ctx context.Context, c *console.Console) error {
 	login := m.login
 	if column == "email" {
 		if login != "" && m.email != "" && login != m.email {
-			return fail(c, "Pass --login or --email, not both: users sign in by email.")
+			c.Error("Pass --login or --email, not both: users sign in by email.")
+
+			return console.Exit(2)
 		}
 		if login == "" {
 			login = m.email
@@ -95,6 +100,7 @@ func (m *makeUser[U]) find(ctx context.Context, c *console.Console, column, type
 	}
 	user, err = records.Folded[U](ctx, column, login)
 	if err == nil && user != nil {
+		m.capitals = true
 		c.Warn("Signing in lowercases the email, and this account's is stored with capitals. Change it to " +
 			login + " in your database, or they can't sign in.")
 	}
@@ -148,7 +154,7 @@ func (m *makeUser[U]) letIn(ctx context.Context, c *console.Console, model *meta
 		return err
 	}
 	if m.panel.cfg.CanAccess != nil && !denied {
-		c.Info(login + " can already sign in at " + urls.To(ctx, m.panel.cfg.Path))
+		m.signsIn(ctx, c, login, "can already sign in at ")
 
 		return nil
 	}
@@ -171,11 +177,14 @@ func (m *makeUser[U]) letIn(ctx context.Context, c *console.Console, model *meta
 		}
 	}
 
-	granted := *user
-	grant(&granted)
-	// Onto the record as it was read, because Update skips a value the record
-	// already holds.
-	if values := changes(model, user, &granted); len(values) > 0 {
+	// Read again, so that a grant writing through a pointer or a map leaves the
+	// first record as it was, to compare with and to write onto.
+	granted, err := stored(ctx, user)
+	if err != nil {
+		return err
+	}
+	grant(granted)
+	if values := changes(model, user, granted); len(values) > 0 {
 		if err := records.Of[U]().Update(ctx, user, values); err != nil {
 			return fmt.Errorf("wheelhouse: the user couldn't be saved: %w", err)
 		}
@@ -198,9 +207,24 @@ func (m *makeUser[U]) denied(ctx context.Context, user *U) (bool, error) {
 	return false, err
 }
 
+// stored is the user as the database has them now.
+func stored[U auth.Authenticatable](ctx context.Context, user *U) (*U, error) {
+	read, err := auth.ModelUsers[U]{}.Find(ctx, (*user).AuthIdentifier())
+	if err == nil && read == nil {
+		err = errors.New("wheelhouse: the user couldn't be read again")
+	}
+
+	return read, err
+}
+
 // report says whether the user now gets into the panel.
 func (m *makeUser[U]) report(ctx context.Context, c *console.Console, user *U, login string) error {
-	denied, err := m.denied(ctx, user)
+	// What was saved decides, not what Grant left in memory.
+	saved, err := stored(ctx, user)
+	if err != nil {
+		return err
+	}
+	denied, err := m.denied(ctx, saved)
 	switch {
 	case err != nil:
 		return err
@@ -209,12 +233,21 @@ func (m *makeUser[U]) report(ctx context.Context, c *console.Console, user *U, l
 	case denied && m.panel.cfg.Grant == nil:
 		c.Warn(login + " can't open the panel yet: Config.CanAccess refuses them. Set Config.Grant to let this command give access.")
 	case denied:
-		c.Warn(login + " can't open the panel yet: Config.CanAccess refuses them. Check that Config.Grant gives what it asks for.")
+		c.Warn(login + " can't open the panel yet: Config.CanAccess refuses them. Check that Config.Grant changes a column of the user, because nothing else is saved.")
 	default:
-		c.Info(login + " can sign in at " + urls.To(ctx, m.panel.cfg.Path))
+		m.signsIn(ctx, c, login, "can sign in at ")
 	}
 
 	return nil
+}
+
+func (m *makeUser[U]) signsIn(ctx context.Context, c *console.Console, login, can string) {
+	if m.capitals {
+		c.Info(login + " can open the panel once their email is lowercased.")
+
+		return
+	}
+	c.Info(login + " " + can + urls.To(ctx, m.panel.cfg.Path))
 }
 
 func (m *makeUser[U]) password(ctx context.Context, c *console.Console) (string, error) {
@@ -229,7 +262,7 @@ func (m *makeUser[U]) password(ctx context.Context, c *console.Console) (string,
 	case c.Input == nil:
 		return "", fail(c, "Pass the password with --password-stdin, or run the command in a terminal.")
 	default:
-		typed, err := c.Secret(ctx, "Password")
+		typed, err := c.Secret(ctx, "Password", console.Hint("Spaces at either end are dropped."))
 		if err != nil {
 			return "", err
 		}

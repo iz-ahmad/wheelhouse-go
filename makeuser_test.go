@@ -1,6 +1,7 @@
 package wheelhouse_test
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -247,9 +248,74 @@ func TestAnAccountStoredWithCapitalsIsTheSameAccount(t *testing.T) {
 	// Only MySQL and MariaDB find the address however it is written, so only
 	// there can this account sign in.
 	const warned = "stored with capitals"
+	again := client.Command("wheelhouse:make-user -n --login ana@example.com")
 	if url := testapp.DatabaseURL(); strings.HasPrefix(url, "mysql") || strings.HasPrefix(url, "mariadb") {
-		res.AssertErrorOutputMissing(warned)
+		res.AssertErrorOutputMissing(warned).AssertErrorOutputContains("can sign in at")
+		again.AssertErrorOutputContains("can already sign in at")
 	} else {
-		res.AssertErrorOutputContains(warned)
+		res.AssertErrorOutputContains(warned).AssertErrorOutputMissing("can sign in at").
+			AssertErrorOutputContains("can open the panel once their email is lowercased")
+		again.AssertErrorOutputMissing("sign in at").AssertErrorOutputContains("can open the panel once their email is lowercased")
 	}
+}
+
+// pointed gives access by writing through a pointer, as a *string role would.
+func pointed(cfg *settings) {
+	open(cfg)
+	cfg.CanAccess = func(_ context.Context, user *testapp.User) error {
+		return auth.Allow(user.RememberToken != nil && *user.RememberToken == "admin")
+	}
+	cfg.Grant = func(user *testapp.User) {
+		if user.RememberToken == nil {
+			user.RememberToken = new(string)
+		}
+		*user.RememberToken = "admin"
+	}
+}
+
+func TestAGrantThroughAPointerIsSaved(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, pointed)
+	account(t, client, "ana@example.com", false)
+	user := users(t, client)[0]
+	user.RememberToken = new("member")
+	if err := model.Save(client.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Command("wheelhouse:make-user -n --login ana@example.com --grant").AssertSuccessful().
+		AssertErrorOutputContains("ana@example.com can sign in at")
+
+	if got := users(t, client)[0].RememberToken; got == nil || *got != "admin" {
+		t.Errorf("the grant wasn't saved: %v", got)
+	}
+}
+
+// byPosts gives access by a relationship, which saving a user doesn't write.
+func byPosts(cfg *settings) {
+	open(cfg)
+	cfg.CanAccess = func(_ context.Context, user *testapp.User) error { return auth.Allow(len(user.Posts) > 0) }
+	cfg.Grant = func(user *testapp.User) { user.Posts = []testapp.Post{{Title: "Hello"}} }
+}
+
+func TestAccessThatWasNotSavedIsNotReported(t *testing.T) {
+	t.Parallel()
+
+	const refused = "ana@example.com can't open the panel yet: Config.CanAccess refuses them. " +
+		"Check that Config.Grant changes a column of the user, because nothing else is saved."
+
+	client := serve(t, byPosts)
+	client.Command("wheelhouse:make-user", newUser("ana@example.com")...).AssertSuccessful().
+		AssertErrorOutputContains(refused).AssertErrorOutputMissing("can sign in at")
+	client.Command("wheelhouse:make-user -n --login ana@example.com --grant").AssertSuccessful().
+		AssertErrorOutputContains(refused).AssertErrorOutputMissing("can sign in at")
+}
+
+func TestLoginAndEmailTogetherIsWrongUsage(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, grants)
+	client.Command("wheelhouse:make-user -n --login ana@example.com --email ben@example.com").AssertExitCode(2).
+		AssertErrorOutputContains("Pass --login or --email, not both")
 }
