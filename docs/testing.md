@@ -38,4 +38,4 @@ wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
 
 ## Values
 
-A form sends text, so give `Values` what you would type: `"49.90"` for an amount, `"2026-05-01"` for a date, a related record's ID for a picker. Booleans, integers, `fmt.Stringer` and `nil`, which empties the field, work too.
+A form sends text, so give `Values` what you would type: `"49.90"` for an amount, `"2026-05-01"` for a date, a related record's ID for a picker. A date and time is `"2026-05-01T14:30:00Z"`. Booleans, integers, pointers to any of these, `fmt.Stringer` and `nil`, which empties the field, work too.
