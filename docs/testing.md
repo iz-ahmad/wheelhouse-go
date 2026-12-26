@@ -56,7 +56,7 @@ wheelhousetest.As(t, client, &support).Search("lamp").
 	AssertLacks("products", "Their lamp")
 ```
 
-It fails the test if a resource couldn't be searched. A resource shows its first five matches, so `AssertLacks` also fails when there are more, since it can't tell. Search for something narrower then.
+It fails the test if the text is blank or a resource couldn't be searched. `AssertLacks` also fails for a resource the palette never searches, and for one with more than the five matches it shows, since neither says anything. Search for something narrower in the second case.
 
 ## Values
 
