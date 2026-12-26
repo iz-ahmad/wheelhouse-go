@@ -1,21 +1,25 @@
 import { PlusIcon } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
 import { ApiError } from '../api/client'
-import { type NavigationItem, useRecords, useResource, useTabCounts } from '../api/queries'
+import { type NavigationItem, useColumnChoice, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
 import { Chips } from '../list/Chips'
+import { Columns } from '../list/Columns'
+import { shownColumn } from '../list/columns'
 import { chipText } from '../list/filters'
 import { Filters } from '../list/Filters'
 import { formatRange } from '../list/format'
 import { ListTable } from '../list/ListTable'
-import { chosen, firstPage, type ListState, nextSort, readState, withFilter, writeState } from '../list/listState'
+import { chosen, firstPage, type ListState, nextSort, readState, viewQuery, withFilter, writeState } from '../list/listState'
 import { Pagination } from '../list/Pagination'
 import { SearchBox } from '../list/SearchBox'
 import { Tabs } from '../list/Tabs'
+import { Views } from '../list/Views'
 import { m } from '../messages'
 import { useHeading } from '../shell/context'
+import { useNotice } from '../shell/Notices'
 import { Button, buttonClass } from '../ui/Button'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
@@ -38,6 +42,11 @@ export default function List({ slug, items, locale }: Props) {
   const visit = useRef<string>(undefined)
   const tabs = resource.data?.tabs ?? []
   const counts = useTabCounts(slug, tabs.some((tab) => tab.count))
+  const views = useViews(slug)
+  const notice = useNotice()
+  const [choice, choose] = useColumnChoice(slug, views.data?.columns, () => notice(m('columnsNotSaved'), { asks: true }))
+  // The view last opened, which the list may since have moved on from.
+  const [last, setLast] = useState<number>()
 
   const failure = resource.error ?? records.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -71,7 +80,17 @@ export default function List({ slug, items, locale }: Props) {
     const again = visit.current === writeState(state, defaults)
     visit.current = go({ filters: withFilter(state.filters, changed, values), page: 1 }, again)
   }
+  const current = viewQuery(state, defaults)
+  const saved = views.data?.views ?? []
+  const matching = saved.filter((view) => viewQuery(readState(new URLSearchParams(view.query)), defaults) === current)
+  // Two views can hold one list: the one opened or saved is the one meant.
+  const selected = matching.find((view) => view.id === last) ?? matching[0]
+  if (selected && selected.id !== last) {
+    setLast(selected.id)
+  }
   const page = records.data
+  // Waiting for the reader's choice keeps the columns from jumping.
+  const columns = views.isPending ? undefined : resource.data?.columns.filter((column, index) => shownColumn(column, index, choice ?? {}))
   const offered = resource.data?.filters ?? []
   // What the server says it used, and the address still asks for.
   const chips = (page?.filters ?? []).flatMap((applied) => {
@@ -141,9 +160,9 @@ export default function List({ slug, items, locale }: Props) {
             locale={locale}
           />
         )}
-        {(resource.data?.searchable || offered.length > 0) && (
-          <div className="flex items-center gap-2 border-b border-line p-3">
-            {resource.data?.searchable && (
+        {resource.data && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+            {resource.data.searchable && (
               <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
             )}
             {offered.length > 0 && (
@@ -160,6 +179,23 @@ export default function List({ slug, items, locale }: Props) {
                 onOpenChange={(open) => open && (visit.current = undefined)}
               />
             )}
+            <div className="ms-auto flex min-w-0 gap-2">
+              <Views
+                slug={slug}
+                views={views.data?.views}
+                failed={views.isError}
+                selected={selected}
+                left={selected ? undefined : saved.find((view) => view.id === last)}
+                query={current}
+                onSaved={(view) => setLast(view.id)}
+                onOpen={(view) => {
+                  setLast(view.id)
+                  // Read and written again, so nothing in it leads off the list.
+                  go({ ...readState(new URLSearchParams(view.query)), page: 1 })
+                }}
+              />
+              <Columns columns={resource.data.columns} chosen={choice ?? {}} onChoose={choose} />
+            </div>
           </div>
         )}
         {chips.length > 0 && (
@@ -180,7 +216,7 @@ export default function List({ slug, items, locale }: Props) {
             hint={error.message}
             action={<Button onClick={retry}>{m('retry')}</Button>}
           />
-        ) : !resource.data ? (
+        ) : !resource.data || !columns ? (
           <output className="wait block px-6 py-16 text-center text-muted">{m('loading')}</output>
         ) : none && state.page > 1 ? (
           <State
@@ -223,7 +259,7 @@ export default function List({ slug, items, locale }: Props) {
               <ListTable
                 ref={table}
                 label={resource.data.label}
-                columns={resource.data.columns}
+                columns={columns}
                 records={waiting ? undefined : page.data}
                 expected={state.perPage}
                 sort={page?.sort ?? resource.data.sort}
