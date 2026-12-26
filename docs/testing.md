@@ -2,7 +2,7 @@
 
 `wheelhousetest` checks what matters about a panel: who may open it, which records each user sees, and what they may change. It goes through the panel's API, so your policies, scopes and rules are the ones your users meet.
 
-It works with the framework's test client:
+It works with the framework's test client. Import `github.com/iz-ahmad/wheelhouse-go/wheelhousetest` in your tests:
 
 ```go
 wheelhousetest.As(t, client, &admin).
@@ -13,6 +13,8 @@ wheelhousetest.AsGuest(t, client).AssertClosed()
 ```
 
 `AssertMenu` wants exactly the resources you name, in the menu's order.
+
+`As` and `AsGuest` start a new browser from the client you give them, so headers and cookies you set on it are not sent.
 
 ## Records
 
@@ -25,8 +27,16 @@ products.Update(mine.ID, wheelhousetest.Values{"status": "live"}).AssertOK()
 products.Delete(mine.ID).AssertForbidden()
 ```
 
+`Tab` and `Filter` look at the list as it is on a tab, or narrowed by filters written as in its address:
+
+```go
+products.Tab("live").Filter("stock", "..5").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
+```
+
+Listing fails the test if the panel doesn't have the tab, or leaves a value out.
+
 - `AssertSees` reads every page of the list.
-- `AssertDoesNotSee` also checks that the record isn't found when it's read, saved or deleted. If a policy is wrong, it can change or delete that record, which a test database can take.
+- `AssertDoesNotSee` also checks that the record isn't found when it's read, saved or deleted. If a policy is wrong, it can change or delete that record, which a test database can take. On a tab or with filters it looks at the list alone.
 - `Create` and `Update` send what the form would: the fields you don't name start at their defaults in a new record, and keep their values in a saved one.
 - `Create`, `Update`, `Delete` and `Record` return the framework's response, so its assertions work.
 
@@ -37,5 +47,7 @@ wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
 ```
 
 ## Values
+
+A name the form doesn't have, or a read-only one, fails the test, because the panel would ignore it and the assertion after it could pass without it.
 
 A form sends text, so give `Values` what you would type: `"49.90"` for an amount, `"2026-05-01"` for a date, a related record's ID for a picker. A date and time is `"2026-05-01T14:30:00Z"`. Booleans, integers, pointers to any of these, `fmt.Stringer` and `nil`, which empties the field, work too.

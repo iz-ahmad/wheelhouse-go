@@ -14,10 +14,12 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/cond"
 	"github.com/iz-ahmad/wheelhouse-go/field"
+	"github.com/iz-ahmad/wheelhouse-go/filter"
 	models "github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
 // The code of docs/resources.md, so that it compiles and starts.
@@ -69,6 +71,31 @@ func (Products) Form() layout.Node {
 			field.Toggle("active"),
 		),
 	)
+}
+
+func (Products) Filters() []filter.Filter {
+	return []filter.Filter{
+		filter.Select("status"),
+		filter.BelongsTo("category"),
+		filter.Boolean("active"),
+		filter.NumberRange("stock"),
+		filter.NumberRange("price").Currency("EUR"),
+		filter.DateRange("created_at"),
+	}
+}
+
+type Posts struct{ resource.Base[models.Post] }
+
+func (Posts) Tabs() []tab.Tab {
+	return []tab.Tab{
+		tab.All(),
+		tab.Where("mine", func(ctx context.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
+			return q.WhereEq("author_id", auth.User[models.User](ctx).ID)
+		}),
+		tab.Where("free", func(_ context.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
+			return q.WhereEq("price_amount", 0)
+		}).Label("Free of charge").NoCount(),
+	}
 }
 
 type Categories struct{ resource.Base[models.Category] }
@@ -140,7 +167,7 @@ func TestTheGuidesResourcesStart(t *testing.T) {
 		},
 		"written out": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.AllowAll = true
-			cfg.Resources = []resource.Resource{Products{}, Categories{}}
+			cfg.Resources = []resource.Resource{Products{}, Categories{}, Posts{}}
 		},
 		"with only a policy": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.Resources = []resource.Resource{Categories{}}

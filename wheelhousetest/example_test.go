@@ -25,6 +25,7 @@ func ExampleAs() {
 		products.Create(wheelhousetest.Values{"name": ""}).AssertInvalid("name")
 		products.Update(mine.ID, wheelhousetest.Values{"status": "live"}).AssertOK()
 		products.Delete(mine.ID).AssertForbidden()
+		products.Tab("live").Filter("stock", "..5").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
 
 		wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
 	}

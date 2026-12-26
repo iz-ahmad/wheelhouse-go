@@ -46,7 +46,7 @@ func TestCountingStaysInTheScope(t *testing.T) {
 		scope records.Scope
 		want  int
 	}{"a team": {team, 3}, "everything": {records.Everything, 5}} {
-		got, err := source.Count(ctx, tt.scope)
+		got, err := source.Count(ctx, tt.scope, nil)
 		if err != nil || got != tt.want {
 			t.Errorf("%s: got %d, %v, want %d", name, got, err, tt.want)
 		}
@@ -56,7 +56,7 @@ func TestCountingStaysInTheScope(t *testing.T) {
 func TestNoScopeMeansNoRecords(t *testing.T) {
 	t.Parallel()
 
-	got, err := records.Of[testapp.Category]().Count(categories(t).Context(), nil)
+	got, err := records.Of[testapp.Category]().Count(categories(t).Context(), nil, nil)
 
 	if err == nil || got != 0 || !strings.Contains(err.Error(), "testapp.Category") {
 		t.Fatalf("got %d, %v", got, err)
@@ -74,7 +74,7 @@ func TestAScopeThatReturnsNothingIsAnError(t *testing.T) {
 		"nil builder": func(any) any { return (*model.Builder[testapp.Category])(nil) },
 		"another":     func(any) any { return model.Query[testapp.Post]() },
 	} {
-		got, err := records.Of[testapp.Category]().Count(ctx, scope)
+		got, err := records.Of[testapp.Category]().Count(ctx, scope, nil)
 		if err == nil || got != 0 || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %d, %v", name, got, err)
 		}

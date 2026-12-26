@@ -228,6 +228,9 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"update":      p.update,
 		"delete":      p.remove,
 		"options":     p.options,
+
+		"tabCounts":     p.tabCounts,
+		"filterOptions": p.filterOptions,
 	}
 	for _, op := range api.Operations() {
 		route := endpoints.Match([]string{op.Method}, op.Path, handlers[op.ID]).Name("wheelhouse.api." + op.ID)

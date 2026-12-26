@@ -125,6 +125,11 @@ func migrations() []db.Migration {
 					t.BigInteger("deposit").Nullable()
 					t.String("alias").Nullable()
 				}),
+				schema.Create(ctx, "gauges", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.Double("reading")
+				}),
 				schema.Create(ctx, "gadgets", func(t *schema.Blueprint) {
 					t.ID()
 					t.String("name")

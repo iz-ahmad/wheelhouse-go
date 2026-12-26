@@ -1,0 +1,79 @@
+package wheelhouse
+
+import (
+	"go.laravel.com/web"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+)
+
+func (p *Panel[U]) tabCounts(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	counts, err := s.TabCounts(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(api.TabCounts{Counts: counts})
+}
+
+func (p *Panel[U]) filterOptions(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	search, invalid := searched(r)
+	if invalid != nil {
+		return invalid
+	}
+	options, more, err := s.FilterOptions(r, r.PathValue("filter"), search)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return picked(options, more)
+}
+
+// filtered describes the filters the user may use.
+func filtered(r *web.Request, offered []screens.Filter) []api.Filter {
+	out := []api.Filter{}
+	for _, f := range offered {
+		described := api.Filter{
+			Name: f.Name, Label: translated(r, f.Label), Kind: string(f.Kind), Currency: f.Filter.Currency,
+			Moment: f.Kind == spec.DateRangeFilter && f.Column.Family == meta.DateTime,
+		}
+		if f.Kind == spec.SelectFilter {
+			described.Options = chosen(r, f.Choices())
+		}
+		out = append(out, described)
+	}
+
+	return out
+}
+
+func tabbed(r *web.Request, s *screens.Screen) []api.Tab {
+	out := []api.Tab{}
+	for _, t := range s.Tabs {
+		out = append(out, api.Tab{Name: t.Name(), Label: translated(r, screens.TabLabel(t)), Count: t.Counted() && !s.SkipTotal})
+	}
+
+	return out
+}
+
+// Labels of the application's are translated, and text from its records isn't.
+func chosen(r *web.Request, choices []screens.Choice) []api.Choice {
+	out := []api.Choice{}
+	for _, c := range choices {
+		if c.Translate {
+			c.Label = translated(r, c.Label)
+		}
+		out = append(out, api.Choice{Value: c.Value, Label: c.Label})
+	}
+
+	return out
+}

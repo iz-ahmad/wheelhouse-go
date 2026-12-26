@@ -65,6 +65,11 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	}
 	p.links = linksTo(cfg.Path, files.Entry())
 
+	catalog := &screens.Catalog{}
+	for _, s := range p.screens {
+		catalog.Slugs = append(catalog.Slugs, s.Slug)
+	}
+	app.Services(catalog)
 	app.Commands(p.commands()...)
 	app.Views("wheelhouse", pages)
 	app.Bare(func(route *routing.Router, _ *config.Config) {

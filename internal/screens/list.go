@@ -24,6 +24,9 @@ type Request struct {
 	// Sort is a column's name, with "-" in front for descending.
 	Sort string
 	Page pagination.Page
+	// Tab is a tab's name, and Filters are each "name:value".
+	Tab     string
+	Filters []string
 }
 
 // List is one page of a resource's records.
@@ -32,8 +35,10 @@ type List struct {
 	// Total is nil for a resource with SkipTotal.
 	Total *int
 	More  bool
-	// Sort is the order used.
-	Sort string
+	// Sort is the order used, Tab the tab, and Filters what narrowed it.
+	Sort    string
+	Tab     string
+	Filters []Applied
 }
 
 // Row is one record.
@@ -85,6 +90,15 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		Page:      req.Page,
 		SkipTotal: s.SkipTotal,
 	}
+	shown, tabbed := s.tab(req.Tab)
+	if tabbed {
+		query.Narrow = shown.Narrow(ctx)
+	}
+	matches, applied, err := s.narrow(ctx, req.Filters)
+	if err != nil {
+		return List{}, err
+	}
+	query.Matches = matches
 	for _, c := range s.Columns {
 		switch {
 		case c.Relation != nil:
@@ -109,7 +123,10 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		return List{}, err
 	}
 
-	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort}
+	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort, Filters: applied}
+	if tabbed {
+		list.Tab = shown.Name()
+	}
 	for i, record := range page.Records {
 		value := reflect.ValueOf(record).Elem()
 		row := Row{Key: keyOf(value, s.Model.Key), Cells: map[string]Cell{}}
