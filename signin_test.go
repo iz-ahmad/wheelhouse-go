@@ -238,7 +238,10 @@ func TestBrokenTextIsAnOrdinaryRefusal(t *testing.T) {
 	client := serve(t, open)
 	account(t, client, "ana@example.com", true)
 
-	for name, login := range map[string]string{"a NUL byte": "a\x00b", "broken UTF-8": "a\xffb"} {
+	for name, login := range map[string]string{
+		"a NUL byte": "a\x00b", "broken UTF-8": "a\xffb",
+		"a tab": "a\tb", "a line break": "a\r\nb", "a terminal escape": "a\x1b[31mb",
+	} {
 		client.Get("/admin/login")
 		enter(client, login, password).AssertRedirect("/admin/login").AssertGuest()
 		if page := client.Get("/admin/login"); page.Status != http.StatusOK || !strings.Contains(page.Body, mismatch) {

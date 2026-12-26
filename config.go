@@ -23,6 +23,10 @@ type Config[U auth.Authenticatable] struct {
 	Brand Brand
 	// CanAccess decides who may open the panel. Nil means nobody.
 	CanAccess auth.Ability[U]
+	// Grant makes a user one whom CanAccess lets in, such as by setting
+	// IsAdmin. Only the command wheelhouse:make-user calls it, and it saves the
+	// user's own columns, not relationships.
+	Grant func(user *U)
 	// OwnSignIn shows the panel's sign-in page even when the application has a
 	// route named login. A password alone then opens the application's session,
 	// so leave it off if the application's login checks more.

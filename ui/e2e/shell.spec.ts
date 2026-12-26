@@ -187,6 +187,8 @@ test('a collapsed sidebar stays collapsed, and still names its links', async ({ 
   const [link, beside] = await boxes()
   expect(beside.x).toBeGreaterThanOrEqual(link.x + link.width)
   await page.mouse.move(600, 400)
+  // It is still there while it fades, so the next check could pass on it.
+  await expect(page.locator('[data-tooltip]')).toBeHidden()
   await page.evaluate(() => (document.documentElement.dir = 'rtl'))
   await customers.hover()
   await expect(page.locator('[data-tooltip]')).toBeVisible()

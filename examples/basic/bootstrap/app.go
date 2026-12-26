@@ -40,6 +40,7 @@ func configure(cfg *wheelhouse.Config[models.User]) {
 	if os.Getenv("BASIC_CLOSED") != "true" {
 		cfg.CanAccess = staff
 	}
+	cfg.Grant = func(user *models.User) { user.Role = models.Admin }
 	cfg.AllowAll = true
 	cfg.Resources = []resource.Resource{
 		panel.Products{},

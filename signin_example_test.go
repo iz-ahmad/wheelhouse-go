@@ -19,6 +19,7 @@ func Example_signIn() {
 		cfg.CanAccess = func(_ context.Context, user *testapp.User) error {
 			return auth.Allow(user.IsAdmin)
 		}
+		cfg.Grant = func(user *testapp.User) { user.IsAdmin = true }
 		cfg.OwnSignIn = true
 	})
 	_ = func(m *laravel.Middleware) {

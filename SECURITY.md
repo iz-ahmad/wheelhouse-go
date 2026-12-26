@@ -15,11 +15,15 @@ Every secure default is listed here with the test that proves it.
 | Nobody opens the panel until `Config.CanAccess` says who may | `TestAPanelWithoutCanAccessIsClosedToEveryone` |
 | A guest is refused, on pages and on the API | `TestAGuestIsAskedToSignIn` |
 | A panel closed to everyone has no sign-in page | `TestAClosedPanelHasNoSignInPage` |
+| `wheelhouse:make-user` never takes a password as an option, and never prints one or its hash | `TestAPasswordIsNeverAnOption`, `TestMakingAUserWhoCanSignIn` |
+| `wheelhouse:make-user` changes an existing account only when asked to, and never its password | `TestAnExistingUserIsLetIn` |
+| `wheelhouse:doctor` never prints the database's password | `TestTheDoctorNeverPrintsTheDatabasePassword` |
 | Nobody the panel would refuse is signed in by its page | `TestSigningInWithoutAccessIsRefused`, `TestAnAbilityThatFailsNeverSignsIn` |
 | A wrong password and an unknown login get the same answer | `TestAWrongPasswordAndAnUnknownLoginLookTheSame` |
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
 | The cache never holds a typed login | `TestTheCacheNeverHoldsTheLogin` |
 | Signing in starts a new session with a new CSRF token | `TestTheSessionChangesOnSigningIn` |
+| A login with a control character or broken text is refused like any wrong one | `TestBrokenTextIsAnOrdinaryRefusal` |
 | Signing in and out are refused from another site | `TestSigningInNeedsTheSameSite`, `TestSigningOutNeedsAPostFromThisSite` |
 | After signing in, only a page of the panel is returned to | `TestAGuestSignsInAndReturnsToThePage`, `TestTheApplicationsIntendedPageIsLeftAlone` |
 | The application's own login page is used when it has one, so its checks aren't skipped | `TestTheApplicationsLoginPageComesFirst` |

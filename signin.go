@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"go.laravel.com/auth"
@@ -269,7 +270,7 @@ func (p *Panel[U]) returnTo(r *web.Request) string {
 }
 
 func readable(text string) bool {
-	return utf8.ValidString(text) && !strings.ContainsRune(text, 0)
+	return utf8.ValidString(text) && !strings.ContainsFunc(text, unicode.IsControl)
 }
 
 // heading names a column as a label does: "user_name" is "User name".
