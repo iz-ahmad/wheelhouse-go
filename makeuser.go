@@ -70,7 +70,7 @@ func (m *makeUser[U]) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
-	user, login, err := m.find(ctx, column, login)
+	user, login, err := m.find(ctx, c, column, login)
 	if err != nil {
 		return err
 	}
@@ -82,20 +82,24 @@ func (m *makeUser[U]) Run(ctx context.Context, c *console.Console) error {
 }
 
 // find reads the account that holds the login, whatever the application's own
-// user provider hides. Signing in lowercases an email, so that comes first.
-func (m *makeUser[U]) find(ctx context.Context, column, typed string) (*U, string, error) {
-	logins := []string{typed}
-	if lower := strings.ToLower(typed); column == "email" && lower != typed {
-		logins = []string{lower, typed}
+// user provider hides.
+func (m *makeUser[U]) find(ctx context.Context, c *console.Console, column, typed string) (*U, string, error) {
+	login := typed
+	// Signing in lowercases an email.
+	if column == "email" {
+		login = strings.ToLower(typed)
 	}
-	for _, login := range logins {
-		user, err := auth.ModelUsers[U]{Username: column}.FindForLogin(ctx, login)
-		if err != nil || user != nil {
-			return user, login, err
-		}
+	user, err := auth.ModelUsers[U]{Username: column}.FindForLogin(ctx, login)
+	if err != nil || user != nil || column != "email" {
+		return user, login, err
+	}
+	user, err = records.Folded[U](ctx, column, login)
+	if err == nil && user != nil {
+		c.Warn("Signing in lowercases the email, and this account's is stored with capitals. Change it to " +
+			login + " in your database, or they can't sign in.")
 	}
 
-	return nil, logins[0], nil
+	return user, login, err
 }
 
 func (m *makeUser[U]) create(ctx context.Context, c *console.Console, model *meta.Model, column, login string) error {
