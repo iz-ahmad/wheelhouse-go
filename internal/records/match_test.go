@@ -70,6 +70,135 @@ func TestATabStaysInsideTheScope(t *testing.T) {
 	}
 }
 
+type shopping = func(*model.Builder[testapp.Product]) *model.Builder[testapp.Product]
+
+func shop(change shopping) records.Scope {
+	return func(query any) any { return change(query.(*model.Builder[testapp.Product])) }
+}
+
+func TestAScopeThatJoinsCanStillBeMatchedAndSorted(t *testing.T) {
+	t.Parallel()
+
+	ctx := categories(t).Context()
+	of := categoryKeys(t, ctx)
+	for name, category := range map[string]*int64{"a": new(of["0"]), "b": new(of["0"]), "c": new(of["3"])} {
+		p := testapp.Product{Name: name, CategoryID: category, Price: testapp.Money{Currency: "EUR"}}
+		if err := model.Create(ctx, &p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	products := keyed(t, ctx, func(p testapp.Product) (string, int64) { return p.Name, p.ID })
+	every := []any{products["a"], products["b"], products["c"]}
+	first, last := slices.Min([]int64{products["a"], products["b"], products["c"]}), slices.Max([]int64{products["a"], products["b"], products["c"]})
+	// The joined tables have an id, a name and a description column too.
+	joined := shop(func(q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
+		return q.Join("categories", "categories.id", "=", "products.category_id").
+			Join("products as twins", "twins.id", "=", "products.id").
+			Where("categories.team_id", "=", 1)
+	})
+
+	for name, match := range map[string]records.Match{
+		"keys":  {Column: "id", In: every},
+		"from":  {Column: "id", From: first},
+		"to":    {Column: "id", To: last},
+		"below": {Column: "id", Before: last + 1},
+	} {
+		page, err := records.Of[testapp.Product]().List(ctx, records.Query{
+			Scope: joined, Matches: []records.Match{match}, Columns: []string{"name"}, Sort: "description", Key: "id",
+			Page: pagination.Page{Number: 1, Size: 50},
+		})
+		if err != nil || len(page.Records) != 2 {
+			t.Errorf("%s: %d records, %v", name, len(page.Records), err)
+		}
+	}
+}
+
+// keyed is the key of each record of a model, by its name.
+func keyed[T any](t *testing.T, ctx context.Context, name func(T) (string, int64)) map[string]int64 {
+	t.Helper()
+
+	all, err := model.Query[T]().Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]int64{}
+	for _, record := range all {
+		n, key := name(record)
+		keys[n] = key
+	}
+
+	return keys
+}
+
+func categoryKeys(t *testing.T, ctx context.Context) map[string]int64 {
+	t.Helper()
+
+	return keyed(t, ctx, func(c testapp.Category) (string, int64) { return c.Name, c.ID })
+}
+
+// both is the categories of one condition and, by union, those of another.
+func both(column string, first, second any) narrowing {
+	return func(q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] {
+		return q.WhereEq(column, first).Union(model.Query[testapp.Category]().WhereEq(column, second))
+	}
+}
+
+func TestEveryConditionAppliesToAScopeWithAUnion(t *testing.T) {
+	t.Parallel()
+
+	ctx := categories(t).Context()
+	source := records.Of[testapp.Category]()
+	scope := narrow(both("name", "0", "3"))
+
+	for name, tt := range map[string]struct {
+		query records.Query
+		want  []string
+	}{
+		"alone":         {records.Query{Scope: scope}, []string{"0", "3"}},
+		"with a match":  {records.Query{Scope: scope, Matches: []records.Match{{Column: "name", In: []any{"3", "4"}}}}, []string{"3"}},
+		"with a search": {records.Query{Scope: scope, Search: "4", SearchIn: []string{"name"}}, nil},
+		"with a tab": {records.Query{Scope: scope, Narrow: narrow(func(q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] {
+			return q.WhereEq("team_id", 2)
+		})}, []string{"3"}},
+	} {
+		names, total := listed(t, ctx, tt.query)
+		if !slices.Equal(names, tt.want) || total != len(tt.want) {
+			t.Errorf("%s: got %v of %d, want %v", name, names, total, tt.want)
+		}
+	}
+
+	of := categoryKeys(t, ctx)
+	found, err := source.Find(ctx, scope, strconv.FormatInt(of["3"], 10), false)
+	if err != nil || found.(*testapp.Category).Name != "3" {
+		t.Errorf("a record of the union: %+v, %v", found, err)
+	}
+	if found, err := source.Find(ctx, scope, strconv.FormatInt(of["2"], 10), false); err == nil {
+		t.Errorf("a record outside the union was found: %+v", found)
+	}
+	got, err := source.ByKeys(ctx, scope, "id", []string{"name"}, []any{of["2"], of["3"]})
+	if err != nil || len(got) != 1 || got[0].(*testapp.Category).Name != "3" {
+		t.Errorf("by keys: %+v, %v", got, err)
+	}
+}
+
+func TestATabWithAUnionStaysInsideTheScope(t *testing.T) {
+	t.Parallel()
+
+	ctx := categories(t).Context()
+	tab := narrow(func(q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] {
+		return q.WhereEq("name", "0").Union(model.Query[testapp.Category]().WhereEq("team_id", 2))
+	})
+
+	names, total := listed(t, ctx, records.Query{Scope: team, Narrow: tab})
+	if !slices.Equal(names, []string{"0"}) || total != 1 {
+		t.Errorf("got %v of %d", names, total)
+	}
+	count, err := records.Of[testapp.Category]().Count(ctx, team, tab)
+	if err != nil || count != 1 {
+		t.Errorf("counted %d, %v", count, err)
+	}
+}
+
 func TestATabThatReturnsNilIsAnError(t *testing.T) {
 	t.Parallel()
 
