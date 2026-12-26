@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client'
 import { type FormField, useOptions } from '../../api/queries'
 import { longestSearch } from '../../list/listState'
 import { m } from '../../messages'
+import { useArrived } from '../../ui/motion'
 import type { Option } from './BelongsTo'
 
 interface Props {
@@ -19,6 +20,7 @@ interface Props {
 
 export default function Picker({ slug, field, value, trigger, face, triggerRef, defaultOpen, onPick }: Props) {
   const [open, setOpen] = useState(defaultOpen)
+  const arrived = useArrived()
   const [typed, setTyped] = useState('')
   const options = useOptions(slug, field.name, useSettled(typed), open)
   const found = options.error ? [] : (options.data?.options ?? [])
@@ -39,7 +41,7 @@ export default function Picker({ slug, field, value, trigger, face, triggerRef, 
 
   return (
     <Combobox.Root
-      open={open}
+      open={arrived && open}
       onOpenChange={openTo}
       items={found}
       // The server does the filtering.
