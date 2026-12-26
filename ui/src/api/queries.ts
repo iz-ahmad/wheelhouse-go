@@ -171,9 +171,15 @@ export function useRecord(slug: string, key: string, frozen: boolean) {
 
 // What a write may have changed, wherever it is shown.
 function changed(queries: QueryClient) {
-  for (const name of ['records', 'counts', 'tabs', 'record', 'options', 'search']) {
+  for (const name of ['records', 'counts', 'tabs', 'record', 'options']) {
     void queries.invalidateQueries({ queryKey: [name] })
   }
+  forgetFound(queries)
+}
+
+// An old answer of the palette's could show, and open, what is no longer there.
+function forgetFound(queries: QueryClient) {
+  queries.removeQueries({ queryKey: ['search'] })
 }
 
 export function useCreate(slug: string) {
@@ -213,9 +219,10 @@ export function useDelete(slug: string, key: string) {
     mutationFn: () => api.delete('/resources/{resource}/records/{key}', { params: { resource: slug, key } }),
     // Not the record itself: it is still on screen, and asking for it again would answer 404.
     onSuccess: () => {
-      for (const name of ['records', 'counts', 'tabs', 'options', 'search']) {
+      for (const name of ['records', 'counts', 'tabs', 'options']) {
         void queries.invalidateQueries({ queryKey: [name] })
       }
+      forgetFound(queries)
     },
   })
 }
