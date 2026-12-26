@@ -1,0 +1,1 @@
+import{B as e,H as t,bn as n}from"./inertValue-aXxTNSQ0.js";function r(r,i){let a=t(r.id),o=e(r,a)||void 0;return n(()=>{if(o!==void 0)return i(o),()=>{i(e=>e===o?void 0:e)}},[o,i]),o}export{r as t};
