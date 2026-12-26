@@ -13,6 +13,14 @@ golangci-lint run ./...   # v2.16.0
 shellcheck scripts/*.sh
 ```
 
+## The tutorial
+
+CI follows `docs/first-resource.md` in a new application, so that it stays true. It clones `laravel/go`, so it needs the network:
+
+```sh
+WHEELHOUSE_TUTORIAL=1 go test -run TestTheTutorial -v ./internal/tutorial
+```
+
 ## The API description
 
 After changing `internal/api`, run `go run ./tools/openapi` from the repository's root and commit `internal/api/openapi.json`. CI fails when it is out of date.
