@@ -42,6 +42,11 @@ type Meta struct {
 	// NoDrafts keeps what is typed into this resource's forms out of the
 	// browser's storage.
 	NoDrafts bool
+	// EngineSearch searches with the application's SEARCH_ENGINE, Meilisearch
+	// or Typesense. The searchable columns' fields need a search tag.
+	EngineSearch bool
+	// NoGlobalSearch leaves the resource out of the panel's Ctrl+K search.
+	NoGlobalSearch bool
 }
 
 // Resource is a model the panel manages. Embed [Base].
