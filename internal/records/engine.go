@@ -31,24 +31,34 @@ func (source[T]) candidates(ctx context.Context, engine, terms string, columns [
 	return search.Query[T](terms).Options(options).Limit(mostCandidates).Keys(ctx)
 }
 
-// An empty search lists what the index holds.
-func (source[T]) Indexed(ctx context.Context) (bool, error) {
+// Indexed sends an empty search as a list would send a real one, so an index
+// that lags the columns doesn't pass.
+func (source[T]) Indexed(ctx context.Context, engine string, columns []string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, engineTimeout)
 	defer cancel()
 
-	keys, err := search.Query[T]("").Limit(1).Keys(ctx)
+	options, err := engineOptions(engine, reflect.TypeFor[T](), columns)
+	if err != nil {
+		return false, err
+	}
+	keys, err := search.Query[T]("").Options(options).Limit(1).Keys(ctx)
 
 	return len(keys) > 0, err
 }
 
-// Every word has to match, and only in the columns the panel shows as searchable.
+// Every word has to match, only in the columns the panel shows as searchable,
+// and only the keys come back: whole records would be megabytes.
 func engineOptions(engine string, t reflect.Type, columns []string) (map[string]any, error) {
-	if engine == "meilisearch" {
-		return map[string]any{"matchingStrategy": "all", "attributesToSearchOn": columns}, nil
-	}
 	described, err := meta.Of(t)
 	if err != nil {
 		return nil, err
+	}
+	if engine == "meilisearch" {
+		return map[string]any{
+			"matchingStrategy":     "all",
+			"attributesToSearchOn": columns,
+			"attributesToRetrieve": []string{described.Key.Name},
+		}, nil
 	}
 	weights := make([]string, len(columns))
 	for i, name := range columns {
@@ -58,8 +68,11 @@ func engineOptions(engine string, t reflect.Type, columns []string) (map[string]
 
 	return map[string]any{
 		"drop_tokens_threshold": 0,
-		"query_by":              strings.Join(columns, ","),
-		"query_by_weights":      strings.Join(weights, ","),
+		// Its default looks at a few of the words a prefix can mean.
+		"max_candidates":   10000,
+		"include_fields":   "id",
+		"query_by":         strings.Join(columns, ","),
+		"query_by_weights": strings.Join(weights, ","),
 	}, nil
 }
 

@@ -14,13 +14,14 @@ import (
 // says is shown: it can hold its address.
 func engines(ctx context.Context, s Subject) []Finding {
 	var out []Finding
-	seen := map[reflect.Type]bool{}
+	seen := map[string]bool{}
 	for _, screen := range s.Screens {
-		model := screen.Model.Type
-		if screen.Engine == "" || seen[model] {
+		// Two resources of a model may search different columns.
+		probe := fmt.Sprint(screen.Model.Type, screen.SearchIn())
+		if screen.Engine == "" || seen[probe] {
 			continue
 		}
-		seen[model] = true
+		seen[probe] = true
 		out = append(out, engine(ctx, screen)...)
 	}
 
@@ -34,7 +35,7 @@ func engine(ctx context.Context, screen *screens.Screen) []Finding {
 	}
 
 	var out []Finding
-	found, err := screen.Source.Indexed(ctx)
+	found, err := screen.Source.Indexed(ctx, screen.Engine, screen.SearchIn())
 	switch {
 	case meta.NotSearchable(err):
 		return []Finding{problem(
@@ -44,7 +45,7 @@ func engine(ctx context.Context, screen *screens.Screen) []Finding {
 	case err != nil:
 		return []Finding{problem(
 			fmt.Sprintf("the search service didn't answer for %s.", model),
-			"Check that it's running, and its host and key settings.",
+			"Check that it's running, and its host and key settings. After adding a Searchable column, run: laravel search:index.",
 		)}
 	case !found:
 		// A table that can't be counted is reported with the tables.

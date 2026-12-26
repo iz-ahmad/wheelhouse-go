@@ -43,7 +43,7 @@ type Source interface {
 	Count(ctx context.Context, scope, narrow Scope) (int, error)
 	List(ctx context.Context, q Query) (Page, error)
 	// Indexed reports whether the search engine holds any record.
-	Indexed(ctx context.Context) (bool, error)
+	Indexed(ctx context.Context, engine string, columns []string) (bool, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
 }
@@ -184,6 +184,10 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 		case err != nil:
 			laravel.Report(ctx, fmt.Errorf("wheelhouse: the search engine didn't answer for %s, so the database did: %w", s.ModelType(), err))
 			fallback, b = true, b.WhereGroup(text)
+		// Not the last word: an engine limits how many words the start of a
+		// word can mean, and an index can be behind.
+		case len(keys) == 0:
+			b = b.WhereGroup(text)
 		case len(keys) < mostCandidates:
 			b = b.WhereIn(described.Key.Name, keys)
 			if q.ByRank {
