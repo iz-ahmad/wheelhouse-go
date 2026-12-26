@@ -293,12 +293,144 @@ test('a number the column can’t hold finds nothing and breaks nothing', async 
 })
 
 test('an old link opens without the filter it no longer has', async ({ page }) => {
-  await open(page, '?filter=colour:red&filter=status:gone&tab=gone')
+  await open(page, '?filter=colour:red&filter=status:gone&filter=created_at:soon&filter=category:999&tab=gone')
 
   await expect(count(page)).toContainText('1–25 of 128')
   await expect(chips(page)).toHaveCount(0)
+  await expect(filtersButton(page)).toHaveAccessibleName('Filters')
   await expect(tab(page, 'All')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('alert')).toHaveCount(0)
+  await show(page)
+  await group(page, 'Category').getByRole('checkbox', { name: 'A record you can\'t see' }).click()
+  await expect.poll(() => filtered(page)).not.toContain('category:999')
+})
+
+test('removing a picked record keeps the keyboard in the panel', async ({ page }) => {
+  await open(page, '?filter=category:1&filter=category:2')
+  await show(page)
+  const picked = group(page, 'Category').getByRole('checkbox')
+  await expect(picked).toHaveCount(2)
+
+  await picked.first().focus()
+  await page.keyboard.press('Space')
+  await expect(picked).toHaveCount(1)
+  await expect(picked).toBeFocused()
+
+  await page.keyboard.press('Space')
+  await expect(picked).toHaveCount(0)
+  await expect(group(page, 'Category').getByRole('combobox', { name: 'Choose Category' })).toBeFocused()
+})
+
+const departures = {
+  Escape: (page: Page) => page.keyboard.press('Escape'),
+  // The page's heading, or on a phone what dims it.
+  'a click outside': async (page: Page) => {
+    const box = (await page.getByRole('heading', { name: 'Products', includeHidden: true }).boundingBox())!
+    await page.mouse.click(box.x + 5, box.y + box.height / 2)
+  },
+}
+
+for (const [how, leave] of Object.entries(departures)) {
+  test(`a number typed just before ${how} counts, in the same step for Back`, async ({ page }) => {
+    await open(page)
+    await show(page)
+    await settled(page)
+    await group(page, 'Status').getByRole('checkbox', { name: 'Draft' }).check()
+    await expect.poll(() => filtered(page)).toEqual(['status:draft'])
+
+    await group(page, 'Stock').getByRole('textbox', { name: 'At least' }).fill('1')
+    await leave(page)
+
+    await expect(panel(page)).toHaveCount(0)
+    await expect(chips(page)).toHaveCount(2)
+    expect(filtered(page)).toEqual(['status:draft', 'stock:1..'])
+    await page.goBack()
+    await expect(chips(page)).toHaveCount(0)
+    expect(filtered(page)).toEqual([])
+  })
+}
+
+test('a number is written as the panel’s language writes it', async ({ page }) => {
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), locale: 'de' } })
+  })
+  await open(page)
+  await show(page)
+  const least = group(page, 'Price (EUR)').getByRole('textbox', { name: 'At least' })
+
+  await least.fill('17,50')
+  await expect.poll(() => filtered(page)).toEqual(['price:17.50..'])
+  await expect(least).toHaveValue('17,50')
+  await page.reload()
+  await show(page)
+  await expect(least).toHaveValue('17,50')
+
+  await least.fill('1.000')
+  await expect(least).toHaveAttribute('aria-invalid', 'true')
+  await expect(least).toHaveAccessibleDescription('Write a number such as 17,50.')
+  await least.press('Enter')
+  expect(filtered(page)).toEqual(['price:17.50..'])
+})
+
+test('a number that can’t be read says why', async ({ page }) => {
+  await open(page)
+  await show(page)
+  const least = group(page, 'Price (EUR)').getByRole('textbox', { name: 'At least' })
+
+  await least.fill('17,50')
+
+  await expect(least).toHaveAccessibleDescription('Write a number such as 17.50.')
+  // Not below the edge of a panel that scrolls, give or take a pixel.
+  await expect(panel(page).getByText('Write a number such as 17.50.')).toBeInViewport({ ratio: 0.9 })
+  await expectAccessible(page)
+  await shot(page, 'filters', 'not-a-number')
+  await least.fill('17.')
+  await expect(least).not.toHaveAttribute('aria-invalid')
+})
+
+test('a yes-or-no filter narrows to either, or neither', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin/suppliers')
+  await show(page)
+  const active = group(page, 'Active')
+  await expect(active.getByRole('radio', { name: 'Any' })).toBeChecked()
+
+  await active.getByRole('radio', { name: 'No' }).check()
+  await expect.poll(() => filtered(page)).toEqual(['active:false'])
+  await shot(page, 'filters', 'yes-no')
+  await active.getByRole('radio', { name: 'Yes' }).check()
+  await expect.poll(() => filtered(page)).toEqual(['active:true'])
+  await close(page)
+  await expect(chips(page)).toHaveText([/^Active: Yes/])
+  await show(page)
+  await active.getByRole('radio', { name: 'Any' }).check()
+  await expect.poll(() => filtered(page)).toEqual([])
+})
+
+test('a long list of options can be searched, and keeps what is chosen', async ({ page }) => {
+  await page.route(/\/api\/v1\/resources\/products$/, async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    const status = json.filters.find((one: { name: string }) => one.name === 'status')
+    status.options.push(...Array.from({ length: 8 }, (_, i) => ({ value: `s${i}`, label: `Stage ${i}` })))
+    await route.fulfill({ response, json })
+  })
+  await open(page)
+  await show(page)
+  const status = group(page, 'Status')
+  await status.getByRole('checkbox', { name: 'Draft' }).check()
+  const search = status.getByRole('searchbox', { name: 'Search Status' })
+
+  await search.fill('liv')
+  await expect(status.getByRole('checkbox')).toHaveCount(1)
+  await shot(page, 'filters', 'searched')
+  await status.getByRole('checkbox', { name: 'Live' }).check()
+
+  await expect.poll(() => filtered(page)).toEqual(['status:draft', 'status:live'])
+  await search.fill('nothing like it')
+  await expect(status.getByRole('checkbox')).toHaveCount(0)
+  await expect(status).toContainText('No matches')
 })
 
 test('nothing found says so and offers the way back', async ({ page }) => {
