@@ -6,7 +6,7 @@ import (
 )
 
 func (p *Panel[U]) commands() []laravel.Command {
-	return []laravel.Command{&makeUser[U]{panel: p}}
+	return []laravel.Command{&makeUser[U]{panel: p}, &doctorCommand[U]{panel: p}}
 }
 
 // fail says why on standard error and ends the command with status 1.
