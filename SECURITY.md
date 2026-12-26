@@ -50,6 +50,11 @@ Every secure default is listed here with the test that proves it.
 | A relationship can't read a resource's table through another struct, around its policy | `TestARelationshipToAnotherStructOfAResourcesTableStopsStartup` |
 | Records are read through one query that applies the policy's scope, and no scope means no query | `TestCountingStaysInTheScope`, `TestNoScopeMeansNoRecords`, `TestOnlyThisPackageStartsAQuery` |
 | Records, counts and searches hold only what the policy's scope does | `TestRecordsOutsideTheScopeDontExist`, `TestSearchStaysInsideTheScope` |
+| A tab, and a filter, narrow what the policy's scope allows and can't widen it | `TestATabStaysInsideTheScope`, `TestTabCountsStayInTheScope`, `FuzzListParameters` |
+| Only a list's own filters are applied, to their own columns, with bound values of the column's type, and never to a secret | `TestWhatAFilterReads`, `TestUnknownFiltersAreLeftOut`, `TestEveryMistakeInAFilterSaysHowToFixIt` |
+| A relationship filter offers and matches only records its own policy shows, so it can't reveal what points at a hidden one | `TestAFilterNeverReachesAHiddenRecord`, `TestFilterOptionsFollowTheRelatedPolicy` |
+| A resource the user may not open gives no tab counts and no filter options | `TestARefusedResourceHasNoFiltersOrCounts` |
+| A list request carries at most 100 filter values of 200 characters | `TestTooManyFiltersAreRefused` |
 | A resource the user may not open is absent from the menu and refused by the API | `TestARefusedResourceIsAbsentAndClosed` |
 | A related record's name follows its own resource's policy | `TestARelatedNameFollowsItsOwnPolicy` |
 | Secret columns are never read for a list or sent | `TestSecretsAreNeverSelected`, `TestARelatedModelsSecretsStayInTheDatabase`, `TestNoResponseHoldsASecret` |
