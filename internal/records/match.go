@@ -2,6 +2,7 @@ package records
 
 import (
 	"context"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -20,7 +21,14 @@ type Match struct {
 func matching[T any](ctx context.Context, b *model.Builder[T], matches []Match) *model.Builder[T] {
 	dialect := db.From(ctx).Dialect()
 	for _, m := range matches {
-		if m.In != nil {
+		switch {
+		case m.In == nil:
+		// PostgreSQL refuses a number outside a smaller column's type, and
+		// still uses the index when it is compared as a bigint.
+		case dialect == db.Postgres && whole(m.In...):
+			marks := strings.Repeat(", cast(? as bigint)", len(m.In))[2:]
+			b = b.WhereRaw(dialect.Quote(m.Column)+" in ("+marks+")", m.In...)
+		default:
 			b = b.WhereIn(m.Column, m.In)
 		}
 		for _, bound := range []struct {
@@ -30,9 +38,7 @@ func matching[T any](ctx context.Context, b *model.Builder[T], matches []Match) 
 			if bound.value == nil {
 				continue
 			}
-			// PostgreSQL refuses a number outside a smaller column's type, and
-			// still uses the index when it is compared as a bigint.
-			if _, whole := bound.value.(int64); whole && dialect == db.Postgres {
+			if dialect == db.Postgres && whole(bound.value) {
 				b = b.WhereRaw(dialect.Quote(m.Column)+" "+bound.operator+" cast(? as bigint)", bound.value)
 
 				continue
@@ -42,4 +48,15 @@ func matching[T any](ctx context.Context, b *model.Builder[T], matches []Match) 
 	}
 
 	return b
+}
+
+// Whether there are values and each is an int64.
+func whole(values ...any) bool {
+	for _, value := range values {
+		if _, ok := value.(int64); !ok {
+			return false
+		}
+	}
+
+	return len(values) > 0
 }
