@@ -97,6 +97,14 @@ func (c Column) Since() Column {
 	return c
 }
 
+// HiddenByDefault leaves the column out until a reader turns it on. It is not a
+// permission: the list still sends its values.
+func (c Column) HiddenByDefault() Column {
+	c.spec.Hidden = true
+
+	return c
+}
+
 // Currency is the ISO 4217 code of the amounts. A Decimal column holds whole
 // units; a Money column on an integer holds ISO 4217 minor units, such as cents.
 func (c Column) Currency(code string) Column {
