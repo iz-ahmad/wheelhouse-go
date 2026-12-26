@@ -5,9 +5,11 @@ import (
 	"strconv"
 	"testing"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/model"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
@@ -65,4 +67,48 @@ func TestASearchThatCouldNotLookEverywhereFails(t *testing.T) {
 	}
 
 	fails(t, app{client: client}, &user, func(p *wheelhousetest.Panel) { p.Search("lamp") }, "Tags", "couldn't be searched")
+}
+
+// quiet is a resource the palette never searches.
+type quiet struct{ resource.Base[testapp.Tag] }
+
+func (quiet) Meta() resource.Meta { return resource.Meta{Slug: "quiet", NoGlobalSearch: true} }
+
+// refused is a resource the palette searches, and nobody may open.
+type refused struct {
+	resource.Base[testapp.Category]
+}
+
+func (refused) Meta() resource.Meta { return resource.Meta{Slug: "refused"} }
+
+func (refused) Table() []column.Column { return []column.Column{column.Text("name").Searchable()} }
+
+func (refused) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Category]{
+		ViewAny: func() auth.Ability[testapp.User] {
+			return func(context.Context, *testapp.User) error { return auth.Deny("No.") }
+		},
+		AllRecords: true,
+		View:       func(*testapp.Category) auth.Ability[testapp.User] { return staff() },
+	}
+}
+
+// An assertion that nothing was found must not pass because nothing was looked for.
+func TestASearchThatLooksForNothingFails(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.Resources = []resource.Resource{quiet{}, refused{}}
+		cfg.AllowAll = true
+	}))
+	user := testapp.User{Name: "Ana", Email: "ana@example.com", Password: "x"}
+	if err := model.Create(client.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+	a := app{client: client}
+
+	wheelhousetest.As(t, client, &user).Search("lamp").AssertLacks("refused", "lamp")
+	fails(t, a, &user, func(p *wheelhousetest.Panel) { p.Search("lamp").AssertLacks("quiet", "lamp") }, "quiet", "never searches")
+	fails(t, a, &user, func(p *wheelhousetest.Panel) { p.Search("  ") }, "blank")
 }
