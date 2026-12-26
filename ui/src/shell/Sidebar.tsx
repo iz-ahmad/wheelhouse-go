@@ -5,6 +5,7 @@ import type { PanelConfig } from '../config'
 import { formatNumber } from '../list/format'
 import { m } from '../messages'
 import { Icon } from '../ui/Icon'
+import { grouped } from './pages'
 import { samePath, within } from './path'
 
 export function Brand({ config, collapsed, onNavigate }: { config: PanelConfig; collapsed?: boolean; onNavigate?: (to: string) => void }) {
@@ -33,16 +34,6 @@ interface Props {
   locale: string
   collapsed?: boolean
   onNavigate?: (to: string) => void
-}
-
-/** The ungrouped come first, then each group as it first appears. */
-function grouped(items: NavigationItem[]): [string, NavigationItem[]][] {
-  const groups = new Map<string, NavigationItem[]>([['', []]])
-  for (const item of items) {
-    groups.set(item.group, [...(groups.get(item.group) ?? []), item])
-  }
-
-  return [...groups].filter(([, members]) => members.length > 0)
 }
 
 export function Menu({ items, ...props }: Props) {
