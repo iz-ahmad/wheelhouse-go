@@ -149,7 +149,11 @@ func same(t *testing.T, changed map[string]string, want map[string]string) {
 func wanted(t *testing.T) map[string]string {
 	t.Helper()
 
-	want := map[string]string{skill: "# The wheelhouse admin panel\n"}
+	shipped, err := os.ReadFile("skill/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{skill: string(shipped)}
 	for _, path := range []string{"bootstrap/app.go", "models/user.go", migration, "database/migrations/migrations.go", "panel/panel.go", "AGENTS.md"} {
 		want[path] = file(t, "want/"+path)
 	}
