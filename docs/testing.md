@@ -2,7 +2,7 @@
 
 `wheelhousetest` checks what matters about a panel: who may open it, which records each user sees, and what they may change. It goes through the panel's API, so your policies, scopes and rules are the ones your users meet.
 
-It works with the framework's test client:
+It works with the framework's test client. Import `github.com/iz-ahmad/wheelhouse-go/wheelhousetest` in your tests:
 
 ```go
 wheelhousetest.As(t, client, &admin).
@@ -13,6 +13,8 @@ wheelhousetest.AsGuest(t, client).AssertClosed()
 ```
 
 `AssertMenu` wants exactly the resources you name, in the menu's order.
+
+`As` and `AsGuest` start a new browser from the client you give them, so headers and cookies you set on it are not sent.
 
 ## Records
 
@@ -37,5 +39,7 @@ wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
 ```
 
 ## Values
+
+A name the form doesn't have, or a read-only one, fails the test, because the panel would ignore it and the assertion after it could pass without it.
 
 A form sends text, so give `Values` what you would type: `"49.90"` for an amount, `"2026-05-01"` for a date, a related record's ID for a picker. A date and time is `"2026-05-01T14:30:00Z"`. Booleans, integers, pointers to any of these, `fmt.Stringer` and `nil`, which empties the field, work too.
