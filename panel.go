@@ -2,6 +2,8 @@ package wheelhouse
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"reflect"
 
 	laravel "go.laravel.com"
@@ -22,12 +24,14 @@ type Panel[U auth.Authenticatable] struct {
 	screens   []*screens.Screen
 	accent    theme.Tones
 	gate      gate[U]
+	// input is where commands read piped input.
+	input io.Reader
 }
 
 // New returns the panel. U must be the only user type signed in by session,
 // because a session holds a user's ID and not its type.
 func New[U auth.Authenticatable](configure ...func(cfg *Config[U])) *Panel[U] {
-	return &Panel[U]{configure: configure}
+	return &Panel[U]{configure: configure, input: os.Stdin}
 }
 
 // Register installs the panel and reports every bad setting in one error.
@@ -61,6 +65,7 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	}
 	p.links = linksTo(cfg.Path, files.Entry())
 
+	app.Commands(p.commands()...)
 	app.Views("wheelhouse", pages)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		route.Get(cfg.Path+"/assets/{file...}", files.Serve).Name("wheelhouse.assets")
