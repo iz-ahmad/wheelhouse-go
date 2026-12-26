@@ -6,12 +6,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 
 	"go.laravel.com/config"
 	"go.laravel.com/schema"
+	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
@@ -103,12 +105,8 @@ func unchecked(s Subject) bool {
 		}
 	}
 
-	return slices.ContainsFunc(s.Except, func(pattern string) bool {
-		// As web.Request.Is reads a pattern: * stands for any text.
-		quoted := strings.ReplaceAll(regexp.QuoteMeta(strings.Trim(pattern, "/")), `\*`, ".*")
-		match, err := regexp.Compile("^" + quoted + "$")
-
-		return err == nil && slices.ContainsFunc(writes, func(path string) bool { return match.MatchString(strings.Trim(path, "/")) })
+	return slices.ContainsFunc(writes, func(path string) bool {
+		return web.NewRequest(&http.Request{URL: &url.URL{Path: path}}).Is(s.Except...)
 	})
 }
 
