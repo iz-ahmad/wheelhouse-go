@@ -3,6 +3,7 @@ package wheelhousetest_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -65,6 +66,8 @@ func (Products) Form() layout.Node {
 		field.Number("stock").Default(5),
 		field.Select("status").Default(testapp.Draft),
 		field.Money("price").Required(),
+		field.Textarea("description").ReadOnly(),
+		field.Date("released_on").OnlyOnCreate(),
 	)
 }
 
@@ -384,4 +387,58 @@ func TestAPointerIsSentAsWhatItPointsTo(t *testing.T) {
 	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
 		p.Resource("tags").Create(wheelhousetest.Values{"name": &moment})
 	}, "time.Time")
+}
+
+func TestAMisspelledValueFailsTheTest(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("tags").Create(wheelhousetest.Values{"namme": "typo"})
+	}, `no input "namme" on tags, did you mean "name"?`)
+	a.client.AssertDatabaseCount("tags", 0)
+
+	id := a.tag(t, "kept")
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("tags").Update(id, wheelhousetest.Values{"colour": "red"})
+	}, `no input "colour" on tags`, "name")
+}
+
+func TestAReadOnlyValueFailsTheTest(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	products := func(p *wheelhousetest.Panel) *wheelhousetest.Resource { return p.Resource("products") }
+
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		products(p).Create(wheelhousetest.Values{"name": "Lamp", "price": "1", "price_currency": "EUR", "description": "x"})
+	}, `"description"`, "read-only")
+	a.client.AssertDatabaseCount("products", 0)
+
+	made := wheelhousetest.As(t, a.client, a.admin).Resource("products").
+		Create(wheelhousetest.Values{"name": "Lamp", "price": "1", "price_currency": "EUR", "released_on": "2026-05-01"}).
+		AssertCreated()
+	var created struct {
+		Key string `json:"key"`
+	}
+	if err := json.Unmarshal([]byte(made.Body), &created); err != nil {
+		t.Fatal(err)
+	}
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		products(p).Update(created.Key, wheelhousetest.Values{"released_on": "2026-06-01"})
+	}, `"released_on"`, "created")
+	wheelhousetest.As(t, a.client, a.admin).Resource("products").
+		Update(created.Key, wheelhousetest.Values{"name": "Desk lamp"}).AssertOK()
+}
+
+func TestAClosedResourceMustExist(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.Resource("prducts").AssertClosed() },
+		`no resource prducts, did you mean "products"?`, "404")
+	fails(t, a, nil, func(p *wheelhousetest.Panel) { p.Resource("prducts").AssertClosed() },
+		`no resource prducts, did you mean "products"?`, "401")
 }
