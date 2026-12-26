@@ -39,6 +39,8 @@ type List struct {
 	Sort    string
 	Tab     string
 	Filters []Applied
+	// Fallback says the search engine didn't answer.
+	Fallback bool
 }
 
 // Row is one record.
@@ -89,6 +91,8 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		Desc:      desc,
 		Page:      req.Page,
 		SkipTotal: s.SkipTotal,
+		Engine:    s.Engine,
+		ByRank:    req.Sort == "",
 	}
 	shown, tabbed := s.tab(req.Tab)
 	if tabbed {
@@ -123,7 +127,10 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		return List{}, err
 	}
 
-	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort, Filters: applied}
+	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort, Filters: applied, Fallback: page.Fallback}
+	if page.Ranked {
+		list.Sort = ""
+	}
 	if tabbed {
 		list.Tab = shown.Name()
 	}
