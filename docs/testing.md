@@ -46,6 +46,18 @@ A resource a user may not open:
 wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
 ```
 
+## Search everything
+
+`Search` is what the user finds in the command palette, over every resource:
+
+```go
+wheelhousetest.As(t, client, &support).Search("lamp").
+	AssertHas("products", "Desk lamp").
+	AssertLacks("products", "Their lamp")
+```
+
+It fails the test if a resource couldn't be searched. A resource shows its first five matches, so `AssertLacks` also fails when there are more, since it can't tell. Search for something narrower then.
+
 ## Values
 
 A name the form doesn't have, or a read-only one, fails the test, because the panel would ignore it and the assertion after it could pass without it.

@@ -28,5 +28,8 @@ func ExampleAs() {
 		products.Tab("live").Filter("stock", "..5").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
 
 		wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
+		wheelhousetest.As(t, client, &support).Search("lamp").
+			AssertHas("products", "Desk lamp").
+			AssertLacks("products", "Their lamp")
 	}
 }
