@@ -83,6 +83,44 @@ jobs:
           WHEELHOUSE_TUTORIAL: "1"
         run: go test -count=1 -timeout 8m -run TestTheTutorial -v ./internal/tutorial
 
+  engines:
+    name: search engines
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      meilisearch:
+        image: getmeili/meilisearch:v1.60.2
+        env:
+          MEILI_MASTER_KEY: throwaway-key-for-ci
+          MEILI_NO_ANALYTICS: "true"
+        ports:
+          - 7700:7700
+      typesense:
+        image: typesense/typesense:30.2
+        env:
+          TYPESENSE_API_KEY: throwaway-key-for-ci
+          TYPESENSE_DATA_DIR: /tmp
+        ports:
+          - 8108:8108
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache-dependency-path: "**/go.sum"
+      - name: Wait for the services
+        run: |
+          curl -sSf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:7700/health
+          curl -sSf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8108/health
+      - name: Test against both
+        env:
+          MEILISEARCH_KEY: throwaway-key-for-ci
+          TYPESENSE_API_KEY: throwaway-key-for-ci
+        run: go test -count=1 -tags integration ./internal/records ./internal/screens .
+
   databases:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
