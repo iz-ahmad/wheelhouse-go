@@ -4,6 +4,7 @@ import type { RefObject } from 'react'
 import type { PanelConfig } from '../config'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
+import { useArrived } from '../ui/motion'
 import { Brand, Menu } from './Sidebar'
 
 interface Props {
@@ -17,8 +18,10 @@ interface Props {
 }
 
 export default function Drawer({ open, onClose, returnFocus, button, config, menu }: Props) {
+  const arrived = useArrived()
+
   return (
-    <Dialog.Root open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+    <Dialog.Root open={arrived && open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fade fixed inset-0 z-10 bg-black/50" />
         <Dialog.Popup
