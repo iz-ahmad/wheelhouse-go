@@ -191,7 +191,7 @@ Every field is optional. The name defaults to `WHEELHOUSE_BRAND`, then the appli
 
 ## How long notices stay
 
-After a record is saved, created or deleted, the panel says so in a notice that closes by itself after 4 seconds. The time doesn't run while the notice is pointed at or has keyboard focus. Change it, or keep notices open until they are closed:
+After a record is saved, created or deleted, the panel says so in a notice that floats under the top bar and closes by itself after 4 seconds. The time doesn't run while the notice is pointed at or has keyboard focus. Change it, or keep notices open until they are closed:
 
 ```go
 wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
