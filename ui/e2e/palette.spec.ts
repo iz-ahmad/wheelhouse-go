@@ -140,6 +140,65 @@ test('see all opens the list with the search', async ({ page, ownServer }) => {
   expect(new URL(page.url()).searchParams.get('search')).toBe('a')
 })
 
+test('a space in the empty box opens nothing', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  await summon(page)
+
+  await page.keyboard.press('Space')
+
+  await expect(palette(page)).toBeVisible()
+  await expect(input(page)).toHaveValue(' ')
+  await input(page).fill('')
+  await page.keyboard.press('Space')
+  await expect(input(page)).toHaveValue(' ')
+  expect(path(page)).toBe('/admin/products')
+})
+
+test('the rest of a list opens on the tab that shows it all, when there is one', async ({ page, ownServer }) => {
+  const hits = [{ key: '1', title: 'Lamp', detail: '' }]
+  await page.route(searched, (route) =>
+    route.fulfill({
+      json: {
+        missing: [],
+        groups: [
+          { slug: 'products', label: 'Products', hits, more: true, tab: 'all' },
+          { slug: 'customers', label: 'Customers', hits, more: true, partial: true },
+        ],
+      },
+    }),
+  )
+  await open(page, ownServer)
+  await summon(page)
+
+  await input(page).fill('lamp')
+
+  await expect(option(page, 'See all in Products')).toHaveAttribute('href', '/admin/products?search=lamp&tab=all')
+  await expect(option(page, 'Search in Customers')).toHaveAttribute('href', '/admin/customers?search=lamp')
+  await expect(option(page, 'See all in Customers')).toHaveCount(0)
+})
+
+test('a deleted record isn’t shown from an earlier answer', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  await summon(page)
+  await input(page).fill('skillet')
+  await expect(option(page, /Cast iron skillet/)).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
+  // The new answer is held back, so only an old one could show.
+  await page.route(searched, () => {})
+  await summon(page)
+  const asked = page.waitForRequest(searched)
+
+  await input(page).fill('skillet')
+
+  await asked
+  await expect(said(page)).toContainText('Searching…')
+  await expect(option(page, /Cast iron skillet/)).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 test('results are links', async ({ page, ownServer }) => {
   await open(page, ownServer)
   await summon(page)
