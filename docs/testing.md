@@ -27,7 +27,7 @@ products.Delete(mine.ID).AssertForbidden()
 
 - `AssertSees` reads every page of the list.
 - `AssertDoesNotSee` also checks that the record isn't found when it's read, saved or deleted. If a policy is wrong, it can change or delete that record, which a test database can take.
-- `Update` changes the fields you name and keeps the others, as the form does.
+- `Create` and `Update` send what the form would: the fields you don't name start at their defaults in a new record, and keep their values in a saved one.
 - `Create`, `Update`, `Delete` and `Record` return the framework's response, so its assertions work.
 
 A resource a user may not open:
