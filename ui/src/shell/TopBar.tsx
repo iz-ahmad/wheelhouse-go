@@ -59,11 +59,13 @@ export function TopBar({ items, collapsed, crumb, onCollapse, menu, children }: 
                   <Link href={`/${current.slug}`} className="truncate rounded-sm text-muted transition-colors hover:text-ink">
                     {current.label}
                   </Link>
-                  <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted rtl:-scale-x-100" />
+                  {crumb !== undefined && <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted rtl:-scale-x-100" />}
                 </li>
-                <li aria-current="page" className="min-w-0 truncate font-medium">
-                  {crumb}
-                </li>
+                {crumb !== undefined && (
+                  <li aria-current="page" className="min-w-0 truncate font-medium">
+                    {crumb}
+                  </li>
+                )}
               </>
             ) : (
               <li aria-current="page" className="truncate font-medium">
