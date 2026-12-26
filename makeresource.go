@@ -30,10 +30,7 @@ import (
 
 const module = "github.com/iz-ahmad/wheelhouse-go"
 
-var (
-	modelName  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
-	moduleLine = regexp.MustCompile(`(?m)^module\s+"?([^\s"]+)`)
-)
+var modelName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 
 // makeResource is wheelhouse:make-resource. It adds what is missing and changes
 // nothing that exists.
@@ -204,11 +201,10 @@ func (w *writing) find(typed string) error {
 		return refusal("A model's name is one word, such as Post.")
 	}
 	goMod, err := w.root.ReadFile("go.mod")
-	found := moduleLine.FindSubmatch(goMod)
-	if err != nil || found == nil {
+	w.module = source.ModulePath(goMod)
+	if err != nil || w.module == "" {
 		return refusal("Run this where the application's source is.")
 	}
-	w.module = string(found[1])
 
 	models, err := source.Models(w.under("models"))
 	if err != nil || len(models) == 0 {
