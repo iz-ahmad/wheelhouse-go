@@ -165,7 +165,7 @@ func (Categories) Policy() policy.Policy {
 
 No form offers `team_id`, so the `Category` model has to fill it in a `Creating` hook. Until it does, creating categories is off.
 
-A resource with no policy stops startup unless `AllowAll` is set. A resource's own policy always wins over `AllowAll`.
+[Test](testing.md) what each user sees. A resource with no policy stops startup unless `AllowAll` is set. A resource's own policy always wins over `AllowAll`.
 
 ## What is never shown
 
