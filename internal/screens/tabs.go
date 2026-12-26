@@ -55,6 +55,21 @@ func (s *Screen) tab(name string) (tab.Tab, bool) {
 	return s.Tabs[at], true
 }
 
+// Everything is the tab on which the list shows every record the user may see,
+// and whether there is one. A list without tabs needs none.
+func (s *Screen) Everything(ctx context.Context) (string, bool) {
+	if len(s.Tabs) == 0 {
+		return "", true
+	}
+	for _, t := range s.Tabs {
+		if t.Narrow(ctx) == nil {
+			return t.Name(), true
+		}
+	}
+
+	return "", false
+}
+
 // TabCounts is how many records each tab has for the user in ctx, by name. A
 // resource with SkipTotal counts nothing.
 func (s *Screen) TabCounts(ctx context.Context) (map[string]int, error) {
