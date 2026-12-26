@@ -74,10 +74,13 @@ export default function Palette({ open, onClose, items }: Props) {
         icon,
       }))
       if (found.more) {
+        const list = new URLSearchParams({ search: query })
+        // A list opens on its first tab, which may not show every match.
+        if (found.tab) list.set('tab', found.tab)
         entries.push({
           id: `${found.slug}?`,
-          to: `/${found.slug}?${new URLSearchParams({ search: query })}`,
-          title: m('seeAll', { name: found.label }),
+          to: `/${found.slug}?${list}`,
+          title: m(found.partial ? 'searchIn' : 'seeAll', { name: found.label }),
         })
       }
       out.push({ id: `records ${found.slug}`, label: found.label, items: entries })
@@ -143,6 +146,8 @@ export default function Palette({ open, onClose, items }: Props) {
                 placeholder={m('searchPanel')}
                 maxLength={longestSearch}
                 dir="auto"
+                // In an empty box, Space would open what is highlighted.
+                onKeyDown={(event) => event.key === ' ' && event.currentTarget.value === '' && event.preventBaseUIHandler()}
                 className="min-h-10 min-w-0 grow bg-transparent outline-none"
               />
               <Dialog.Close className={buttonClass('quiet')} aria-label={m('close')}>
