@@ -50,6 +50,9 @@ type Screen struct {
 	allowAll bool
 }
 
+// Catalog is what the test kit may ask an application's panel.
+type Catalog struct{ Slugs []string }
+
 // Column is a column of a list, tied to the model's fields.
 type Column struct {
 	spec.Column
