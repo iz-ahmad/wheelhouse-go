@@ -198,6 +198,13 @@ func (b builder) tieFilter(s *Screen, f spec.Filter, built []*Screen) (Filter, b
 				return Filter{}, false
 			}
 			column, tied.Currency, moneyStruct = amount, &unit, true
+		} else if name, inside := strings.CutSuffix(f.Name, "_amount"); inside && f.Kind == spec.NumberRangeFilter {
+			if _, _, money := b.model.Money(name); money {
+				b.add(fmt.Sprintf("Filters: %s is the amount inside %s, without its currency.", call, name),
+					fmt.Sprintf("Use filter.NumberRange(%q), with its Currency.", name))
+
+				return Filter{}, false
+			}
 		}
 		tied.Column = column
 	}
@@ -613,7 +620,8 @@ func (f Filter) bound(text string, up bool) (any, bool) {
 
 		return d, err == nil
 	case isFloat(f.Column.Type):
-		n, err := strconv.ParseFloat(text, 64)
+		// A single-precision column holds its own rounding of a number.
+		n, err := strconv.ParseFloat(text, meta.ValueType(f.Column.Type).Bits())
 
 		return n, err == nil
 	default:
