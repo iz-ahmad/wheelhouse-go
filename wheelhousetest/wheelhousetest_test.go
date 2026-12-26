@@ -2,7 +2,9 @@ package wheelhousetest_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"net/http"
 	"runtime"
 	"slices"
 	"strconv"
@@ -327,11 +329,59 @@ func TestAValueTheKitCantSend(t *testing.T) {
 	a := start(t, "/admin")
 	wheelhousetest.As(t, a.client, a.admin).Resource("tags").Create(wheelhousetest.Values{"name": label("typed")}).AssertCreated()
 	wheelhousetest.As(t, a.client, a.admin).Resource("tags").Create(wheelhousetest.Values{"name": code(7)}).AssertCreated()
-	a.client.AssertDatabaseHas("tags", map[string]any{"name": "typed"}).AssertDatabaseHas("tags", map[string]any{"name": "code-7"})
+	a.client.AssertDatabaseHas("tags", map[string]any{"name": "typed"}).AssertDatabaseHas("tags", map[string]any{"name": "7"})
 
-	for value, says := range map[any]string{struct{}{}: "struct {}", 1.5: "float64", time.Unix(0, 0): "write the date as text"} {
+	for value, says := range map[any]string{struct{}{}: "struct {}", 1.5: "float64", time.Unix(0, 0): `"2006-01-02T15:04:05Z"`} {
 		fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
 			p.Resource("tags").Create(wheelhousetest.Values{"name": value})
 		}, `"name"`, says)
 	}
+}
+
+type title struct{}
+
+func (title) String() string { return "title" }
+
+func TestAKeyIsWrittenAsThePanelWritesIt(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	listed := a.tag(t, "listed")
+	wheelhousetest.As(t, a.client, a.admin).Resource("tags").AssertSees(code(listed), &listed)
+
+	for _, key := range []any{code(listed), &listed} {
+		fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+			p.Resource("tags").AssertDoesNotSee(key)
+		}, "lists record")
+	}
+}
+
+func TestOnlyASavedRecordsKeyIsAccepted(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+
+	for _, key := range []any{0, "", nil, (*int64)(nil), testapp.Tag{}, &testapp.Tag{}, title{}} {
+		fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+			p.Resource("tags").AssertDoesNotSee(key)
+		}, "the key of a saved record")
+	}
+}
+
+func TestAPointerIsSentAsWhatItPointsTo(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	tags := wheelhousetest.As(t, a.client, a.admin).Resource("tags")
+	name := "pointed"
+	tags.Create(wheelhousetest.Values{"name": &name}).AssertCreated()
+	a.client.AssertDatabaseHas("tags", map[string]any{"name": "pointed"})
+	tags.Create(wheelhousetest.Values{"name": (*time.Time)(nil)}).AssertStatus(http.StatusUnprocessableEntity)
+	tags.Create(wheelhousetest.Values{"name": sql.NullString{String: "stored", Valid: true}}).AssertCreated()
+	tags.Create(wheelhousetest.Values{"name": sql.NullString{}}).AssertStatus(http.StatusUnprocessableEntity)
+
+	moment := time.Unix(0, 0)
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("tags").Create(wheelhousetest.Values{"name": &moment})
+	}, "time.Time")
 }
