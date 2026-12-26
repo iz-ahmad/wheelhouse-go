@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { type ListState, nextSort, readState, writeState } from './listState'
+import { type ListState, narrowed, nextSort, readState, writeState } from './listState'
 
 const read = (query: string) => readState(new URLSearchParams(query))
-const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '' }
+const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {} }
 
 describe('readState', () => {
   it('starts on the first page of 25', () => {
@@ -15,7 +15,32 @@ describe('readState', () => {
       perPage: 50,
       sort: '-price',
       search: '50% & more',
+      tab: '',
+      filters: {},
     })
+  })
+
+  it('reads the tab and each filter’s values', () => {
+    const state = read('tab=mine&filter=status:live&filter=price:10..&filter=status%3Adraft&filter=status:live')
+
+    expect(state.tab).toBe('mine')
+    expect(state.filters).toEqual({ status: ['live', 'draft'], price: ['10..'] })
+  })
+
+  it.each(['filter=', 'filter=status', 'filter=status:', 'filter=:live'])('has no filter for %s', (query) => {
+    expect(read(query)).toEqual(fresh)
+  })
+
+  it('takes any name a link carries', () => {
+    const { filters } = read('filter=constructor:a&filter=__proto__:b&filter=toString:c')
+
+    expect(Object.entries(filters)).toEqual([['constructor', ['a']], ['__proto__', ['b']], ['toString', ['c']]])
+  })
+
+  it('reads no more values than a request may carry', () => {
+    const query = Array.from({ length: 150 }, (_, i) => `filter=id:${i}`).join('&')
+
+    expect(read(query).filters.id).toHaveLength(100)
   })
 
   it.each(['page=-1', 'page=abc', 'page=0', 'page=1.5', 'page=1e3', 'page=99999999999999999999', 'per_page=7'])(
@@ -31,7 +56,7 @@ describe('readState', () => {
 })
 
 describe('writeState', () => {
-  const defaults: ListState = { page: 1, perPage: 25, sort: '-created_at', search: '' }
+  const defaults: ListState = { ...fresh, sort: '-created_at' }
 
   it('leaves out what is the default', () => {
     expect(writeState(fresh, defaults)).toBe('')
@@ -39,12 +64,35 @@ describe('writeState', () => {
   })
 
   it('writes the rest so that it reads back', () => {
-    const state: ListState = { page: 2, perPage: 50, sort: 'price', search: '50% & #1 %41' }
+    const state: ListState = { ...fresh, page: 2, perPage: 50, sort: 'price', search: '50% & #1 %41' }
 
     const written = writeState(state, defaults)
 
     expect(written.startsWith('?')).toBe(true)
     expect(read(written)).toEqual(state)
+  })
+
+  it('keeps a tab and filter values that hold the address’s own characters', () => {
+    const state: ListState = { ...fresh, tab: 'running-low', filters: { note: ['a&b=c', 'x:y', '1+1', '100%', '%3A', 'বাংলা লেখা', '#1'] } }
+
+    expect(read(writeState(state, defaults))).toEqual(state)
+  })
+
+  it('writes filters in one order, with their colons as they are', () => {
+    const one = { ...fresh, filters: { status: ['live'], category: ['2', '1'] } }
+    const other = { ...fresh, filters: { category: ['2', '1'], status: ['live'] } }
+
+    expect(writeState(one, defaults)).toBe('?filter=category:2&filter=category:1&filter=status:live')
+    expect(writeState(other, defaults)).toBe(writeState(one, defaults))
+  })
+})
+
+describe('narrowed', () => {
+  it('is true with a search or a filter, not with a tab', () => {
+    expect(narrowed(fresh)).toBe(false)
+    expect(narrowed({ ...fresh, tab: 'mine' })).toBe(false)
+    expect(narrowed({ ...fresh, search: 'a' })).toBe(true)
+    expect(narrowed({ ...fresh, filters: { status: ['live'] } })).toBe(true)
   })
 })
 
