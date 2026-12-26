@@ -4,19 +4,21 @@ import type { components } from '../api/schema'
 import { m } from '../messages'
 import { Button } from '../ui/Button'
 import { useArrived } from '../ui/motion'
-import { changedColumns, chooseColumn, type ColumnChoice, shownColumn } from './columns'
+import { changedColumns, type ColumnChoice, resetColumns, shownColumn } from './columns'
 
 export interface ColumnPanelProps {
   columns: components['schemas']['ApiColumn'][]
   chosen: ColumnChoice
-  onChoose: (chosen: ColumnChoice) => void
+  /** False until the saved choice has been asked for, so a click can't undo it. */
+  ready: boolean
+  onChoose: (changes: ColumnChoice) => void
   trigger: ComponentProps<'button'>
   face: ReactNode
   triggerRef: Ref<HTMLButtonElement>
   defaultOpen: boolean
 }
 
-export default function ColumnPanel({ columns, chosen, onChoose, trigger, face, triggerRef, defaultOpen }: ColumnPanelProps) {
+export default function ColumnPanel({ columns, chosen, ready, onChoose, trigger, face, triggerRef, defaultOpen }: ColumnPanelProps) {
   const [open, setOpen] = useState(defaultOpen)
   const arrived = useArrived()
 
@@ -36,20 +38,20 @@ export default function ColumnPanel({ columns, chosen, onChoose, trigger, face, 
                   className="size-4 shrink-0 accent-mark"
                   checked={shownColumn(column, index, chosen)}
                   // The way into a record stays.
-                  disabled={index === 0}
-                  onChange={(event) => onChoose(chooseColumn(columns, chosen, column.name, event.target.checked))}
+                  disabled={index === 0 || !ready}
+                  onChange={(event) => onChoose({ [column.name]: event.target.checked })}
                 />
                 {column.label}
               </label>
             ))}
-            {changedColumns(columns, chosen) && (
+            {ready && changedColumns(columns, chosen) && (
               <Button
                 variant="quiet"
                 className="mt-1 self-start"
                 onClick={(event) => {
                   // The button goes once there is nothing to reset.
                   event.currentTarget.parentElement?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus()
-                  onChoose({})
+                  onChoose(resetColumns(columns))
                 }}
               >
                 {m('resetColumns')}

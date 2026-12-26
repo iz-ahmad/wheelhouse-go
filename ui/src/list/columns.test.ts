@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changedColumns, chooseColumn, type ColumnChoice, shownColumn } from './columns'
+import { changedColumns, type ColumnChoice, resetColumns, shownColumn } from './columns'
 
 const columns = [{ name: 'name', hidden: false }, { name: 'email', hidden: false }, { name: 'added', hidden: true }]
 const visible = (chosen: ColumnChoice) => columns.filter((column, index) => shownColumn(column, index, chosen)).map((column) => column.name)
@@ -15,17 +15,13 @@ describe('shownColumn', () => {
   })
 })
 
-describe('chooseColumn', () => {
-  it('keeps only what differs from the resource', () => {
-    const hidden = chooseColumn(columns, {}, 'email', false)
+describe('resetColumns', () => {
+  it('turns every column back to the resource’s, over anything saved', () => {
+    const reset = resetColumns(columns)
 
-    expect(hidden).toEqual({ email: false })
-    expect(chooseColumn(columns, hidden, 'added', true)).toEqual({ email: false, added: true })
-    expect(chooseColumn(columns, hidden, 'email', true)).toEqual({})
-  })
-
-  it('drops the first column and names that are gone', () => {
-    expect(chooseColumn(columns, { gone: true, name: false }, 'added', true)).toEqual({ added: true })
+    expect(reset).toEqual({ email: true, added: false })
+    expect(visible({ email: false, added: true, ...reset })).toEqual(['name', 'email'])
+    expect(changedColumns(columns, reset)).toBe(false)
   })
 })
 

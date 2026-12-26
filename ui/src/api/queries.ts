@@ -280,30 +280,45 @@ export function useViewWrites(slug: string) {
 }
 
 /**
- * The columns the reader turned on or off. A choice shows at once and is saved
- * after the last click. It is kept apart from what the server answered, so it
- * stays when it can't be saved.
+ * The columns the reader turned on or off. What they changed on this page is
+ * kept apart from the server's answer, so it shows at once and stays when it
+ * can't be saved. It is saved after the last click, on top of what was saved
+ * before, and not at all while that is unknown.
  */
 export function useColumnChoice(slug: string, saved: ColumnChoice | undefined, onFailure: () => void) {
   const api = useApi()
   const queries = useQueryClient()
   // A checkbox has to change in the same turn, which the cache's own notice is too late for.
   const [, redraw] = useState(0)
-  const chosen = queries.getQueryData<ColumnChoice>(['columns', slug])
+  const here = queries.getQueryData<ColumnChoice>(['columns', slug])
   const save = useMutation({
     // One at a time, so the last choice is the one kept.
     scope: { id: 'columns' },
-    mutationFn: ({ resource, columns }: { resource: string; columns: ColumnChoice }) =>
-      api.put('/resources/{resource}/columns', { columns }, { params: { resource } }),
+    mutationFn: async (resource: string) => {
+      const key = ['views', resource]
+      const known = queries.getQueryData<Views>(key)
+      if (!known) {
+        throw new Error('wheelhouse: the saved columns are unknown')
+      }
+      const sent = { ...queries.getQueryData<ColumnChoice>(['columns', resource]) }
+      const columns = { ...known.columns, ...sent }
+      await api.put('/resources/{resource}/columns', { columns }, { params: { resource } })
+      await queries.cancelQueries({ queryKey: key })
+      queries.setQueryData<Views>(key, (old) => old && { ...old, columns })
+      // What is saved now is the server's to say again.
+      queries.setQueryData<ColumnChoice>(['columns', resource], (old = {}) =>
+        Object.fromEntries(Object.entries(old).filter(([name, on]) => sent[name] !== on)),
+      )
+    },
     onError: onFailure,
   })
   const waiting = useRef(new Map<string, number>())
-  const choose = (columns: ColumnChoice) => {
-    queries.setQueryData(['columns', slug], columns)
+  const choose = (more: ColumnChoice) => {
+    queries.setQueryData<ColumnChoice>(['columns', slug], (old) => ({ ...old, ...more }))
     redraw((turn) => turn + 1)
     window.clearTimeout(waiting.current.get(slug))
-    waiting.current.set(slug, window.setTimeout(() => save.mutate({ resource: slug, columns }), 500))
+    waiting.current.set(slug, window.setTimeout(() => save.mutate(slug), 500))
   }
 
-  return [chosen ?? saved, choose] as const
+  return [{ ...saved, ...here } as ColumnChoice, choose] as const
 }

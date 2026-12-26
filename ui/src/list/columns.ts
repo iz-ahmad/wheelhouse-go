@@ -1,4 +1,4 @@
-/** By column name: true shows one. Only what differs from the resource. */
+/** By column name: true shows one. A column left out is as the resource has it. */
 export type ColumnChoice = Readonly<Record<string, boolean>>
 
 interface Column {
@@ -11,14 +11,9 @@ export function shownColumn(column: Column, index: number, chosen: ColumnChoice)
   return index === 0 || (Object.hasOwn(chosen, column.name) ? chosen[column.name]! : !column.hidden)
 }
 
-export function chooseColumn(columns: Column[], chosen: ColumnChoice, name: string, on: boolean): ColumnChoice {
-  const next = columns.flatMap((column, index) => {
-    const show = column.name === name ? on : shownColumn(column, index, chosen)
-
-    return index > 0 && show === column.hidden ? [[column.name, show] as const] : []
-  })
-
-  return Object.fromEntries(next)
+/** Every column as the resource has it. */
+export function resetColumns(columns: Column[]): ColumnChoice {
+  return Object.fromEntries(columns.slice(1).map((column) => [column.name, !column.hidden]))
 }
 
 export function changedColumns(columns: Column[], chosen: ColumnChoice): boolean {

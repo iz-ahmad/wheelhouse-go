@@ -89,8 +89,9 @@ export default function List({ slug, items, locale }: Props) {
     setLast(selected.id)
   }
   const page = records.data
-  // Waiting for the reader's choice keeps the columns from jumping.
-  const columns = views.isPending ? undefined : resource.data?.columns.filter((column, index) => shownColumn(column, index, choice ?? {}))
+  // Waiting for the reader's choice keeps the columns from jumping. Only the first
+  // answer is waited for: a failed one is asked for again while the list is up.
+  const columns = views.isFetched ? resource.data?.columns.filter((column, index) => shownColumn(column, index, choice)) : undefined
   const offered = resource.data?.filters ?? []
   // What the server says it used, and the address still asks for.
   const chips = (page?.filters ?? []).flatMap((applied) => {
@@ -183,7 +184,7 @@ export default function List({ slug, items, locale }: Props) {
               <Views
                 slug={slug}
                 views={views.data?.views}
-                failed={views.isError}
+                failed={views.isError && !views.data}
                 selected={selected}
                 left={selected ? undefined : saved.find((view) => view.id === last)}
                 query={current}
@@ -194,7 +195,7 @@ export default function List({ slug, items, locale }: Props) {
                   go({ ...readState(new URLSearchParams(view.query)), page: 1 })
                 }}
               />
-              <Columns columns={resource.data.columns} chosen={choice ?? {}} onChoose={choose} />
+              <Columns columns={resource.data.columns} chosen={choice} ready={views.isFetched} onChoose={choose} />
             </div>
           </div>
         )}
