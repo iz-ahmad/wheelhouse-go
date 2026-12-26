@@ -54,6 +54,7 @@ func (Products) Table() []column.Column {
 		column.Badge("status").Tones(map[any]column.Tone{models.Live: column.Positive}),
 		column.Money("price").Sortable(),
 		column.DateTime("created_at").Since().Sortable(),
+		column.DateTime("updated_at").HiddenByDefault(),
 	}
 }
 
