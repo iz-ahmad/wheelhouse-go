@@ -3,6 +3,7 @@ package source_test
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -207,5 +208,68 @@ func TestModels(t *testing.T) {
 	}
 	if _, err := source.Models(dir); err == nil || !strings.Contains(err.Error(), "c.go") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestFindingATypeAndItsMethods(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"blog.go":    "package panel\n\ntype Posts struct{}\n\nfunc (Posts) Meta() {}\n",
+		"posts_x.go": "package panel\n\nfunc (p *Posts) Table() {}\n\nfunc (Tags) Form() {}\n",
+		"a_test.go":  "package panel\n\nfunc (Posts) Policy() {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	file, ok, err := source.FindType(dir, "Posts")
+	if err != nil || !ok || file != filepath.Join(dir, "blog.go") {
+		t.Errorf("got %q, %t, %v", file, ok, err)
+	}
+	if _, ok, _ := source.FindType(dir, "Tags"); ok {
+		t.Error("Tags isn't declared")
+	}
+	methods, err := source.Methods(dir, "Posts")
+	if err != nil || !slices.Equal(slices.Sorted(maps.Keys(methods)), []string{"Meta", "Table"}) {
+		t.Errorf("got %v, %v", methods, err)
+	}
+	if _, ok, err := source.FindType(filepath.Join(dir, "none"), "Posts"); ok || err != nil {
+		t.Errorf("a missing directory: %t, %v", ok, err)
+	}
+}
+
+func TestWhatIsChainedToOf(t *testing.T) {
+	t.Parallel()
+
+	src := []byte(read(t, "resource.in.go"))
+	for model, want := range map[string][]string{"Post": {"Except", "Only"}, "User": {}, "Comment": nil} {
+		calls, found, err := source.Chain("panel/panel.go", src, model)
+		if err != nil || found != (want != nil) || !slices.Equal(calls, want) {
+			t.Errorf("%s: got %v, %t, %v", model, calls, found, err)
+		}
+	}
+}
+
+func TestAppendingAndDroppingAnImport(t *testing.T) {
+	t.Parallel()
+
+	src := "package panel\n\nimport (\n\t\"app/models\"\n)\n\ntype Posts struct{ models.Post } // as it was\n"
+	got, err := source.Append("panel/blog.go", []byte(src), "// Table lists.\nfunc (Posts) Table() {}\n")
+	if want := src + "\n// Table lists.\nfunc (Posts) Table() {}\n"; err != nil || string(got) != want {
+		t.Errorf("got %q, %v", got, err)
+	}
+
+	for src, want := range map[string]string{
+		src: src,
+		"package panel\n\nimport (\n\t\"app/models\"\n\t\"app/other\"\n)\n\nvar _ = other.X\n": "package panel\n\nimport (\n\t\"app/other\"\n)\n\nvar _ = other.X\n",
+		"package panel\n\nimport \"app/models\"\n\nvar x = 1\n":                                "package panel\n\nvar x = 1\n",
+	} {
+		got, err := source.DropImport("panel/panel.go", []byte(src), "app/models")
+		if err != nil || string(got) != want {
+			t.Errorf("got %q, %v\nwant %q", got, err, want)
+		}
 	}
 }
