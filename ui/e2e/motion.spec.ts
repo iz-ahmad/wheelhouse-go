@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, settled, signIn, test } from './fixtures'
+import { expect, signIn, test } from './fixtures'
 
 const mobile = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
 const user = (page: Page) => page.getByRole('button', { name: /Ada Admin/ })
@@ -361,16 +361,16 @@ test('the open list of a select moves in and out', async ({ page, browserName })
     }
     look()
   })
+  const now = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen.at(-1))
   const halfway = () =>
     page.evaluate(() => (window as unknown as { seen: number[] }).seen.splice(0).filter((one) => one > 0 && one < 1).length)
 
   await status.click()
-  await expect(page.getByRole('option', { name: 'Draft' })).toBeVisible()
-  await settled(page)
+  await expect.poll(now).toBe(1)
   expect(await halfway()).toBeGreaterThan(0)
 
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('option', { name: 'Draft' })).toBeHidden()
 
+  await expect.poll(now).toBe(0)
   expect(await halfway()).toBeGreaterThan(0)
 })
