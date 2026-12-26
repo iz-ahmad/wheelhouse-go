@@ -1,8 +1,9 @@
 import { Menu } from '@base-ui/react/menu'
 import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
-import type { Ref } from 'react'
+import { type Ref, useState } from 'react'
 import type { Meta, Preferences } from '../api/queries'
 import { m } from '../messages'
+import { useArrived } from '../ui/motion'
 import { signOut } from './signOut'
 import { leaving } from './unsaved'
 import { UserFace, userButtonClass } from './UserButton'
@@ -26,9 +27,11 @@ export interface UserMenuProps {
 
 export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo }: UserMenuProps) {
   const name = user.name || user.email
+  const arrived = useArrived()
+  const [open, setOpen] = useState(defaultOpen)
 
   return (
-    <Menu.Root defaultOpen={defaultOpen}>
+    <Menu.Root open={arrived && open} onOpenChange={setOpen}>
       <Menu.Trigger ref={triggerRef} className={userButtonClass}>
         <UserFace user={user} />
       </Menu.Trigger>
