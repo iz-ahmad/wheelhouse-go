@@ -23,7 +23,6 @@ import (
 	"go.laravel.com/str"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
-	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/source"
 	"github.com/iz-ahmad/wheelhouse-go/internal/writeout"
 )
@@ -63,10 +62,19 @@ type writing struct {
 	module string
 
 	model, name string // Post, Posts
+	// used says the name is a resource the running panel already has.
+	used bool
+	// of says the running panel manages the model with resource.Of.
+	of bool
 
 	files map[string][]byte
 	fresh map[string]bool
 	notes []string
+}
+
+// trimming is a resource.Of, with what Except and Only left out.
+type trimming interface {
+	Trim() (except, only []string)
 }
 
 // refusal is a reason to write nothing.
@@ -112,6 +120,16 @@ func (m *makeResource[U]) plan(w *writing, typed string) error {
 	if err := w.find(typed); err != nil {
 		return err
 	}
+	own, derived := m.managers(w.model)
+	w.of = derived >= 0
+	if !w.of && own >= 0 {
+		if err := w.use(reflect.TypeOf(m.panel.cfg.Resources[own])); err != nil {
+			return err
+		}
+	}
+	if err := w.free(); err != nil {
+		return err
+	}
 	existing, declared, err := source.FindType(w.under("panel"), w.name)
 	if err != nil {
 		return err
@@ -125,6 +143,13 @@ func (m *makeResource[U]) plan(w *writing, typed string) error {
 		return err
 	}
 
+	managed := own
+	if w.of {
+		// The running panel knows what was left out, however the list was built.
+		managed = derived
+		except, only := m.panel.cfg.Resources[derived].(trimming).Trim()
+		trimmed = trimmed || len(except)+len(only) > 0
+	}
 	table, form, policy := m.table || trimmed, m.form || trimmed, m.policy || !m.panel.cfg.AllowAll && !declared
 	var code []string
 	imports := map[string]source.Import{}
@@ -141,10 +166,11 @@ func (m *makeResource[U]) plan(w *writing, typed string) error {
 	}
 
 	if table || form {
-		screen := m.screen(w.model)
-		if screen == nil {
+		if managed < 0 {
 			return refusal("The panel doesn't have " + w.model + " yet. Run it without --table and --form first.")
 		}
+		// Screens are built one to a resource, in order.
+		screen := m.panel.screens[managed]
 		columns, node := screen.Derived()
 		if trimmed && (screen.Written.Form || node == nil) && form {
 			return refusal("resource.Of[models." + w.model + "]() has Except or Only, and its form has no field left to write. Leave it as it is, or write Form yourself.")
@@ -192,6 +218,69 @@ func (m *makeResource[U]) plan(w *writing, typed string) error {
 	}
 
 	return w.register(list, listed)
+}
+
+// managers are where the running panel's resources for a model are: one of the
+// application's own type, and a resource.Of. Either is -1 when there is none.
+func (m *makeResource[U]) managers(model string) (own, derived int) {
+	own, derived = -1, -1
+	for i, r := range m.panel.cfg.Resources {
+		if r.ModelType().Name() != model {
+			continue
+		}
+		switch t := indirect(reflect.TypeOf(r)); {
+		case t.PkgPath() == module+"/resource" && strings.HasPrefix(t.Name(), "Derived["):
+			derived = i
+		case own < 0 || t.Name() == str.Plural(model):
+			own = i
+		}
+	}
+
+	return own, derived
+}
+
+func indirect(t reflect.Type) reflect.Type {
+	if t.Kind() == reflect.Pointer {
+		return t.Elem()
+	}
+
+	return t
+}
+
+// use writes into the resource that already manages the model, rather than
+// write a second one.
+func (w *writing) use(resource reflect.Type) error {
+	name := indirect(resource).Name()
+	_, declared, err := source.FindType(w.under("panel"), name)
+	if err != nil {
+		return err
+	}
+	if !declared {
+		return refusal(name + " already manages " + w.model + ", and panel/ doesn't declare it. Change it where it is.")
+	}
+	if name != w.name {
+		w.notes = append(w.notes, name+" already manages "+w.model+", so it was used.")
+	}
+	w.name, w.used = name, true
+
+	return nil
+}
+
+// free refuses a name that panel/ uses for something else.
+func (w *writing) free() error {
+	if w.used {
+		return nil
+	}
+	file, taken, err := source.Declaring(w.under("panel"), w.name)
+	if err != nil || !taken {
+		return err
+	}
+	ours, err := source.Embeds(w.under("panel"), w.name, w.model)
+	if err != nil || ours {
+		return err
+	}
+
+	return refusal("panel/" + path.Base(file) + " already uses the name " + w.name + " for something else. Rename that, or write the resource yourself.")
 }
 
 // find reads the module's path and the model's name from the source.
@@ -305,7 +394,16 @@ func (w *writing) register(list string, listed bool) error {
 		entry = "panel." + entry
 	}
 	manually := "Add " + entry + " to Config.Resources yourself."
-	if list == "" {
+	// Adding beside a resource.Of that isn't in the list's literal would manage
+	// the model twice, and stop the application.
+	beside := w.of && !listed
+	if beside {
+		manually = "Put " + entry + " in place of resource.Of[models." + w.model + "]() in Config.Resources yourself."
+	}
+	switch {
+	case w.used:
+		return nil
+	case list == "":
 		w.notes = append(w.notes, manually)
 
 		return nil
@@ -333,7 +431,12 @@ func (w *writing) register(list string, listed bool) error {
 	if err != nil {
 		return err
 	}
-	if string(out) == string(src) {
+	switch {
+	case string(out) == string(src):
+		return nil
+	case beside:
+		w.notes = append(w.notes, manually)
+
 		return nil
 	}
 	if path.Dir(list) != "panel" {
@@ -381,15 +484,6 @@ func (w *writing) write(c *console.Console) error {
 	}
 
 	return nil
-}
-
-func (m *makeResource[U]) screen(model string) *screens.Screen {
-	at := slices.IndexFunc(m.panel.screens, func(s *screens.Screen) bool { return s.Model.Type.Name() == model })
-	if at < 0 {
-		return nil
-	}
-
-	return m.panel.screens[at]
 }
 
 // fileName is name.go, unless Go would leave that out of a build, as it does

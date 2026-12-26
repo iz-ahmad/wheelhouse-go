@@ -309,7 +309,7 @@ func TestAListThatCantBeFoundIsSaid(t *testing.T) {
 	a := newApp(t, map[string]string{"panel/panel.go": "package panel\n"})
 
 	a.client(postsPanel()).Command("wheelhouse:make-resource Post").AssertSuccessful().
-		AssertErrorOutputContains("Add Posts{} to Config.Resources yourself.")
+		AssertErrorOutputContains("Put Posts{} in place of resource.Of[models.Post]() in Config.Resources yourself.")
 
 	if _, ok := a.read()["panel/posts.go"]; !ok {
 		t.Error("the resource wasn't written")
