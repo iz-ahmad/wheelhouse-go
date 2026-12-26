@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/routing"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
+	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/theme"
 )
@@ -70,6 +71,7 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 		catalog.Slugs = append(catalog.Slugs, s.Slug)
 	}
 	app.Services(catalog)
+	app.Migrations(saved.Migrations()...)
 	app.Commands(p.commands()...)
 	app.Views("wheelhouse", pages)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
