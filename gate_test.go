@@ -1,8 +1,10 @@
 package wheelhouse_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -20,6 +22,7 @@ import (
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 func adminsOnly(_ context.Context, user *testapp.User) error { return auth.Allow(user.IsAdmin) }
@@ -428,5 +431,25 @@ func TestTheAbilityAnswersOutsideARequest(t *testing.T) {
 		if err != nil || allowed != admin {
 			t.Errorf("admin %v: got %v, %v", admin, allowed, err)
 		}
+	}
+}
+
+// Not parallel: it replaces the default logger, which other tests also use.
+func TestTheCreateWarningWaitsForARequest(t *testing.T) {
+	var logged bytes.Buffer
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	warnings := func() int { return strings.Count(logged.String(), "records can't be created") }
+
+	client := serve(t, managing(resource.Of[testapp.Product]()))
+	if warnings() != 0 {
+		t.Fatalf("starting logged: %s", logged.String())
+	}
+	client.Get("/admin/login")
+	client.Get("/admin/login")
+	client.Get("/admin")
+	if warnings() != 1 {
+		t.Errorf("got %d warnings: %s", warnings(), logged.String())
 	}
 }
