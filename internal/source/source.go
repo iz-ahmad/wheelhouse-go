@@ -81,6 +81,16 @@ func (f *file) finish(src []byte) ([]byte, error) {
 	return formatted, nil
 }
 
+// Format is a file as gofmt writes it.
+func Format(name string, src []byte) ([]byte, error) {
+	f, err := parse(name, src)
+	if err != nil {
+		return nil, err
+	}
+
+	return f.finish(f.src)
+}
+
 // unchanged is the file as it was given.
 func (f *file) unchanged() []byte {
 	if f.crlf {
