@@ -1,6 +1,7 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { type ReactNode, useRef } from 'react'
 import { buttonClass } from './Button'
+import { useArrived } from './motion'
 
 export const popupClass =
   'card pop fixed inset-x-4 top-20 z-30 mx-auto flex max-h-[calc(100dvh-6rem)] max-w-md flex-col gap-3 overflow-y-auto p-5 shadow-pop [--pop:var(--wh-slow)]'
@@ -18,14 +19,21 @@ export interface ConfirmProps {
   failure?: string | undefined
   onCancel: () => void
   onConfirm: () => void
+  /** Called once it has moved out. */
+  onClosed?: () => void
 }
 
 /** A question to answer before going on. Focus starts on the way out. */
-export default function Confirm({ open, title, hint, cancel, confirm, danger, busy, failure, onCancel, onConfirm }: ConfirmProps) {
+export default function Confirm({ open, title, hint, cancel, confirm, danger, busy, failure, onCancel, onConfirm, onClosed }: ConfirmProps) {
   const way = useRef<HTMLButtonElement>(null)
+  const arrived = useArrived()
 
   return (
-    <AlertDialog.Root open={open} onOpenChange={(next) => !next && onCancel()}>
+    <AlertDialog.Root
+      open={arrived && open}
+      onOpenChange={(next) => !next && onCancel()}
+      onOpenChangeComplete={(next) => !next && onClosed?.()}
+    >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdropClass} />
         <AlertDialog.Popup initialFocus={way} className={popupClass}>
