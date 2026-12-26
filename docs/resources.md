@@ -135,7 +135,7 @@ What is typed is also kept in the browser's `localStorage` a second after the la
 
 Search, sorting, the page and the page size are kept in the address, so a list can be linked and reloaded. A page holds 10, 25, 50 or 100 rows.
 
-Search looks in the `Searchable` columns, ignores case and takes up to 100 characters. On SQLite, case is ignored only for ASCII letters. A resource can search with [Meilisearch or Typesense](search.md) instead.
+Search looks in the `Searchable` columns, ignores case and takes up to 100 characters. On SQLite, case is ignored only for ASCII letters. A resource can search with [Meilisearch or Typesense](search.md) instead. `Ctrl+K` searches [every resource at once](search.md#search-everything).
 
 `Meta.Count` shows the number of records in the menu. `Meta.SkipTotal` lists pages without counting them, for very large tables.
 
