@@ -54,6 +54,20 @@ func (Categories) Policy() policy.Policy {
 	return policy.For[testapp.User, testapp.Category]{ViewAny: admins, AllRecords: true}
 }
 
+type Products struct{ resource.Base[testapp.Product] }
+
+func (Products) Form() layout.Node {
+	return layout.Stack(
+		field.Text("name").Required(),
+		field.Toggle("active"),
+		field.Number("stock").Default(5),
+		field.Select("status").Default(testapp.Draft),
+		field.Money("price").Required(),
+	)
+}
+
+func (Products) Table() []column.Column { return []column.Column{column.Text("name")} }
+
 func staff() auth.Ability[testapp.User] {
 	return func(context.Context, *testapp.User) error { return nil }
 }
@@ -72,7 +86,8 @@ func start(t *testing.T, path string) app {
 
 	client := testapp.New(t, wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
 		cfg.CanAccess = func(_ context.Context, user *testapp.User) error { return auth.Allow(user.Name != "Outsider") }
-		cfg.Resources = []resource.Resource{Tags{}, Categories{}}
+		cfg.Resources = []resource.Resource{Tags{}, Categories{}, Products{}}
+		cfg.AllowAll = true
 	}), laraveltest.Env(map[string]string{"WHEELHOUSE_PATH": path, "DATABASE_URL": testapp.DatabaseURL()}))
 	a := app{client: client}
 	for name, user := range map[string]**testapp.User{"Admin": &a.admin, "Member": &a.member} {
@@ -154,16 +169,16 @@ func TestOpeningThePanel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wheelhousetest.As(t, a.client, a.admin).AssertOpen().AssertMenu("tags", "categories")
-	wheelhousetest.As(t, a.client, a.member).AssertOpen().AssertMenu("tags")
+	wheelhousetest.As(t, a.client, a.admin).AssertOpen().AssertMenu("tags", "categories", "products")
+	wheelhousetest.As(t, a.client, a.member).AssertOpen().AssertMenu("tags", "products")
 	wheelhousetest.As(t, a.client, &outsider).AssertClosed()
 	wheelhousetest.AsGuest(t, a.client).AssertClosed()
 
 	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.AssertClosed() }, who(a.admin))
 	fails(t, a, &outsider, func(p *wheelhousetest.Panel) { p.AssertOpen() }, who(&outsider), "403")
 	fails(t, a, nil, func(p *wheelhousetest.Panel) { p.AssertOpen() }, "a guest")
-	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.AssertMenu("tags", "categories") }, who(a.member), "[tags]")
-	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.AssertMenu("categories", "tags") }, "[tags categories]")
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.AssertMenu("tags", "categories", "products") }, who(a.member), "[tags products]")
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.AssertMenu("categories", "tags") }, "[tags categories products]")
 }
 
 func TestAClosedResource(t *testing.T) {
@@ -263,6 +278,22 @@ func TestUpdatingKeepsOtherFields(t *testing.T) {
 	a.client.AssertDatabaseHas("tags", map[string]any{"id": tagged, "name": "kept"})
 }
 
+// As in the browser, a toggle starts off and a field at its default.
+func TestANewRecordStartsAsTheFormDoes(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	products := wheelhousetest.As(t, a.client, a.admin).Resource("products")
+
+	price := wheelhousetest.Values{"name": "Lamp", "price": "10", "price_currency": "USD"}
+	products.Create(price).AssertCreated()
+	a.client.AssertDatabaseHas("products", map[string]any{"name": "Lamp", "active": false, "stock": 5})
+
+	// What the test names wins, and nil empties a field.
+	price["active"], price["stock"] = true, nil
+	products.Create(price).AssertInvalid("stock")
+}
+
 func TestTheKitLeavesTheClientAlone(t *testing.T) {
 	t.Parallel()
 
@@ -279,7 +310,7 @@ func TestThePanelsPathDoesntMatter(t *testing.T) {
 
 	a := start(t, "/backoffice/panel")
 	id := a.tag(t, "one")
-	admin := wheelhousetest.As(t, a.client, a.admin).AssertOpen().AssertMenu("tags", "categories")
+	admin := wheelhousetest.As(t, a.client, a.admin).AssertOpen().AssertMenu("tags", "categories", "products")
 
 	admin.Resource("tags").AssertSees(id).Update(id, wheelhousetest.Values{"name": "two"}).AssertOK()
 }

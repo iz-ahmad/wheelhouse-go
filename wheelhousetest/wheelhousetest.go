@@ -246,11 +246,53 @@ func (r *Resource) Record(key any) *webtest.Response {
 	return r.panel.client.GetJSON(r.url("record", r.panel.key(key)))
 }
 
-// Create saves a new record.
+// Create saves a new record. A field the test doesn't name starts as the form
+// starts it: at its default, or off for a toggle.
 func (r *Resource) Create(values Values) *webtest.Response {
-	r.panel.t.Helper()
+	p := r.panel
+	p.t.Helper()
 
-	return r.panel.client.PostJSON(r.url("create"), r.panel.inputs(map[string]*string{}, values))
+	return p.client.PostJSON(r.url("create"), p.inputs(r.blank(), values))
+}
+
+// blank is what a new record's form holds before anything is typed. A user the
+// form is refused to has none, and the create says why.
+func (r *Resource) blank() map[string]*string {
+	p := r.panel
+	p.t.Helper()
+	inputs := map[string]*string{}
+	res := p.client.GetJSON(r.url("form"))
+	if res.Status != http.StatusOK {
+		return inputs
+	}
+	form := decode[struct {
+		Fields []struct {
+			Name          string  `json:"name"`
+			Kind          string  `json:"kind"`
+			Default       *string `json:"default"`
+			Blank         bool    `json:"blank"`
+			BlankOnNew    bool    `json:"blank_on_new"`
+			CurrencyInput string  `json:"currency_input"`
+			Currencies    []struct {
+				Code string `json:"code"`
+			} `json:"currencies"`
+		} `json:"fields"`
+	}](p, res)
+	for _, f := range form.Fields {
+		value := f.Default
+		if value == nil && f.Kind == "toggle" && !f.Blank && !f.BlankOnNew {
+			value = new("false")
+		}
+		inputs[f.Name] = value
+		if f.CurrencyInput != "" {
+			inputs[f.CurrencyInput] = nil
+			if len(f.Currencies) == 1 {
+				inputs[f.CurrencyInput] = &f.Currencies[0].Code
+			}
+		}
+	}
+
+	return inputs
 }
 
 // Update saves a record with these values. The others keep theirs.
