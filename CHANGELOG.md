@@ -57,7 +57,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Security
 
-- The panel's sign-in page asks a user who has two-factor sign-in for their code.
+- The panel's sign-in page asks a user who has two-factor sign-in for their code, and shows the session's `status` message, such as why a lapsed challenge sent them back.
 - A resource without a policy stops startup unless `Config.AllowAll` is set.
 - A sign-in login holding a control character is refused.
 - Sign-in attempts are limited per login and network, and per network.
