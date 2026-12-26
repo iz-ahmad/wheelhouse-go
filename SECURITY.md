@@ -23,6 +23,7 @@ Every secure default is listed here with the test that proves it.
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
 | The cache never holds a typed login | `TestTheCacheNeverHoldsTheLogin` |
 | Signing in starts a new session with a new CSRF token | `TestTheSessionChangesOnSigningIn` |
+| A login with a control character or broken text is refused like any wrong one | `TestBrokenTextIsAnOrdinaryRefusal` |
 | Signing in and out are refused from another site | `TestSigningInNeedsTheSameSite`, `TestSigningOutNeedsAPostFromThisSite` |
 | After signing in, only a page of the panel is returned to | `TestAGuestSignsInAndReturnsToThePage`, `TestTheApplicationsIntendedPageIsLeftAlone` |
 | The application's own login page is used when it has one, so its checks aren't skipped | `TestTheApplicationsLoginPageComesFirst` |
