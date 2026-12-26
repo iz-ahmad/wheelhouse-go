@@ -70,6 +70,27 @@ test('the panel hangs below its button, or is a sheet on a phone', async ({ page
   }
 })
 
+test('a press isn’t lost when the panel arrives in the middle of it', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route('**/FilterPanel-*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  await filtersButton(page).hover()
+  await page.mouse.down()
+
+  const arrived = page.waitForResponse('**/FilterPanel-*.js')
+  release()
+  await arrived
+  await page.waitForTimeout(300)
+  await page.mouse.up()
+
+  await expect(panel(page)).toBeVisible()
+})
+
 test('back undoes one visit to the filters', async ({ page }) => {
   await open(page)
   await expect(rows(page)).toHaveCount(25)
@@ -142,6 +163,7 @@ test.describe('where the clocks are ahead', () => {
     await group(page, 'Created').getByLabel('To').fill('2027-01-14')
 
     await expect.poll(() => filtered(page)).toEqual(['created_at:2027-01-14..2027-01-14'])
+    await shot(page, 'filters', 'dates')
     await close(page)
     await expect(rows(page)).toHaveCount(1)
     await expect(rows(page)).toContainText('Percale sheet set')
@@ -182,11 +204,28 @@ test('a price range keeps to its currency', async ({ page }) => {
   await group(page, 'Price (EUR)').getByRole('textbox', { name: 'At most' }).fill('19')
 
   await expect.poll(() => filtered(page)).toEqual(['price:17..19'])
+  await shot(page, 'filters', 'numbers')
   await close(page)
   // The yen tea tin holds 1800, which would be 18 euros.
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page)).toContainText('Magazine rack')
   await expect(chips(page)).toHaveText([/^Price: €17\.00 – €19\.00/])
+})
+
+test('a resource that writes no filters gets them from its columns', async ({ page }) => {
+  await signIn(page, 'admin')
+  await page.goto('/admin/customers')
+  await show(page)
+
+  await expect(group(page, 'Region').getByRole('checkbox')).toHaveCount(3)
+  await expect(group(page, 'Joined').getByLabel('From')).toBeVisible()
+  await group(page, 'Region').getByRole('checkbox', { name: 'Europe' }).check()
+  await shot(page, 'filters', 'derived')
+  await close(page)
+
+  await expect(chips(page)).toHaveText([/^Region: Europe/])
+  await expect(rows(page).filter({ hasNotText: 'Europe' })).toHaveCount(0)
+  await expect(rows(page).first()).toContainText('Europe')
 })
 
 test('a number the column can’t hold finds nothing and breaks nothing', async ({ page }) => {
