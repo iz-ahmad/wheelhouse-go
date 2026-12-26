@@ -35,13 +35,19 @@ cfg.Grant = func(user *models.User) { user.IsAdmin = true }
 cfg.OwnSignIn = true
 ```
 
-A password alone then opens your application's session, so leave it off if your own login checks more, such as a second factor.
+The panel's page checks the password, and the framework's two-factor code. Leave it off if your own login checks more than that.
 
 Turn it on if your `login` route isn't a page, such as one an API posts to: guests sent there would get an error.
 
 Serve the panel over HTTPS. Over plain HTTP, except on `localhost`, a browser doesn't send the header the framework trusts, so a sign-in page left open longer than its session answers 403.
 
 Behind a request guard (`auth.Via`), the panel has no sign-in page and no sign-out: the guard decides who the user is. Name your route `login` to send guests there.
+
+## Two-factor sign-in
+
+The panel asks for the second factor your application has. When your user model implements `auth.TwoFactorAuthenticatable` and the person has set it up, a right password doesn't sign them in. They go to your route named `two-factor.challenge`, and `auth.RedirectIntended` or `auth.RedirectIntendedRoute` after the code brings them back to the panel.
+
+That route and its page are your application's, as the framework's two-factor authentication guide shows. Without them such a person can't sign in through the panel. Setting two-factor up is your application's page too: the panel has none yet.
 
 ## Signing in by another column
 
@@ -96,7 +102,7 @@ To close only the panel to them, say so in `CanAccess` instead.
 
 The counts live in your application's cache. See [SECURITY.md](../SECURITY.md) for what that asks of your setup.
 
-Listeners for the framework's `auth.AttemptingLogin`, `auth.LoginFailed[models.User]`, `auth.LoginThrottled`, `auth.LoggedIn[models.User]` and `auth.LoggedOut[models.User]` hear the panel's sign-ins too. A listener that fails is reported and doesn't stop anyone signing in.
+Listeners for the framework's `auth.AttemptingLogin`, `auth.LoginFailed[models.User]`, `auth.LoginThrottled`, `auth.TwoFactorChallenged[models.User]`, `auth.LoggedIn[models.User]` and `auth.LoggedOut[models.User]` hear the panel's sign-ins too. A listener that fails is reported and doesn't stop anyone signing in.
 
 ## Signing out
 
