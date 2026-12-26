@@ -26,7 +26,7 @@ export default function List({ slug, items, locale }: Props) {
   const [, navigate] = useLocation()
   const state = readState(new URLSearchParams(useSearch()))
   const resource = useResource(slug)
-  const records = useRecords(slug, { page: state.page, per_page: state.perPage, sort: state.sort, search: state.search })
+  const records = useRecords(slug, state, resource.data?.filters)
   const search = useRef<HTMLInputElement>(null)
   const table = useRef<HTMLElement>(null)
 

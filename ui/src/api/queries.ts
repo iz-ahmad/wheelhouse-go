@@ -1,6 +1,8 @@
 import { keepPreviousData, MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext } from 'react'
-import { ApiError, type Api, type QueryOf } from './client'
+import { createContext, useContext, useSyncExternalStore } from 'react'
+import { type ApiFilter, forApi } from '../list/filters'
+import type { ListState } from '../list/listState'
+import { ApiError, type Api } from './client'
 import type { components } from './schema'
 
 export type Meta = components['schemas']['ApiMeta']
@@ -68,11 +70,31 @@ export function useResource(slug: string) {
   })
 }
 
-/** The rows last seen stay until the next ones arrive. */
-export function useRecords(slug: string, query: QueryOf<'/resources/{resource}/records'>) {
+const unchanging = () => () => {}
+
+// The day presets such as "today" count from. It is read again on each render.
+function useToday(): Date {
+  return new Date(useSyncExternalStore(unchanging, () => new Date().toDateString()))
+}
+
+/**
+ * The rows last seen stay until the next ones arrive. A filtered list is asked
+ * for once the filters on offer are known.
+ */
+export function useRecords(slug: string, state: ListState, offered: ApiFilter[] | undefined) {
   const api = useApi()
+  const today = useToday()
+  const query = {
+    page: state.page,
+    per_page: state.perPage,
+    sort: state.sort,
+    search: state.search,
+    tab: state.tab,
+    filter: forApi(state.filters, offered ?? [], today),
+  }
 
   return useQuery({
+    enabled: offered !== undefined || Object.keys(state.filters).length === 0,
     queryKey: ['records', slug, query],
     // readAt is what "3 days ago" is counted from.
     queryFn: async ({ signal }) => ({
@@ -80,6 +102,17 @@ export function useRecords(slug: string, query: QueryOf<'/resources/{resource}/r
       readAt: Date.now(),
     }),
     placeholderData: keepPreviousData,
+  })
+}
+
+/** Whatever the filters and search, within what the user may see. */
+export function useTabCounts(slug: string, enabled: boolean) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['tabs', slug],
+    queryFn: ({ signal }) => api.get('/resources/{resource}/tabs', { params: { resource: slug }, signal }),
+    enabled,
   })
 }
 
@@ -115,7 +148,7 @@ export function useRecord(slug: string, key: string, frozen: boolean) {
 
 // What a write may have changed, wherever it is shown.
 function changed(queries: QueryClient) {
-  for (const name of ['records', 'counts', 'record', 'options']) {
+  for (const name of ['records', 'counts', 'tabs', 'record', 'options']) {
     void queries.invalidateQueries({ queryKey: [name] })
   }
 }
@@ -157,7 +190,7 @@ export function useDelete(slug: string, key: string) {
     mutationFn: () => api.delete('/resources/{resource}/records/{key}', { params: { resource: slug, key } }),
     // Not the record itself: it is still on screen, and asking for it again would answer 404.
     onSuccess: () => {
-      for (const name of ['records', 'counts', 'options']) {
+      for (const name of ['records', 'counts', 'tabs', 'options']) {
         void queries.invalidateQueries({ queryKey: [name] })
       }
     },
@@ -178,19 +211,21 @@ export function useCheck(slug: string, key?: string) {
   }
 }
 
-export function useOptions(slug: string, field: string, search: string, enabled: boolean) {
+/** What a form's picker, or a filter's, offers. */
+export function useOptions(slug: string, name: string, search: string, enabled: boolean, source: 'options' | 'filters' = 'options') {
   const api = useApi()
 
   return useQuery({
     // An answer is kept under its own search, so a late one replaces nothing.
-    queryKey: ['options', slug, field, search],
+    queryKey: ['options', slug, source, name, search],
     enabled,
-    queryFn: ({ signal }) =>
-      api.get('/resources/{resource}/options/{field}', {
-        params: { resource: slug, field },
-        query: search === '' ? {} : { search },
-        signal,
-      }),
+    queryFn: ({ signal }) => {
+      const query = search === '' ? {} : { search }
+
+      return source === 'filters'
+        ? api.get('/resources/{resource}/filters/{filter}/options', { params: { resource: slug, filter: name }, query, signal })
+        : api.get('/resources/{resource}/options/{field}', { params: { resource: slug, field: name }, query, signal })
+    },
     placeholderData: keepPreviousData,
   })
 }
