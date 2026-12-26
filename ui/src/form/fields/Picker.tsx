@@ -1,10 +1,11 @@
 import { Combobox } from '@base-ui/react/combobox'
-import { type ComponentProps, type ReactNode, type Ref, useEffect, useState } from 'react'
+import { type ComponentProps, type ReactNode, type Ref, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { type FormField, useOptions } from '../../api/queries'
 import { longestSearch } from '../../list/listState'
 import { m } from '../../messages'
 import { useArrived } from '../../ui/motion'
+import { useSettled } from '../../ui/useSettled'
 import type { Option } from './BelongsTo'
 
 interface Props {
@@ -102,16 +103,4 @@ export default function Picker({ slug, field, source, value, trigger, face, trig
       </Combobox.Portal>
     </Combobox.Root>
   )
-}
-
-function useSettled(text: string): string {
-  const [settled, setSettled] = useState(text)
-
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(text), 200)
-
-    return () => clearTimeout(timer)
-  }, [text])
-
-  return settled
 }
