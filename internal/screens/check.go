@@ -131,6 +131,11 @@ func (b builder) columns() ([]Column, []column.Column) {
 		}
 	}
 
+	if len(columns) > 0 && columns[0].Hidden {
+		b.add(fmt.Sprintf("%s: %q is the first column, the way into a record, and can't be hidden.", source, columns[0].Name),
+			"Remove HiddenByDefault, or move it down.")
+	}
+
 	return columns, listed
 }
 
