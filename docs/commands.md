@@ -54,7 +54,7 @@ Writes a resource for a model, to change what the panel shows. Run it where the 
 laravel wheelhouse:make-resource Post
 ```
 
-It writes `type Posts` in `panel/posts.go` and puts `Posts{}` in your list of resources, in place of `resource.Of[models.Post]()`. If it can't find the list, it prints the line to add. What exists is left alone, so running it again changes nothing.
+It writes `type Posts` in `panel/posts.go` and puts `Posts{}` in your list of resources, in place of `resource.Of[models.Post]()`. If it can't find the list, or `resource.Of` isn't written in the list itself, it prints what to change. A resource of yours that already manages the model, under any name, is added to instead. What exists is left alone, so running it again changes nothing.
 
 | Option | Adds |
 | --- | --- |
