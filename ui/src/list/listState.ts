@@ -94,6 +94,11 @@ export function writeState(state: ListState, defaults: ListState): string {
   return written === '' ? '' : `?${written}`
 }
 
+/** What a saved view keeps of a list, written one way. The page isn't kept. */
+export function viewQuery(state: ListState, defaults: ListState): string {
+  return writeState({ ...state, page: 1 }, defaults).slice(1)
+}
+
 /** A column's header goes ascending, descending, then back to the default. */
 export function nextSort(column: string, sort: string, fallback: string): string {
   const current = sort || fallback

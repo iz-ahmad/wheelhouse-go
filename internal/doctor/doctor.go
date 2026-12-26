@@ -17,6 +17,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 )
 
@@ -154,6 +155,22 @@ func tables(ctx context.Context, s Subject) []Finding {
 			})
 		default:
 			out = append(out, Finding{Level: Fine, Where: m.Table, What: fmt.Sprintf("has every column of %s.", m.Type)})
+		}
+	}
+
+	return append(out, ownTables(ctx)...)
+}
+
+// ownTables reports the panel's, which an upgrade adds.
+func ownTables(ctx context.Context) []Finding {
+	var out []Finding
+	for _, table := range saved.Tables() {
+		exists, err := schema.HasTable(ctx, table)
+		switch {
+		case err != nil:
+			return append(out, Finding{Level: Problem, Where: table, What: "it can't be looked for.", Detail: mask(err.Error())})
+		case !exists:
+			out = append(out, Finding{Level: Problem, Where: table, What: "there is no such table.", Fix: "Run: laravel migrate"})
 		}
 	}
 
