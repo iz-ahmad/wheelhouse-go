@@ -1,7 +1,7 @@
 import { ChevronsUpDownIcon } from 'lucide-react'
-import { type ComponentProps, type Ref, useCallback, useRef, useState } from 'react'
+import { type ComponentProps, type Ref, useState } from 'react'
 import { m } from '../../messages'
-import { useOnDemand } from '../../shell/onDemand'
+import { useKeptFocus, useOnDemand } from '../../shell/onDemand'
 import { common, type ControlProps, inputClass } from './control'
 
 const load = () => import('./Picker')
@@ -39,18 +39,8 @@ export function BelongsTo(props: Props) {
   const { field, id, slug, values, related, onPick } = props
   const value = values[field.name] ?? null
   const [wanted, setWanted] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const focused = useRef(false)
-  const arrive = useCallback(() => {
-    focused.current ||= button.current !== null && document.activeElement === button.current
-  }, [])
-  const [Picker, fetch] = useOnDemand(load, arrive)
-  const takeFocus = useCallback((trigger: HTMLButtonElement | null) => {
-    if (focused.current) {
-      focused.current = false
-      trigger?.focus()
-    }
-  }, [])
+  const [Picker, fetch] = useOnDemand(load)
+  const keep = useKeptFocus()
 
   const text = () => {
     if (value === null) return ''
@@ -79,7 +69,7 @@ export function BelongsTo(props: Props) {
         value={value === null ? null : { value, label: text() }}
         trigger={trigger}
         face={face}
-        triggerRef={takeFocus}
+        triggerRef={keep}
         defaultOpen={wanted}
         onPick={onPick}
       />
@@ -93,7 +83,7 @@ export function BelongsTo(props: Props) {
   return (
     <button
       {...trigger}
-      ref={button}
+      ref={keep}
       // Stands for the picker's trigger, which has this role. A select can't open
       // a list with a search box in it.
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role, jsx-a11y/role-has-required-aria-props

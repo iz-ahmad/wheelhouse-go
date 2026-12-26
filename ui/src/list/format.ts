@@ -24,6 +24,13 @@ export const minorUnits: Record<string, number> = {
   CLF: 4, UYW: 4,
 }
 
+/** The language's, as formatNumber writes it. */
+export function decimalSeparator(locale: string): ',' | '.' {
+  const parts = inLocale(locale, (l) => new Intl.NumberFormat(l).formatToParts(1.5))
+
+  return parts.find((part) => part.type === 'decimal')?.value === ',' ? ',' : '.'
+}
+
 /** Undefined for a code from the data that Intl refuses. */
 function currencyDigits(currency: string): number | undefined {
   try {

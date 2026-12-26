@@ -103,6 +103,7 @@ export async function shot(page: Page, flow: string, name: string): Promise<void
     await page.screenshot({ path: `e2e/.shots/${flow}-${name}-${variant}.png` })
     if (flow !== 'panel_access' && variant === 'mobile-light') {
       await page.emulateMedia({ colorScheme: 'dark' })
+      await settled(page)
       await page.screenshot({ path: `e2e/.shots/${flow}-${name}-mobile-dark.png` })
       await page.emulateMedia({ colorScheme: null })
     }
