@@ -120,7 +120,7 @@ A resource's records are searched when:
 - its policy, if it has one, has a `View` ability, so that a result has a page to open,
 - and `Meta.NoGlobalSearch` isn't set.
 
-Each shows its first 5 matches, and a link to its list with the same search when there are more. A result is named by the model's name, title or email, or its key without one, beside the first other `Searchable` column.
+Each shows its first 5 matches, and a link to its list with the same search when there are more. The link opens the list on its `tab.All()`. A list with tabs but none of those opens on its first, so the link says "Search in" and not "See all in". A result is named by the model's name, title or email, or its key without one, beside the first other `Searchable` column.
 
 To leave a resource out:
 
@@ -132,7 +132,7 @@ func (Archive) Meta() resource.Meta {
 
 The palette follows the list's rules: `ViewAny` and `Scope` decide what is found. `View` isn't asked for each result, so a record inside `Scope` that `View` refuses is listed and then refused when opened. Keep records from people with `Scope`.
 
-A search takes up to 100 characters, and each user can make 120 a minute. A resource that fails or takes more than 3 seconds is named under the results and reported, and the others still show.
+A search takes up to 100 characters, and each user can make 120 a minute. It has 3 seconds in all: a resource that fails or hasn't answered by then is named under the results, and the others still show. Failures and timeouts are reported.
 
 ## When the engine is down
 
