@@ -1,0 +1,114 @@
+package wheelhouse_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/model"
+
+	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/filter"
+	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/policy"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
+)
+
+type fuzzedProducts struct{ resource.Base[testapp.Product] }
+
+// A product with 100 or more in stock is nobody's.
+func (fuzzedProducts) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Product]{
+		ViewAny: everyone,
+		View:    func(*testapp.Product) auth.Ability[testapp.User] { return everyone() },
+		Scope: func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
+			return q.Where("stock", "<", 100)
+		},
+	}
+}
+
+func (fuzzedProducts) Filters() []filter.Filter {
+	return []filter.Filter{
+		filter.Select("status"), filter.Boolean("active"), filter.BelongsTo("category"), filter.DateRange("created_at"),
+		filter.DateRange("released_on"), filter.NumberRange("stock"), filter.NumberRange("weight"),
+		filter.NumberRange("price").Currency("EUR"),
+	}
+}
+
+func (fuzzedProducts) Tabs() []tab.Tab {
+	return []tab.Tab{tab.All(), tab.Where("any", func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
+		return q.Where("stock", ">", -1).OrWhereEq("active", true)
+	})}
+}
+
+// current lets one client, made for the whole fuzz run, report to each run's t.
+type current struct{ testing.TB }
+
+func FuzzListParameters(f *testing.F) {
+	now := &current{TB: f}
+	client := testapp.New(now, wheelhouse.New(func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.Resources = []resource.Resource{fuzzedProducts{}, teamCategories{}}
+	}))
+	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
+	mine := testapp.Category{TeamID: 1, Name: "Tools"}
+	if err := model.Create(client.Context(), &user); err != nil {
+		f.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &mine); err != nil {
+		f.Fatal(err)
+	}
+	var visible []string
+	for _, stock := range []int64{1, 50, 100, 500} {
+		product := goods("p")
+		product.Stock, product.CategoryID, product.Active = stock, &mine.ID, true
+		if err := model.Create(client.Context(), product); err != nil {
+			f.Fatal(err)
+		}
+		if stock < 100 {
+			visible = append(visible, strconv.FormatInt(product.ID, 10))
+		}
+	}
+	client = client.ActingAs(&user)
+
+	for _, value := range []string{
+		"status:live", "status:gone", "status", "status:", ":live", "active:false", "active:maybe", "category:1", "category:abc",
+		"category:-1", "category:99999999999", "category:99999999999999999999", "created_at:2026-03-08T10:00:00Z..",
+		"created_at:9999-12-31T23:00:00-02:00..", "released_on:2026-01-01..2026-01-31", "released_on:0999-01-01..",
+		"released_on:..", "stock:4.5..", "stock:..99999999999", "stock:99999999999999999999..", "stock:NaN..",
+		"weight:1.6..99999999999999999999999999999999999999.9", "price:10.001..19.999", "price:-99999999999999999..99999999999999999",
+		"password:x", "stock:..\x00", "status:\xff", "stock:%27%20or%201=1..",
+	} {
+		f.Add("", "", "", value, "stock:..100", "1", "25")
+	}
+	f.Add("p%_", "-price", "any", "nope:1", "status:out_of_stock", "99999999999999999999", "7")
+	f.Add("\x00\xff", "password", "nope", strings.Repeat("a", 500), "..", "-1", "1000000")
+
+	f.Fuzz(func(t *testing.T, search, sort, chosen, one, two, page, perPage string) {
+		now.TB = t
+		query := url.Values{
+			"search": {search}, "sort": {sort}, "tab": {chosen}, "filter": {one, two}, "page": {page}, "per_page": {perPage},
+		}
+
+		res := client.GetJSON("/admin/api/v1/resources/products/records?" + query.Encode())
+
+		switch res.Status {
+		case http.StatusUnprocessableEntity:
+		case http.StatusOK:
+			for _, record := range decode[api.Records](t, res).Data {
+				if !slices.Contains(visible, record.Key) {
+					t.Fatalf("%q lists record %s, outside the scope", query.Encode(), record.Key)
+				}
+			}
+		default:
+			t.Fatalf("%q answers %d: %s", query.Encode(), res.Status, res.Body)
+		}
+	})
+}
