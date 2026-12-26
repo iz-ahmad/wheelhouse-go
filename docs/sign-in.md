@@ -27,6 +27,8 @@ cfg.Grant = func(user *models.User) { user.IsAdmin = true }
 - If your application has a route named `login`, guests go there. After signing in, `auth.RedirectIntended` brings them back to the page they asked for.
 - Otherwise they see the panel's own page at `{path}/login`, such as `/admin/login`, which works without JavaScript.
 
+`{path}/login` and `{path}/logout` belong to the panel, so an application with its own route there doesn't start. Move that route, or the panel with `WHEELHOUSE_PATH`.
+
 `OwnSignIn` shows the panel's page even when you have a `login` route:
 
 ```go
@@ -34,6 +36,10 @@ cfg.OwnSignIn = true
 ```
 
 A password alone then opens your application's session, so leave it off if your own login checks more, such as a second factor.
+
+Turn it on if your `login` route isn't a page, such as one an API posts to: guests sent there would get an error.
+
+Serve the panel over HTTPS. Over plain HTTP, except on `localhost`, a browser doesn't send the header the framework trusts, so a sign-in page left open longer than its session answers 403.
 
 Behind a request guard (`auth.Via`), the panel has no sign-in page and no sign-out: the guard decides who the user is. Name your route `login` to send guests there.
 
@@ -95,6 +101,8 @@ Listeners for the framework's `auth.AttemptingLogin`, `auth.LoginFailed[models.U
 ## Signing out
 
 "Sign out" is in the user menu, and on the page that refuses a signed-in user. It posts to `{path}/logout`, and ends "Keep me signed in" on the user's other devices too.
+
+Without a `remember_token` column there is nothing to end elsewhere, and the framework sends `auth.CurrentDeviceLoggedOut[models.User]` instead of `auth.LoggedOut[models.User]`. Listen for both.
 
 It then shows the panel's sign-in page. With a `login` route of your own it says "You've signed out." with a link to sign in, because a browser won't follow a form to another site, where your login may lead.
 
