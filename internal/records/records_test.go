@@ -104,7 +104,7 @@ func TestOnlyThisPackageStartsAQuery(t *testing.T) {
 				return fs.SkipDir
 			}
 			switch relative {
-			case ".git", ".superpowers", "dist", "docs", "examples", "internal/records", "internal/testapp", "tools", "ui":
+			case ".git", ".superpowers", "dist", "docs", "examples", "internal/records", "internal/saved", "internal/testapp", "tools", "ui":
 				return fs.SkipDir
 			}
 
