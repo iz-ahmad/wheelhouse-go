@@ -229,3 +229,27 @@ func TestAnotherLoginColumn(t *testing.T) {
 
 	enter(client, "Ana", password).AssertAuthenticated()
 }
+
+func TestAnAccountStoredWithCapitalsIsTheSameAccount(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, grants)
+	account(t, client, "Ana@Example.com", false)
+	account(t, client, "joana@example.com", false)
+
+	res := client.Command("wheelhouse:make-user -n --login ana@example.com --grant")
+	res.AssertSuccessful()
+
+	all := users(t, client)
+	if len(all) != 2 || !all[0].IsAdmin || all[1].IsAdmin {
+		t.Errorf("got %+v", all)
+	}
+	// Only MySQL and MariaDB find the address however it is written, so only
+	// there can this account sign in.
+	const warned = "stored with capitals"
+	if url := testapp.DatabaseURL(); strings.HasPrefix(url, "mysql") || strings.HasPrefix(url, "mariadb") {
+		res.AssertErrorOutputMissing(warned)
+	} else {
+		res.AssertErrorOutputContains(warned)
+	}
+}
