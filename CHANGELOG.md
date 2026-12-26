@@ -8,6 +8,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 - An installable package: `wheelhouse.New[U]()`.
 - An installer, `go run github.com/iz-ahmad/wheelhouse-go/cmd/install`, which adds the panel to an application with an `is_admin` column, a `panel/panel.go` and a skill file for coding agents. See `docs/installation.md`.
+- `wheelhousetest`, which tests who may open a panel, what each user sees and what they may change. See `docs/testing.md`.
 - `wheelhouse:make-resource`, which writes a resource for a model, with its derived list and form to edit.
 - `wheelhouse:make-user`, which creates a user for the panel or lets an existing one in through the new `Config.Grant`.
 - `wheelhouse:doctor`, which reports missing tables and columns, a closed panel, unsafe production settings and what each derived screen shows. See `docs/commands.md`.
