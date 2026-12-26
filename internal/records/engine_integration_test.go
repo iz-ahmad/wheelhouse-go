@@ -149,6 +149,35 @@ func TestTheRealEngines(t *testing.T) {
 	}
 }
 
+// The doctor reads an index that answers an empty search with nothing as empty.
+func TestAnIndexThatHoldsSomethingIsSeenAsSuch(t *testing.T) {
+	t.Parallel()
+
+	for _, engine := range []string{"meilisearch", "typesense"} {
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+
+			client := onEngine(t, engine)
+			defer drop(client)
+			source := records.Of[memo]()
+			client.Command("search:index").AssertSuccessful()
+
+			if found, err := source.Indexed(client.Context()); found || err != nil {
+				t.Fatalf("an empty index: got %v and %v", found, err)
+			}
+			write(t, client, 1, "Carbonara", "pasta")
+
+			if !within(t, 10*time.Second, func() bool {
+				found, err := source.Indexed(client.Context())
+
+				return found && err == nil
+			}) {
+				t.Error("an index with a record is seen as empty")
+			}
+		})
+	}
+}
+
 // Both engines return at most 1,000 keys here, and another team's can fill them.
 func TestAFullAnswerFromARealEngine(t *testing.T) {
 	t.Parallel()
