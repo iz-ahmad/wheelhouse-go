@@ -136,10 +136,13 @@ type found struct {
 	more   bool
 }
 
-// Search is what the user finds in the command palette. It fails the test if a
-// resource couldn't be searched.
+// Search is what the user finds in the command palette. It fails the test if
+// the text is blank or a resource couldn't be searched.
 func (p *Panel) Search(text string) *SearchResults {
 	p.t.Helper()
+	if strings.TrimSpace(text) == "" {
+		p.t.Fatalf("%s: nothing is searched for blank text: search for part of a record", p.who)
+	}
 	res := p.client.GetJSON(p.client.Route("wheelhouse.api.search") + "?" + url.Values{"search": {text}}.Encode())
 	if res.Status != http.StatusOK {
 		p.t.Fatalf("%s: they can't search: status %d", p.who, res.Status)
@@ -198,8 +201,11 @@ func (s *SearchResults) AssertLacks(slug, title string) *SearchResults {
 func (s *SearchResults) of(slug string) found {
 	p := s.panel
 	p.t.Helper()
-	if known := laravel.ServicesOf[*screens.Catalog](p.client.Context()).Slugs; !slices.Contains(known, slug) {
-		p.t.Errorf("%s: the panel has no resource %s%s", p.who, slug, meant(slug, known))
+	switch catalog := laravel.ServicesOf[*screens.Catalog](p.client.Context()); {
+	case !slices.Contains(catalog.Slugs, slug):
+		p.t.Errorf("%s: the panel has no resource %s%s", p.who, slug, meant(slug, catalog.Slugs))
+	case !slices.Contains(catalog.Searched, slug):
+		p.t.Errorf("%s: the palette never searches %s: it needs a Searchable column and a record page, without NoGlobalSearch", p.who, slug)
 	}
 
 	return s.groups[slug]
