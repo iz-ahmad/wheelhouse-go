@@ -9,8 +9,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
 // found is a resource for the palette, with a policy each test shapes.
@@ -29,6 +32,7 @@ type found[T any] struct {
 	columns []column.Column
 	policy  policy.Policy
 	leftOut bool
+	tabs    []tab.Tab
 }
 
 func (f found[T]) Meta() resource.Meta {
@@ -38,6 +42,8 @@ func (f found[T]) Meta() resource.Meta {
 func (f found[T]) Table() []column.Column { return f.columns }
 
 func (f found[T]) Policy() policy.Policy { return f.policy }
+
+func (f found[T]) Tabs() []tab.Tab { return f.tabs }
 
 // readable lets everyone list and open the records that scope allows.
 func readable[T any](scope func(context.Context, *model.Builder[T]) *model.Builder[T]) policy.For[testapp.User, T] {
@@ -123,6 +129,38 @@ func TestThePaletteStaysInsideEveryScope(t *testing.T) {
 	}
 }
 
+// A list opened without a tab is on its first, which may not show a match.
+func TestAGroupSaysWhichTabShowsEveryMatch(t *testing.T) {
+	t.Parallel()
+
+	blue := tab.Where("blue", func(_ context.Context, q *model.Builder[testapp.Tag]) *model.Builder[testapp.Tag] {
+		return q.WhereEq("name", "blue")
+	})
+	for name, tt := range map[string]struct {
+		tabs    []tab.Tab
+		tab     string
+		partial bool
+	}{
+		"no tabs":           {nil, "", false},
+		"all, not first":    {[]tab.Tab{blue, tab.All()}, "all", false},
+		"no tab shows them": {[]tab.Tab{blue}, "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			tags := foundTags(readable[testapp.Tag](func(_ context.Context, q *model.Builder[testapp.Tag]) *model.Builder[testapp.Tag] { return q }))
+			tags.tabs = tt.tabs
+			client, _ := searching(t, tags)
+
+			got := searchFor(t, client, "blue")
+
+			if len(got.Groups) != 1 || got.Groups[0].Tab != tt.tab || got.Groups[0].Partial != tt.partial {
+				t.Errorf("got %+v, want tab %q, partial %v", got.Groups, tt.tab, tt.partial)
+			}
+		})
+	}
+}
+
 func TestARefusedResourceIsntSearchedOrNamed(t *testing.T) {
 	t.Parallel()
 
@@ -196,6 +234,38 @@ func TestASlowResourceIsLeftOut(t *testing.T) {
 	got := searchFor(t, client, "blue")
 
 	if !slices.Equal(listed(got), []string{"posts: Blue pen"}) || !slices.Equal(got.Missing, []string{"Categories"}) {
+		t.Errorf("got %v, missing %v", listed(got), got.Missing)
+	}
+}
+
+// The limit is for the whole search, so it doesn't grow with the resources.
+func TestThePaletteAnswersInTimeHoweverManyResourcesAreSlow(t *testing.T) {
+	t.Parallel()
+
+	stuck := func(ctx context.Context, q *model.Builder[testapp.Tag]) *model.Builder[testapp.Tag] {
+		<-ctx.Done()
+
+		return q
+	}
+	resources := []resource.Resource{foundPosts(readable(team1[testapp.Post]))}
+	for i := range 9 {
+		slow := foundTags(readable[testapp.Tag](stuck))
+		slow.slug = "tags-" + strconv.Itoa(i)
+		resources = append(resources, slow)
+	}
+	refused := readable(team1[testapp.Category])
+	refused.ViewAny = func() auth.Ability[testapp.User] {
+		return func(context.Context, *testapp.User) error { return auth.Deny("No.") }
+	}
+	client, _ := searching(t, append(resources, foundCategories(refused))...)
+	before := date.Now(client.Context())
+
+	got := searchFor(t, client, "blue")
+
+	if took := date.Now(client.Context()).Sub(before); took > 5*time.Second {
+		t.Errorf("took %s", took)
+	}
+	if !slices.Equal(listed(got), []string{"posts: Blue pen"}) || len(got.Missing) != 9 || slices.Contains(got.Missing, "Categories") {
 		t.Errorf("got %v, missing %v", listed(got), got.Missing)
 	}
 }
