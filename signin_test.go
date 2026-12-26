@@ -896,9 +896,57 @@ func TestWithoutAChallengePageTwoFactorNeverSignsIn(t *testing.T) {
 	client := serveEnrolled(t)
 	enrol(t, client, "ana@example.com", true)
 
-	enter(client, "ana@example.com", password).AssertGuest()
+	enter(client, "ana@example.com", password).AssertStatus(http.StatusUnauthorized).AssertGuest()
 
 	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
+}
+
+// guidePages are the challenge handlers as docs/sign-in.md has them, for an
+// application whose only sign-in page is the panel's.
+var guidePages = laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+	options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+		signing := route.Middleware(auth.Session[enrolled]{})
+		signing.Get("/two-factor-challenge", challengeForm).Name("two-factor.challenge")
+		signing.Post("/two-factor-challenge", challenge)
+	}
+})
+
+func TestALapsedChallengeSaysToSignInAgain(t *testing.T) {
+	t.Parallel()
+
+	for name, returns := range map[string]func(*laraveltest.Client, string) *webtest.Response{
+		"coming back to the page": func(client *laraveltest.Client, _ string) *webtest.Response {
+			return client.WithoutRedirects().Get("/two-factor-challenge")
+		},
+		"sending a code": answer,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := serveEnrolled(t, guidePages)
+			user := enrol(t, client, "ana@example.com", true)
+			client.Freeze()
+			enter(client, "ana@example.com", password).AssertRedirect("/two-factor-challenge")
+			client.Travel(11 * time.Minute)
+
+			got := returns(client, user.TwoFactor.Value.CurrentCode(client.Context()))
+
+			got.AssertRedirect("/admin/login").AssertGuest()
+			client.Get("/admin/login").AssertSee("Your login has expired. Please log in again.")
+		})
+	}
+}
+
+func TestKeepMeSignedInWaitsForTheCode(t *testing.T) {
+	t.Parallel()
+
+	client := serveEnrolled(t, challengePages)
+	user := enrol(t, client, "ana@example.com", true)
+	client.Freeze()
+
+	enter(client, "ana@example.com", password, "remember", "1").AssertCookieMissing("remember_web")
+
+	answer(client, user.TwoFactor.Value.CurrentCode(client.Context())).AssertCookiePresent("remember_web")
 }
 
 func TestTheFrameworksLimitReadsLikeOurs(t *testing.T) {
