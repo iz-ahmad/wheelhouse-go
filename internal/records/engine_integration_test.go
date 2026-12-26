@@ -35,8 +35,28 @@ type memo struct {
 
 func (memo) TableName() string { return "posts" }
 
+// slimMemo is memo before its body was tagged.
+type slimMemo struct {
+	model.Model
+	ID            int64
+	TeamID        int64
+	AuthorID      int64
+	Title         string `search:"text,weight=3"`
+	Body          *string
+	PriceAmount   int64
+	PriceCurrency string
+}
+
+func (slimMemo) TableName() string { return "posts" }
+
 // onEngine is an application with an index of its own on a running service.
 func onEngine(t *testing.T, engine string) *laraveltest.Client {
+	t.Helper()
+
+	return onIndex(t, engine, "wheelhouse_test_"+uuid.New().String()+"_", memo{})
+}
+
+func onIndex(t *testing.T, engine, prefix string, searchable any) *laraveltest.Client {
 	t.Helper()
 
 	key := map[string]string{"meilisearch": "MEILISEARCH_KEY", "typesense": "TYPESENSE_API_KEY"}[engine]
@@ -46,10 +66,10 @@ func onEngine(t *testing.T, engine string) *laraveltest.Client {
 	client := testapp.New(t, nil,
 		laraveltest.Env(map[string]string{
 			"SEARCH_ENGINE": engine,
-			"SEARCH_PREFIX": "wheelhouse_test_" + uuid.New().String() + "_",
+			"SEARCH_PREFIX": prefix,
 			key:             os.Getenv(key),
 		}),
-		laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) { options.Searchable = []any{memo{}} }))
+		laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) { options.Searchable = []any{searchable} }))
 	return client
 }
 
@@ -162,13 +182,13 @@ func TestAnIndexThatHoldsSomethingIsSeenAsSuch(t *testing.T) {
 			source := records.Of[memo]()
 			client.Command("search:index").AssertSuccessful()
 
-			if found, err := source.Indexed(client.Context()); found || err != nil {
+			if found, err := source.Indexed(client.Context(), engine, []string{"title", "body"}); found || err != nil {
 				t.Fatalf("an empty index: got %v and %v", found, err)
 			}
 			write(t, client, 1, "Carbonara", "pasta")
 
 			if !within(t, 10*time.Second, func() bool {
-				found, err := source.Indexed(client.Context())
+				found, err := source.Indexed(client.Context(), engine, []string{"title", "body"})
 
 				return found && err == nil
 			}) {
@@ -215,6 +235,65 @@ func TestAFullAnswerFromARealEngine(t *testing.T) {
 
 			if _, total := titles(t, client, engine, "common"); total != 10 {
 				t.Errorf("got %d of the team's 10 records", total)
+			}
+		})
+	}
+}
+
+func TestAPrefixSharedByManyWordsFindsThemAll(t *testing.T) {
+	t.Parallel()
+
+	for _, engine := range []string{"meilisearch", "typesense"} {
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+
+			client := onEngine(t, engine)
+			defer drop(client)
+			for _, end := range "abcdefghijklmnop" {
+				write(t, client, 1, "car"+string(end)+"mine", "")
+			}
+
+			total := 0
+			if !within(t, 10*time.Second, func() bool {
+				_, total = titles(t, client, engine, "car")
+
+				return total == 16
+			}) {
+				t.Errorf("got %d of the 16 records", total)
+			}
+		})
+	}
+}
+
+// After a column is tagged, the index doesn't know it until search:index runs.
+func TestAnIndexThatLagsTheTagsIsntSeenAsFine(t *testing.T) {
+	t.Parallel()
+
+	for _, engine := range []string{"meilisearch", "typesense"} {
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+
+			prefix := "wheelhouse_test_" + uuid.New().String() + "_"
+			before := onIndex(t, engine, prefix, slimMemo{})
+			defer func() { before.Command("search:delete-index slimMemo").AssertSuccessful() }()
+			before.Command("search:index").AssertSuccessful()
+			body := "pasta"
+			if err := model.Create(before.Context(), &slimMemo{TeamID: 1, AuthorID: 1, Title: "Carbonara", Body: &body, PriceCurrency: "USD"}); err != nil {
+				t.Fatal(err)
+			}
+			if !within(t, 10*time.Second, func() bool {
+				held, err := records.Of[slimMemo]().Indexed(before.Context(), engine, []string{"title"})
+
+				return held && err == nil
+			}) {
+				t.Fatal("the record never reached the index")
+			}
+			after := onIndex(t, engine, prefix, memo{})
+
+			held, err := records.Of[memo]().Indexed(after.Context(), engine, []string{"title", "body"})
+
+			if held && err == nil {
+				t.Error("the probe says the index is fine")
 			}
 		})
 	}
