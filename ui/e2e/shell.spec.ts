@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectAccessible, shot, signIn, test } from './fixtures'
+import { expect, expectAccessible, settled, shot, signIn, test } from './fixtures'
 
 const products = { level: 1, name: 'Products' } as const
 const ended = 'Your session has ended.'
@@ -522,6 +522,8 @@ test('a long name beside the folded menu leaves its link free', async ({ page })
   await open(page)
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
   await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  // The menu is still folding, and a scroll or a move under the pointer hides a tooltip.
+  await settled(page)
   const links = page.getByRole('navigation', { name: 'Resources' }).getByRole('link')
   const tooltip = page.locator('[data-tooltip]')
   await links.first().hover()
