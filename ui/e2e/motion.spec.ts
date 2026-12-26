@@ -64,6 +64,32 @@ test('the filter panel moves in and out', async ({ page }) => {
   await expect.poll(times).toBeGreaterThan(before)
 })
 
+test('the views menu and the column picker move in and out', async ({ page }) => {
+  await watch(page)
+  await signIn(page, 'admin')
+  await page.goto('/admin/products')
+  const popups = [
+    [page.locator('button[data-views]'), page.getByRole('menu'), 'menu opacity'],
+    [page.getByRole('button', { name: 'Columns' }), page.getByRole('dialog', { name: 'Columns' }), 'dialog opacity'],
+  ] as const
+  for (const [button, popup, kind] of popups) {
+    // The first opening may still be waiting for the script.
+    await button.click()
+    await expect(popup).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(popup).toHaveCount(0)
+    const times = async () => (await moves(page)).filter((move) => move === kind).length
+    const before = await times()
+
+    await button.click()
+
+    await expect(popup).toBeVisible()
+    await expect.poll(times).toBeGreaterThan(before)
+    await page.keyboard.press('Escape')
+    await expect(popup).toHaveCount(0)
+  }
+})
+
 test('nothing moves for someone who asked for less motion', async ({ page, ownServer }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await watch(page)
@@ -106,6 +132,16 @@ test('nothing moves for someone who asked for less motion', async ({ page, ownSe
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Filters' })).toHaveCount(0)
+
+  await page.locator('button[data-views]').click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Save this view…' }).click()
+  await expect(page.getByRole('dialog', { name: 'Save this view' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Save this view' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Columns' }).click()
+  await expect(page.getByRole('dialog', { name: 'Columns' })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   expect(await moves(page)).toEqual([])
 })
