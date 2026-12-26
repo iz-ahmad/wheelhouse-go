@@ -4,7 +4,7 @@ An admin panel for [Laravel Go](https://go.laravel.com) applications.
 
 **Not ready for use.** wheelhouse-go is in early development: there is no release, and anything may change.
 
-So far it lists, creates, edits and deletes your models' records, within your own policies. See [resources](docs/resources.md).
+So far it lists, creates, edits and deletes your models' records, within your own policies. See [resources](docs/resources.md), [signing in](docs/sign-in.md) and the [commands](docs/commands.md).
 
 ## Requirements
 
