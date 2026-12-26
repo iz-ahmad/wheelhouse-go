@@ -138,6 +138,63 @@ Search looks in the `Searchable` columns, ignores case and takes up to 100 chara
 
 `Meta.Count` shows the number of records in the menu. `Meta.SkipTotal` lists pages without counting them, for very large tables.
 
+## Filters
+
+A list can be narrowed by the columns of its table, without any code:
+
+| Column | Filter |
+| --- | --- |
+| A string or number type with an `Options` method, or a badge with `Labels` | One or more of its values |
+| A bool | Yes or no |
+| A column of a relationship, such as `category.name` | One or more related records, when that model has a resource. Its policy decides which are offered |
+| A date, or a date and time | From one day to another |
+
+`Filters` chooses them yourself. It replaces the derived ones, and an empty list means none.
+
+```go
+func (Products) Filters() []filter.Filter {
+	return []filter.Filter{
+		filter.Select("status"),
+		filter.BelongsTo("category"),
+		filter.Boolean("active"),
+		filter.NumberRange("stock"),
+		filter.NumberRange("price").Currency("EUR"),
+		filter.DateRange("created_at"),
+	}
+}
+```
+
+- A number range is never derived, so write the ones people need.
+- Amounts are typed in whole units, so money needs its `Currency`. A money struct is matched in that currency only.
+- A select of a plain string needs `Options`, and `Labels` names its values.
+- A column the table doesn't show can be filtered, but a secret never can.
+
+In the API and the list's address, each value is `filter=name:value`, repeated: `filter=status:live&filter=stock:..5`. A range has two ends, either of which may be empty. A date and time range takes two RFC 3339 times, and the second isn't included. A filter or a value the list doesn't know is left out, so that an old link still opens, and the response says what was used. A request carries at most 100 values of 200 characters.
+
+A relationship filter matches only records its own resource shows the user, so it can't be used to find out what points at a hidden one.
+
+## Tabs
+
+`Tabs` splits a list into views of it. The first is the one the list opens on.
+
+```go
+func (Posts) Tabs() []tab.Tab {
+	return []tab.Tab{
+		tab.All(),
+		tab.Where("mine", func(ctx context.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
+			return q.WhereEq("author_id", auth.User[models.User](ctx).ID)
+		}),
+		tab.Where("free", func(_ context.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
+			return q.WhereEq("price_amount", 0)
+		}).Label("Free of charge").NoCount(),
+	}
+}
+```
+
+A tab's name is lowercase words with dashes, and is in the list's address. Its label comes from the name, or from `Label`. Each tab shows how many records it has among those the user may see, whatever the filters and search. `NoCount` leaves the number off a tab that is slow to count, and `Meta.SkipTotal` counts none. A list has at most 12 tabs.
+
+A tab is not a permission: it narrows what the policy's `Scope` allows and can't widen it, and anyone who may open the list may open every tab. Keep records from people with `Scope`.
+
 ## Say who may see what
 
 A policy uses your application's own abilities.
