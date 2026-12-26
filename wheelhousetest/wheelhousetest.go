@@ -9,6 +9,8 @@
 package wheelhousetest
 
 import (
+	"database/sql/driver"
+	"encoding"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -332,8 +334,8 @@ func (p *Panel) inputs(inputs map[string]*string, values Values) map[string]*str
 	for name, value := range values {
 		text, ok := written(value)
 		if !ok {
-			if _, is := value.(time.Time); is {
-				p.t.Fatalf("the value of %q is a time.Time: write the date as text, such as \"2006-01-02\"", name)
+			if _, is := dereferenced(value).(time.Time); is {
+				p.t.Fatalf("the value of %q is a time.Time: write it as text, \"2006-01-02\" for a date or \"2006-01-02T15:04:05Z\" for a date and time", name)
 			}
 			p.t.Fatalf("the value of %q is a %T: use a string, a boolean, an integer, a fmt.Stringer or nil", name, value)
 		}
@@ -346,40 +348,83 @@ func (p *Panel) inputs(inputs map[string]*string, values Values) map[string]*str
 func (p *Panel) key(key any) string {
 	p.t.Helper()
 	text, ok := written(key)
-	if !ok || text == nil {
-		p.t.Fatalf("pass the record's key, not a %T", key)
+	// A struct that only describes itself, such as a model passed for its ID,
+	// would name no record and read as hidden. So would the key of one that was
+	// never saved.
+	if !ok || text == nil || *text == "" || *text == "0" || onlyDescribed(dereferenced(key)) {
+		p.t.Fatalf("pass the key of a saved record, such as post.ID, not %T(%v)", key, dereferenced(key))
 	}
 
 	return *text
 }
 
-// written is a value as a form sends it, nil for an empty field.
+// written is a value as the panel writes it, and so as a form sends it back:
+// nil for an empty field.
 func written(value any) (*string, bool) {
-	switch v := value.(type) {
+	var text string
+	switch v := dereferenced(value).(type) {
 	case nil:
 		return nil, true
 	case time.Time:
 		return nil, false
-	case fmt.Stringer:
-		text := v.String()
+	case encoding.TextMarshaler:
+		marshaled, err := v.MarshalText()
+		if err != nil {
+			return nil, false
+		}
+		text = string(marshaled)
+	case driver.Valuer:
+		stored, err := v.Value()
+		if err != nil {
+			return nil, false
+		}
+		if bytes, is := stored.([]byte); is {
+			stored = string(bytes)
+		}
 
-		return &text, true
-	}
-	var text string
-	switch v := reflect.ValueOf(value); {
-	case v.Kind() == reflect.String:
-		text = v.String()
-	case v.Kind() == reflect.Bool:
-		text = strconv.FormatBool(v.Bool())
-	case v.CanInt():
-		text = strconv.FormatInt(v.Int(), 10)
-	case v.CanUint():
-		text = strconv.FormatUint(v.Uint(), 10)
+		return written(stored)
 	default:
-		return nil, false
+		switch r := reflect.ValueOf(v); {
+		case r.Kind() == reflect.String:
+			text = r.String()
+		case r.Kind() == reflect.Bool:
+			text = strconv.FormatBool(r.Bool())
+		case r.CanInt():
+			text = strconv.FormatInt(r.Int(), 10)
+		case r.CanUint():
+			text = strconv.FormatUint(r.Uint(), 10)
+		default:
+			described, is := v.(fmt.Stringer)
+			if !is {
+				return nil, false
+			}
+			text = described.String()
+		}
 	}
 
 	return &text, true
+}
+
+// dereferenced is what a pointer leads to, nil for a nil one.
+func dereferenced(value any) any {
+	v := reflect.ValueOf(value)
+	for v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	if !v.IsValid() {
+		return nil
+	}
+
+	return v.Interface()
+}
+
+func onlyDescribed(value any) bool {
+	switch value.(type) {
+	case encoding.TextMarshaler, driver.Valuer:
+		return false
+	}
+
+	return reflect.ValueOf(value).Kind() == reflect.Struct
 }
 
 func decode[T any](p *Panel, res *webtest.Response) T {
