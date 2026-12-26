@@ -52,6 +52,9 @@ type Screen struct {
 	derivedForm  *spec.Node
 
 	allowAll bool
+	// Engine is "meilisearch", "typesense" or "" for our own search.
+	Engine         string
+	NoGlobalSearch bool
 }
 
 // Catalog is what the test kit may ask an application's panel.
@@ -111,6 +114,8 @@ func (s *Screen) LeftOut() []Omission {
 type Options struct {
 	UserType reflect.Type
 	AllowAll bool
+	// SearchEngine is the application's config.Search.Engine.
+	SearchEngine string
 }
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -150,6 +155,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		b.checkMethods()
 
 		s := b.screen()
+		b.engine(s, opts.SearchEngine)
 		switch first, taken := slugs[s.Slug]; {
 		case slices.Contains(reserved, s.Slug):
 			b.add(fmt.Sprintf("the slug %q is the panel's own.", s.Slug), "Set another in Meta.")
