@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures'
+import type { Locator, Page } from '@playwright/test'
+import { expect, settled, signIn, test } from './fixtures'
 
 const mobile = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
 const user = (page: Page) => page.getByRole('button', { name: /Ada Admin/ })
@@ -173,4 +173,204 @@ test('what slides starts from the reading side', async ({ page }) => {
     })
     expect(from).not.toMatch(/^-/)
   }
+})
+
+// The transitions that started, by what they belong to. A popup is taken away as
+// its last one finishes, before the end of it can be heard.
+async function watchRuns(page: Page) {
+  await page.addInitScript(() => {
+    const runs: string[] = []
+    Object.assign(window, { runs })
+    document.addEventListener(
+      'transitionrun',
+      (event) => {
+        const target = event.target as Element
+        const owner = target.closest('[data-notice], [data-tooltip], [role], dialog')
+        const kind = owner?.matches('[data-notice]')
+          ? 'notice'
+          : owner?.matches('[data-tooltip]')
+            ? 'tooltip'
+            : (owner?.getAttribute('role') ?? (owner ?? target).tagName.toLowerCase())
+        if ((owner ?? target) === target) runs.push(`${kind} ${event.propertyName}`)
+      },
+      true,
+    )
+  })
+}
+const started = (page: Page, what: string) => () =>
+  page.evaluate((wanted) => (window as unknown as { runs: string[] }).runs.filter((run) => run === wanted).length, what)
+
+// Holds a part's script back until the returned function is called.
+async function holdScript(page: Page, name: string) {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`**/assets/${name}-*.js`, async (route) => {
+    await gate
+    await route.continue()
+  })
+
+  return release
+}
+
+async function openProduct(page: Page, server: string) {
+  await watchRuns(page)
+  await signIn(page, 'admin', server)
+  await page.goto(`${server}/admin/products/1`)
+  await expect(page.getByRole('textbox', { name: /^Name/ })).toBeVisible()
+}
+
+const openServer = () => process.env.E2E_OPEN_URL as string
+
+// Moves in when it opens, and out before it is gone.
+async function movesInAndOut(page: Page, what: string, popup: Locator, close: () => Promise<void>) {
+  await expect(popup).toBeVisible()
+  await expect.poll(started(page, what)).toBe(1)
+  await close()
+  await expect(popup).toHaveCount(0)
+  expect(await started(page, what)()).toBe(2)
+}
+
+test('the delete question moves in and out', async ({ page }) => {
+  await openProduct(page, openServer())
+  await page.getByRole('button', { name: 'Delete' }).click()
+
+  await movesInAndOut(page, 'alertdialog opacity', page.getByRole('alertdialog'), () =>
+    page.getByRole('button', { name: 'Cancel' }).click(),
+  )
+})
+
+test('the question before leaving moves in the first time', async ({ page }) => {
+  await openProduct(page, openServer())
+  await page.getByRole('textbox', { name: /^Name/ }).fill('Not saved')
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Products' }).click()
+
+  await movesInAndOut(page, 'alertdialog opacity', page.getByRole('alertdialog'), () =>
+    page.getByRole('button', { name: 'Stay' }).click(),
+  )
+})
+
+test('the question about two people’s changes moves in and out', async ({ page, ownServer, browser, problems }) => {
+  problems.allowConsole(/status of 409/)
+  const other = await (await browser.newContext()).newPage()
+  await openProduct(page, ownServer)
+  await openProduct(other, ownServer)
+  await other.getByRole('textbox', { name: /^Name/ }).fill('Theirs')
+  await other.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(other.getByText('Changes saved.')).toBeVisible()
+  await other.context().close()
+  await page.getByRole('textbox', { name: /^Name/ }).fill('Mine')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  const question = page.getByRole('alertdialog')
+
+  await movesInAndOut(page, 'alertdialog opacity', question, () => question.getByRole('button', { name: 'Cancel' }).click())
+})
+
+test('a menu opened before its script arrives still moves in', async ({ page }) => {
+  const release = await holdScript(page, 'UserMenu')
+  await openProduct(page, openServer())
+  await user(page).click()
+  release()
+
+  await expect(menu(page)).toBeVisible()
+
+  await expect.poll(started(page, 'menu opacity')).toBe(1)
+})
+
+test('a picker opened before its script arrives still moves in', async ({ page }) => {
+  const release = await holdScript(page, 'Picker')
+  await openProduct(page, openServer())
+  await page.getByRole('combobox', { name: /^Category/ }).click()
+  release()
+
+  await expect(page.getByRole('option', { name: 'Kitchen' })).toBeVisible()
+
+  await expect.poll(started(page, 'dialog opacity')).toBe(1)
+})
+
+test('a drawer opened before its script arrives still moves in', async ({ page }) => {
+  test.skip(!mobile(page), 'large screens have a sidebar')
+  const release = await holdScript(page, 'Drawer')
+  await openProduct(page, openServer())
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  release()
+
+  await movesInAndOut(page, 'dialog translate', page.getByRole('dialog'), () =>
+    page.getByRole('button', { name: 'Close menu' }).click(),
+  )
+})
+
+test('a tooltip fades in and out', async ({ page }) => {
+  test.skip(mobile(page), 'touch has no tooltip')
+  await watchRuns(page)
+  await signIn(page, 'admin', openServer())
+  await page.goto(`${openServer()}/admin/products`)
+  const tooltip = page.locator('[data-tooltip]')
+  await page.getByRole('button', { name: '2 hours ago' }).first().hover()
+  await expect(tooltip).toBeVisible()
+  await expect.poll(started(page, 'tooltip opacity')).toBe(1)
+  // Left while it is still unseen, it would have nothing to fade from.
+  await expect(tooltip).toHaveCSS('opacity', '1')
+
+  await page.mouse.move(2, 400)
+
+  await expect.poll(started(page, 'tooltip opacity')).toBe(2)
+  await expect(tooltip).toBeHidden()
+})
+
+test('the cover for a lost session fades in and out', async ({ page, ownServer, context, problems }) => {
+  problems.allowConsole(/status of 401/)
+  await openProduct(page, ownServer)
+  await page.getByRole('textbox', { name: /^Name/ }).fill('Kept words')
+  await context.clearCookies()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const cover = page.locator('dialog')
+  await expect(cover).toBeVisible()
+  await expect.poll(started(page, 'dialog opacity')).toBe(1)
+  await signIn(page, 'admin', ownServer)
+
+  await page.getByRole('button', { name: 'Continue' }).click()
+
+  await expect(cover).toHaveCount(0)
+  expect(await started(page, 'dialog opacity')()).toBe(2)
+})
+
+test('the delete question fades out before the list replaces it', async ({ page, ownServer }) => {
+  await openProduct(page, ownServer)
+  await page.getByRole('button', { name: 'Delete' }).click()
+  const question = page.getByRole('alertdialog')
+  await expect.poll(started(page, 'alertdialog opacity')).toBe(1)
+
+  await question.getByRole('button', { name: 'Delete' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
+  await expect(page.getByText('Product deleted.')).toBeVisible()
+  expect(await started(page, 'alertdialog opacity')()).toBe(2)
+})
+
+test('the open list of a select moves in and out', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'other browsers draw or close their list themselves')
+  await openProduct(page, openServer())
+  const status = page.getByRole('combobox', { name: 'Status' })
+  // The list sends no events of its own, so its opacity is read frame by frame.
+  await status.evaluate((select) => {
+    const seen: number[] = []
+    Object.assign(window, { seen })
+    const look = () => {
+      seen.push(Number(getComputedStyle(select, '::picker(select)').opacity))
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  const halfway = () =>
+    page.evaluate(() => (window as unknown as { seen: number[] }).seen.splice(0).filter((one) => one > 0 && one < 1).length)
+
+  await status.click()
+  await expect(page.getByRole('option', { name: 'Draft' })).toBeVisible()
+  await settled(page)
+  expect(await halfway()).toBeGreaterThan(0)
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('option', { name: 'Draft' })).toBeHidden()
+
+  expect(await halfway()).toBeGreaterThan(0)
 })
