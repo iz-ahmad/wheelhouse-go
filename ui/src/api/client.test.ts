@@ -172,3 +172,69 @@ describe('a request the panel gave up on', () => {
     await expect(asked).rejects.not.toBeInstanceOf(ApiError)
   })
 })
+
+describe('api writes', () => {
+  const sent = () => fetched.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }]
+
+  it('posts JSON and answers with what was made', async () => {
+    answer(201, '{"key":"7"}')
+
+    await expect(api.post('/resources/{resource}/records', { name: 'Saw' }, { params: { resource: 'products' } })).resolves.toEqual({ key: '7' })
+
+    const [url, init] = sent()
+    expect(url).toBe('/admin/api/v1/resources/products/records')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe('{"name":"Saw"}')
+    expect(init.headers['X-CSRF-TOKEN']).toBe('first')
+  })
+
+  it('answers a save with the record', async () => {
+    answer(200, '{"key":"a/b"}')
+
+    await expect(
+      api.put('/resources/{resource}/records/{key}', {}, { params: { resource: 'codes', key: 'a/b' } }),
+    ).resolves.toEqual({ key: 'a/b' })
+    expect(sent()[0]).toBe('/admin/api/v1/resources/codes/records/a%2Fb')
+  })
+
+  it('deletes, with no answer to read', async () => {
+    fetched.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await expect(api.delete('/resources/{resource}/records/{key}', { params: { resource: 'products', key: '1' } })).resolves.toBeUndefined()
+    expect(sent()[1].method).toBe('DELETE')
+  })
+
+  it('asks only to check the named inputs', async () => {
+    fetched.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await api.post('/resources/{resource}/records', {}, { params: { resource: 'products' }, validateOnly: 'name' })
+
+    expect(sent()[1].headers).toMatchObject({ Precognition: 'true', 'Precognition-Validate-Only': 'name' })
+  })
+
+  it('keeps the field errors of a refusal', async () => {
+    answer(422, '{"message":"Taken.","errors":{"name":["Taken."]}}')
+
+    await expect(api.post('/resources/{resource}/records', {}, { params: { resource: 'products' } })).rejects.toMatchObject({
+      status: 422,
+      errors: { name: ['Taken.'] },
+    })
+  })
+})
+
+describe('api refusals that carry more', () => {
+  it('keeps the current record of a conflict', async () => {
+    answer(409, '{"message":"Changed.","current":{"key":"1","version":"v2"}}')
+
+    await expect(api.put('/resources/{resource}/records/{key}', {}, { params: { resource: 'products', key: '1' } })).rejects.toMatchObject({
+      status: 409,
+      body: { current: { key: '1', version: 'v2' } },
+    })
+  })
+
+  it('takes a stale token for an ended session', async () => {
+    fetched.mockResolvedValueOnce(new Response('{"message":"CSRF token mismatch."}', { status: 403, headers: { 'X-CSRF-Error': 'token-mismatch' } }))
+
+    await expect(api.delete('/resources/{resource}/records/{key}', { params: { resource: 'products', key: '1' } })).rejects.toMatchObject({ status: 419 })
+  })
+})

@@ -13,7 +13,11 @@ type Suppliers struct{ resource.Base[models.Supplier] }
 
 func (Suppliers) Policy() policy.Policy {
 	return policy.For[models.User, models.Supplier]{
-		ViewAny:    policies.ViewAnySupplier,
+		ViewAny:    policies.Admins,
+		View:       policies.Any[models.Supplier](policies.Admins),
+		Create:     policies.Admins,
+		Update:     policies.Any[models.Supplier](policies.Admins),
+		Delete:     policies.Any[models.Supplier](policies.Admins),
 		AllRecords: true,
 	}
 }

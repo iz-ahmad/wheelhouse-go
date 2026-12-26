@@ -1,8 +1,9 @@
 import { Menu } from '@base-ui/react/menu'
 import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
+import type { Ref } from 'react'
 import type { Meta, Preferences } from '../api/queries'
 import { m } from '../messages'
-import { buttonClass } from '../ui/Button'
+import { UserFace, userButtonClass } from './UserButton'
 
 const themes = [
   { value: 'system', label: 'themeSystem', icon: MonitorIcon },
@@ -10,23 +11,22 @@ const themes = [
   { value: 'dark', label: 'themeDark', icon: MoonIcon },
 ] as const
 
-interface Props {
+export interface UserMenuProps {
+  defaultOpen: boolean
+  triggerRef: Ref<HTMLButtonElement>
   user: Meta['user']
   theme: Preferences['theme']
   onTheme: (theme: Preferences['theme']) => void
   notSaved: boolean
 }
 
-export function UserMenu({ user, theme, onTheme, notSaved }: Props) {
+export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved }: UserMenuProps) {
   const name = user.name || user.email
 
   return (
-    <Menu.Root>
-      <Menu.Trigger className={buttonClass('quiet')}>
-        <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-sunken text-xs font-semibold">
-          {initials(name)}
-        </span>
-        <span className="max-w-40 truncate max-sm:sr-only">{name}</span>
+    <Menu.Root defaultOpen={defaultOpen}>
+      <Menu.Trigger ref={triggerRef} className={userButtonClass}>
+        <UserFace user={user} />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-20">
@@ -61,12 +61,4 @@ export function UserMenu({ user, theme, onTheme, notSaved }: Props) {
       </Menu.Portal>
     </Menu.Root>
   )
-}
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0]?.toUpperCase() ?? '')
-    .join('')
 }

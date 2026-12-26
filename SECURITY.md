@@ -51,9 +51,15 @@ Every secure default is listed here with the test that proves it.
 | A record picker offers and takes only what the related policy allows, and a hidden link isn't named | `TestOptionsOfferWhatTheUserMaySee`, `TestOptionsOfAResourceTheUserMayNotSeeAreRefused`, `TestAnInvisibleLinkIsKeptAndNotNamed` |
 | A live check writes and locks nothing | `TestALiveCheckWritesAndLocksNothing` |
 | No record, form, conflict or validation response holds a secret | `TestNoRecordResponseHoldsASecret` |
+| A draft is offered only to the user who typed it, on the same panel, resource and record | `ui/e2e/drafts.spec.ts`, "another user isn’t offered it"; `ui/src/form/draft.test.ts` |
+| A resource with `NoDrafts` keeps nothing in the browser | `ui/e2e/drafts.spec.ts`, "a resource without drafts stores nothing" |
+| A session that ends while editing covers the form | `ui/e2e/record.spec.ts`, "another user signing in doesn’t see the form" |
+| A tab left open reloads when someone else has signed in since | `ui/e2e/inflight.spec.ts`, "another user signing in replaces the page on focus", "a user who may not open the panel replaces the page too" |
 
 ## What the application has to keep true
 
 Secrets are recognized only by their column and field names, and by `crypt.Encrypted`. Tag a secret with an unusual name `json:"-"`, and don't name it in `Table` or `Only`.
+
+Drafts of unsaved forms stay in the browser's `localStorage`, unencrypted, until the record is saved or a week has passed, and signing out doesn't remove them. Set `Meta.NoDrafts` where a form holds what shouldn't stay on a device, such as on shared computers.
 
 The panel signs in users of the type given to `wheelhouse.New`. Don't sign in a second user type by session anywhere in the application, a route group included: the session holds only an ID, so that type's user would open the panel as whoever has the same ID.

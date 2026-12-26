@@ -6,7 +6,7 @@ import type { PanelConfig } from '../config'
 import { formatNumber } from '../list/format'
 import { m } from '../messages'
 import { Icon } from '../ui/Icon'
-import { samePath } from './path'
+import { samePath, within } from './path'
 
 export function Brand({ config, collapsed, onNavigate }: { config: PanelConfig; collapsed?: boolean; onNavigate?: (to: string) => void }) {
   return (
@@ -78,12 +78,13 @@ export function Menu({ items, ...props }: Props) {
 
 function Item({ item, counts, locale, collapsed, onNavigate }: Omit<Props, 'items'> & { item: NavigationItem }) {
   const [location] = useLocation()
-  const current = samePath(location, `/${item.slug}`)
+  const here = samePath(location, `/${item.slug}`)
+  const current = here || within(location, `/${item.slug}`)
   const count = item.count ? counts[item.slug] : undefined
   const link = (
     <Link
       href={`/${item.slug}`}
-      aria-current={current ? 'page' : undefined}
+      aria-current={here ? 'page' : current ? 'true' : undefined}
       onClick={() => onNavigate?.(`/${item.slug}`)}
       className={`relative flex min-h-8 items-center gap-2 rounded-md px-2 ${
         current ? 'bg-sunken font-semibold before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full before:bg-accent' : 'hover:bg-sunken'

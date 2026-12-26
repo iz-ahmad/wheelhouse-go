@@ -1,5 +1,9 @@
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
+import { environment, freePort, serve } from './server'
 
 export interface Problems {
   /** Lets console errors that match pattern pass: the ones a test causes. */
@@ -8,7 +12,21 @@ export interface Problems {
   violations: string[]
 }
 
-export const test = base.extend<{ problems: Problems }>({
+export const test = base.extend<{ problems: Problems; ownServer: string }>({
+  // A server over its own copy of the seeded database, for a test that writes.
+  // oxlint-disable-next-line no-empty-pattern
+  ownServer: async ({}, use) => {
+    const directory = mkdtempSync(join(tmpdir(), 'wheelhouse-own-'))
+    const database = join(directory, 'database.sqlite')
+    cpSync(process.env.E2E_TEMPLATE as string, database)
+    const port = await freePort()
+    const server = await serve(process.env.E2E_BINARY as string, port, environment(database, port), directory)
+
+    await use(server.url)
+
+    await server.stop()
+    rmSync(directory, { recursive: true, force: true })
+  },
   // Playwright requires the empty pattern.
   // oxlint-disable-next-line no-empty-pattern
   baseURL: async ({}, use) => use(process.env.E2E_OPEN_URL),

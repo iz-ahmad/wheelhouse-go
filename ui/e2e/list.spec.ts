@@ -250,10 +250,11 @@ test('the list works from the keyboard', async ({ page, browserName }) => {
   }
 
   await searchBox(page).focus()
+  await tabTo(page.getByRole('region', { name: 'Products' }))
   await tabTo(header(page, 'Name').getByRole('button'))
   await page.keyboard.press('Enter')
   await expect(header(page, 'Name')).toHaveAttribute('aria-sort', 'ascending')
-  await tabTo(page.getByRole('region', { name: 'Products' }))
+  await tabTo(rows(page).first().getByRole('link'))
   await tabTo(page.getByRole('button', { name: 'Next' }))
   await page.keyboard.press('Enter')
   await expect(count(page)).toHaveText('26–50 of 128')

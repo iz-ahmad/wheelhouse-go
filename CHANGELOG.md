@@ -20,15 +20,17 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Screens derived from a model (`resource.Of`), trimmed with `Except` and `Only`, or written with `Meta`, `Table` and `Policy`, and checked at startup. See `docs/resources.md`.
 - List columns (`column`), and policies over the application's own abilities (`policy.For`).
 - `column.Money(…).Cents()` for amounts stored as `number.Cents` reads them.
-- Forms (`field`, `layout`, `cond`), written or derived from the model and checked at startup. The panel doesn't show them yet.
+- Forms (`field`, `layout`, `cond`), written or derived from the model and checked at startup.
 - `View`, `Create`, `Update` and `Delete` abilities on policies, and `resource.Meta`'s `Singular` and `NoDrafts`.
-- The record API: a resource's form, reading, creating, saving and deleting a record, live validation, and the records a relationship may point at. The panel's pages don't use it yet.
+- The record API: a resource's form, reading, creating, saving and deleting a record, live validation, and the records a relationship may point at.
 - The list API: a resource's columns and records, searched, sorted and paged within the policy's scope, with counts for the menu.
 - The user's theme and sidebar choice, kept in a cookie.
 - `Config.Brand` takes an accent color, logos and a favicon.
 - The page knows the chosen theme and the text's direction, and the interface's text can be translated in the application's `lang` files.
 - The panel's screens: a sidebar with groups and counts, a drawer on small screens, a user menu with light, dark and system themes, and a list of each resource with search, sorting and paging.
-- A size budget for the script the list loads, checked in CI.
+- A size budget for the script the list and the form load, checked in CI.
+- Pages to create, read, edit and delete records: errors by their fields and live checks, a picker for related records, conflicts with another person's save, a question before leaving, and a form that survives an ended session.
+- Unsaved changes are kept in the browser for a week and offered when the form opens again, unless a resource sets `NoDrafts`.
 
 ### Changed
 

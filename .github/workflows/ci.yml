@@ -224,6 +224,7 @@ jobs:
           path: |
             ui/test-results/
             ui/playwright-report/
+            ui/e2e/snapshots/
           retention-days: 7
 
   apidiff:

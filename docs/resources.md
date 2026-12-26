@@ -122,7 +122,13 @@ When a record is saved, only what changed is checked and written, so an old valu
 
 A column the form doesn't offer may still need a value for a new record. If a column that isn't text, or that points at another record, such as `team_id`, is left out, can't be null and has no default, creating is off for that resource and the log says which. A derived form counts other text columns too. Offer the column, tag it `db:",default"`, or fill it in a `Creating` hook.
 
-`Meta.Singular` names one record, as in "New product". `Meta.NoDrafts` keeps what is typed into the resource's forms out of the browser's storage.
+`Meta.Singular` names one record, as in "New product".
+
+## Editing a record
+
+The list links its first column to the record, and "New …" opens an empty form. A user without `Update` reads the record; `Delete` adds a button that asks first. When someone else saved the record in the meantime, changes to different fields are joined, and the user chooses where both changed the same one. Leaving a changed form asks, and a session that ends keeps the form until the same user signs in again.
+
+What is typed is also kept in the browser's `localStorage` a second after the last change, and offered the next time the form opens: "Restore" or "Discard". A draft holds only the changed fields, what they held before, and the names of records picked in them. It is removed when the record is saved or deleted, and after a week. It isn't encrypted and signing out doesn't remove it, so set `Meta.NoDrafts` for forms that shouldn't stay on a device.
 
 ## The list
 

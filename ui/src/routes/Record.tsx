@@ -1,0 +1,156 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Trash2Icon } from 'lucide-react'
+import { useState } from 'react'
+import { useLocation } from 'wouter'
+import { ApiError } from '../api/client'
+import { type NavigationItem, useCheck, useDelete, useFormSchema, useRecord, useSave } from '../api/queries'
+import { browserStorage, removeDraft } from '../form/draft'
+import { FormView, recordBase } from '../form/FormView'
+import { ReadView } from '../form/ReadView'
+import { m } from '../messages'
+import { useCrumb, useDraftKey, useHeading, useStillHere } from '../shell/context'
+import { useNotice } from '../shell/Notices'
+import { useOnDemand } from '../shell/onDemand'
+import { release } from '../shell/unsaved'
+import { Button, buttonClass } from '../ui/Button'
+import { State } from '../ui/State'
+import { NotFound } from './NotFound'
+
+const loadConfirm = () => import('../ui/Confirm')
+
+interface Props {
+  slug: string
+  recordKey: string
+  items: NavigationItem[]
+  locale: string
+}
+
+export default function RecordPage({ slug, recordKey, items, locale }: Props) {
+  const [dirty, setDirty] = useState(false)
+  const form = useFormSchema(slug)
+  const record = useRecord(slug, recordKey, dirty)
+  const save = useSave(slug, recordKey)
+  const check = useCheck(slug, recordKey)
+  const notice = useNotice()
+  const here = useStillHere()
+  const draftKey = useDraftKey(form.data?.drafts, slug, recordKey)
+  const [, navigate] = useLocation()
+  const queries = useQueryClient()
+  const remove = useDelete(slug, recordKey)
+  const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
+  // Undefined until first asked for, so that closing can hand focus back.
+  const [asking, setAsking] = useState<boolean>()
+
+  const failure = record.error ?? form.error
+  const status = failure instanceof ApiError ? failure.status : 0
+  const label = items.find((item) => item.slug === slug)?.label ?? slug
+  // Named only once its heading is on the page to take focus.
+  const loaded = record.data && form.data ? record.data.title : undefined
+  const title = status === 404 ? undefined : status === 403 ? m('denied', { name: label }) : loaded
+  const heading = useHeading(title)
+  useCrumb(status === 403 ? undefined : title)
+
+  if (status === 404) {
+    return <NotFound />
+  }
+  if (status === 403) {
+    return <State kind="denied" as="h1" headingRef={heading} title={title ?? ''} hint={m('deniedHint')} />
+  }
+  // What is on screen outlasts a server that can't answer for a while.
+  if (!record.data || !form.data) {
+    return failure ? (
+      <State
+        kind="error"
+        title={m('recordFailed')}
+        hint={failure.message}
+        action={<Button onClick={() => void Promise.all([record.refetch(), form.refetch()])}>{m('retry')}</Button>}
+      />
+    ) : (
+      <output>{m('loading')}</output>
+    )
+  }
+
+  const { singular } = form.data
+  const destroy = async () => {
+    if (remove.isPending) {
+      return
+    }
+    try {
+      await remove.mutateAsync()
+    } catch {
+      // The dialog shows why.
+      return
+    }
+    const storage = browserStorage()
+    if (draftKey && storage) removeDraft(storage, draftKey)
+    // Someone who has moved on stays where they are.
+    if (here()) {
+      release()
+      navigate(`/${slug}`)
+    }
+    notice(m('deleted', { name: singular }))
+    queries.removeQueries({ queryKey: ['record', slug, recordKey] })
+  }
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 grow text-xl font-semibold wrap-anywhere">
+          {record.data.title}
+        </h1>
+        {record.data.can_delete && (
+          <button
+            type="button"
+            className={`${buttonClass()} text-danger`}
+            onPointerEnter={() => void fetchConfirm()}
+            onFocus={() => void fetchConfirm()}
+            onClick={() => {
+              remove.reset()
+              setAsking(true)
+              void fetchConfirm().then((arrived) => arrived || setAsking(undefined))
+            }}
+          >
+            <Trash2Icon aria-hidden="true" className="size-4" />
+            {m('delete')}
+          </button>
+        )}
+      </div>
+      {form.data.fields.length === 0 ? (
+        <State kind="empty" title={m('noForm')} />
+      ) : record.data.can_update ? (
+        <FormView
+          slug={slug}
+          draftKey={draftKey}
+          form={form.data}
+          record={record.data}
+          listHref={`/${slug}`}
+          locale={locale}
+          check={check}
+          onDirty={setDirty}
+          save={async (values) => {
+            const saved = await save.mutateAsync(values)
+            notice(m('saved'))
+
+            return recordBase(saved)
+          }}
+        />
+      ) : (
+        <ReadView form={form.data} record={record.data} locale={locale} />
+      )}
+      {asking !== undefined && Confirm && (
+        <Confirm
+          open={asking}
+          title={m('deleteTitle', { name: record.data.title })}
+          hint={m('deleteHint')}
+          cancel={m('cancel')}
+          confirm={m('delete')}
+          danger
+          busy={remove.isPending}
+          failure={remove.error?.message}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => void destroy()}
+        />
+      )}
+    </div>
+  )
+}

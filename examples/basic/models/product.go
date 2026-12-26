@@ -3,7 +3,9 @@ package models
 import (
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 )
 
 // ProductStatus is where a product is in its life.
@@ -30,7 +32,11 @@ type Product struct {
 	Status     *ProductStatus
 	Price      Money `db:",embed"`
 	Stock      *int
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Category   *Category `model:"belongs_to"`
+	// Weight is in kilograms.
+	Weight      *numeric.Decimal
+	RestockedAt *time.Time
+	AvailableOn *date.Date
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Category    *Category `model:"belongs_to"`
 }

@@ -5,7 +5,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-mapfile -t modules < <(find . -name go.mod -not -path '*/node_modules/*' -printf '%h\n' | sort)
+# ui/e2e/snapshots is a module only so that its images stay out of this one.
+mapfile -t modules < <(find . -name go.mod -not -path '*/node_modules/*' -not -path './ui/e2e/snapshots/*' -printf '%h\n' | sort)
 for module in "${modules[@]}"; do
   echo "== $module"
   (cd "$module" && "$@")

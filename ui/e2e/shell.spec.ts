@@ -388,3 +388,72 @@ test('without JavaScript the page says only that it is needed', async ({ browser
   expect((await page.locator('body').innerText()).trim()).toBe('Turn on JavaScript to use this panel.')
   await context.close()
 })
+
+test('the menu opens on the first press, on a slow connection', async ({ page }) => {
+  await signIn(page, 'admin')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/assets/UserMenu-*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', products)).toBeVisible()
+
+  const button = page.getByRole('button', { name: /Ada Admin/ })
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  release()
+
+  await expect(page.getByRole('menu')).toContainText('admin@example.com')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(button).toBeFocused()
+})
+
+test('a button keeps the focus when its script arrives', async ({ page }) => {
+  await signIn(page, 'admin')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/assets/UserMenu-*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  const button = page.getByRole('button', { name: /Ada Admin/ })
+  await button.focus()
+  const arrived = page.waitForResponse('**/assets/UserMenu-*.js')
+
+  release()
+  await arrived
+
+  await expect(button).toHaveAttribute('aria-haspopup', 'menu')
+  await expect(button).toBeFocused()
+})
+
+test('a drawer that fails to load can be tried again', async ({ page, problems }) => {
+  problems.allowConsole(brokenScript)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await signIn(page, 'admin')
+  let broken = true
+  let tries = 0
+  await page.route('**/assets/Drawer-*.js*', (route) => {
+    tries++
+    return broken ? route.abort() : route.continue()
+  })
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  const trigger = page.getByRole('button', { name: 'Open menu' })
+  await trigger.click()
+  await expect.poll(() => tries).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('heading', products)).toBeVisible()
+
+  broken = false
+  await trigger.click()
+
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible()
+})

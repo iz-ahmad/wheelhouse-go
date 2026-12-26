@@ -1,0 +1,83 @@
+import { m } from '../messages'
+import { BelongsTo, type Option, type Related } from './fields/BelongsTo'
+import type { ControlProps } from './fields/control'
+import { DateTime } from './fields/DateTime'
+import { Money } from './fields/Money'
+import { NumberInput } from './fields/Number'
+import { Select } from './fields/Select'
+import { Text } from './fields/Text'
+import { offersNotSet, Toggle } from './fields/Toggle'
+import { inputNames } from './state'
+
+type Props = ControlProps & {
+  creating: boolean
+  slug: string
+  /** What is known of the record a relationship points at. */
+  related: Related | undefined
+  onPick: (option: Option | null) => void
+}
+
+function Control(props: Props) {
+  switch (props.field.kind) {
+    case 'number':
+    case 'decimal':
+      return <NumberInput {...props} />
+    case 'money':
+      return <Money {...props} />
+    case 'belongs_to':
+      return <BelongsTo {...props} />
+    case 'select':
+      return <Select {...props} />
+    case 'toggle':
+      return <Toggle {...props} />
+    case 'date':
+    case 'datetime':
+      return <DateTime {...props} />
+    default:
+      return <Text {...props} />
+  }
+}
+
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** One field: its label, its input, what helps to fill it and what is wrong with it. */
+export function Field(props: Omit<Props, 'describedBy'>) {
+  const { field, id, errorOf, creating } = props
+  const help = [field.help, field.kind === 'datetime' ? m('timeZone', { zone: zone() }) : ''].filter(Boolean).join(' ')
+  const errors = inputNames(field).flatMap((name) => errorOf(name) ?? [])
+  const describedBy = [help && `${id}-help`, errors.length > 0 && `${id}-error`].filter(Boolean).join(' ') || undefined
+  const checkbox = field.kind === 'toggle' && !offersNotSet(field, creating)
+  const label = (
+    <label id={`${id}-label`} htmlFor={id} className="font-medium wrap-anywhere">
+      {field.label}
+      {field.required && <span className="font-normal text-muted"> {m('required')}</span>}
+    </label>
+  )
+  const control = <Control {...props} describedBy={describedBy} />
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {checkbox ? (
+        <div className="flex min-h-8 items-center gap-2">
+          {control}
+          {label}
+        </div>
+      ) : (
+        <>
+          {label}
+          {control}
+        </>
+      )}
+      {help && (
+        <p id={`${id}-help`} className="text-xs text-muted wrap-anywhere">
+          {help}
+        </p>
+      )}
+      {errors.length > 0 && (
+        <p id={`${id}-error`} className="text-danger wrap-anywhere">
+          {errors.join(' ')}
+        </p>
+      )}
+    </div>
+  )
+}

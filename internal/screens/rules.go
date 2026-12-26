@@ -419,8 +419,8 @@ func (s *Screen) untouched(input map[string]any, sub submission, hidden []string
 		}
 		// An amount and its currency are one value.
 		names := []string{f.Name}
-		if f.Kind == spec.MoneyField && f.Currency != nil {
-			names = append(names, currencyName(f))
+		if name := f.CurrencyInput(); name != "" {
+			names = append(names, name)
 		}
 		if !slices.ContainsFunc(names, func(name string) bool { return !same(sub, name, sent(input[name])) }) {
 			for _, name := range names {

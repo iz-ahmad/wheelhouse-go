@@ -44,6 +44,7 @@ func formField(r *web.Request, f screens.Field) api.FormField {
 		BlankOnNew:  toggle && !f.Column.Nullable && f.Column.HasDefault && f.Default == nil,
 		VisibleWhen: f.VisibleWhen,
 	}
+	out.CurrencyInput = f.CurrencyInput()
 	for _, choice := range f.Choices() {
 		if choice.Translate {
 			choice.Label = translated(r, choice.Label)

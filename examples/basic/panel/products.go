@@ -3,6 +3,9 @@ package panel
 
 import (
 	"github.com/iz-ahmad/wheelhouse-go/column"
+	"github.com/iz-ahmad/wheelhouse-go/cond"
+	"github.com/iz-ahmad/wheelhouse-go/field"
+	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 
 	"app/models"
@@ -28,4 +31,26 @@ func (Products) Table() []column.Column {
 		column.Number("stock").Sortable(),
 		column.DateTime("created_at").Label("Created").Since().Sortable(),
 	}
+}
+
+func (Products) Form() layout.Node {
+	return layout.Stack(
+		layout.Tabs(
+			layout.Tab("Details", layout.Grid(2,
+				field.Text("name").Required().Max(200),
+				field.BelongsTo("category"),
+				field.Money("price").Currency("EUR", "USD"),
+				field.Decimal("weight").Label("Weight (kg)").Min(0),
+			)),
+			layout.Tab("Stock", layout.Grid(2,
+				field.Number("stock").Min(0),
+				field.DateTime("restocked_at").Label("Last restocked"),
+			)),
+		),
+		layout.Side(
+			field.Select("status").Options(models.Draft, models.Live, models.Archived),
+			field.Date("available_on").Label("Available from").
+				VisibleWhen(cond.Eq("status", models.Draft)),
+		),
+	)
 }

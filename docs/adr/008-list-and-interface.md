@@ -34,11 +34,12 @@ Libraries: a router that reads and writes the query string, a cache for server d
 - A currency's decimals come from our ISO 4217 list, not from the browser, which gives cash digits for some currencies.
 - An encrypted, `HttpOnly` cookie holds the theme and sidebar choice.
 - `wouter` for routing, `@tanstack/react-query` for server data, `lucide-react` for icons, importing only those we list.
-- The list screen loads 150,196 bytes of script, gzipped. CI fails above 154,877: the first measurement, 149,877, plus 5 kB.
+- The list screen may load 150,000 bytes of script, gzipped, and CI fails above that. It loads 131,114.
+- The drawer and the user menu load when first opened, or ahead of that once the browser is idle.
 
 ## Consequences
 
 - A list's page, size, sort and search are in its address, so it can be shared and reloaded.
 - Cursor paging and approximate counts are left for M2.
 - A new browser loses the theme choice until M4 moves it to the database.
-- The list is already just past 150 kB. Before the next screen we load parts such as the drawer and menus on demand, or move the line.
+- A part that loads on demand needs a stand-in with the same look, which keeps focus and a press made while the script is on its way.

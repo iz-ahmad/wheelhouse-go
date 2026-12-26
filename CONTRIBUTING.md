@@ -26,7 +26,7 @@ npm ci --prefix ui && npm ci --prefix ui/codegen
 npm --prefix ui run types   # after internal/api/openapi.json changes
 npm --prefix ui run lint && npm --prefix ui run typecheck && npm --prefix ui test
 npm --prefix ui run build   # commit dist/ with the change
-npm --prefix ui run size    # the list's script stays within its budget
+npm --prefix ui run size    # the list's and the form's script stay within budget
 node scripts/licenses.mjs   # after a dependency changes
 ```
 
@@ -50,6 +50,8 @@ They build `examples/basic`, start it open and closed, and drive it in five proj
 npm --prefix ui run e2e
 SHOTS=1 npm --prefix ui run e2e   # also writes ui/e2e/.shots/ for a pull request
 ```
+
+`ui/e2e/visual.spec.ts` compares screenshots with `ui/e2e/snapshots/`, in CI only, because fonts differ between machines. After a change that should look different, delete the images it names, let the `e2e chromium` job fail, and commit the new ones from its `playwright-chromium` artifact.
 
 ## Test databases
 
