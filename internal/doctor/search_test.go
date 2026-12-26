@@ -69,7 +69,7 @@ func TestTheDoctorLooksAtTheSearchService(t *testing.T) {
 	t.Parallel()
 
 	down := errors.New("dial http://10.0.0.7:7700 with key sk-abc123: connection refused")
-	unreachable := problem("parts", "the search service didn't answer for doctor_test.Part.", "Check that it's running, and its host and key settings.")
+	unreachable := problem("parts", "the search service didn't answer for doctor_test.Part.", "Check that it's running, and its host and key settings. After adding a Searchable column, run: laravel search:index.")
 	for name, tt := range map[string]struct {
 		engine     service
 		searchable []any
