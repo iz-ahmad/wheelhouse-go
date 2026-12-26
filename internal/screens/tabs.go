@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
@@ -11,6 +12,15 @@ import (
 const mostTabs = 12
 
 type tabbing interface{ Tabs() []tab.Tab }
+
+// TabLabel is what a tab is called.
+func TabLabel(t tab.Tab) string {
+	if t.Text() != "" {
+		return t.Text()
+	}
+
+	return words(strings.ReplaceAll(t.Name(), "-", "_"))
+}
 
 func (b builder) tabs(s *Screen) {
 	written, ok := b.resource.(tabbing)
