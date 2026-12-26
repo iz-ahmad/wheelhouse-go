@@ -763,7 +763,15 @@
             "description": "Whether the resource's list has more matches.",
             "type": "boolean"
           },
+          "partial": {
+            "description": "The list has no tab that shows every match.",
+            "type": "boolean"
+          },
           "slug": {
+            "type": "string"
+          },
+          "tab": {
+            "description": "The tab on which the list shows every match.",
             "type": "string"
           }
         },

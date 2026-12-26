@@ -267,6 +267,9 @@ type SearchGroup struct {
 	Label string      `json:"label" required:"true"`
 	Hits  []SearchHit `json:"hits" required:"true" nullable:"false"`
 	More  bool        `json:"more" required:"true" description:"Whether the resource's list has more matches."`
+	// A list opens on its first tab, which may not show every match.
+	Tab     string `json:"tab,omitempty" description:"The tab on which the list shows every match."`
+	Partial bool   `json:"partial,omitempty" description:"The list has no tab that shows every match."`
 }
 
 type SearchResults struct {

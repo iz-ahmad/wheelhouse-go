@@ -472,7 +472,11 @@ export interface components {
             label: string;
             /** @description Whether the resource's list has more matches. */
             more: boolean;
+            /** @description The list has no tab that shows every match. */
+            partial?: boolean;
             slug: string;
+            /** @description The tab on which the list shows every match. */
+            tab?: string;
         };
         ApiSearchHit: {
             /** @description More about the record, or empty. */
