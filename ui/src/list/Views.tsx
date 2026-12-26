@@ -18,6 +18,7 @@ export function Views(menu: Props) {
   const trigger: ComponentProps<'button'> & { 'data-views': string } = {
     type: 'button',
     'data-views': '',
+    'aria-label': selected === undefined ? undefined : m('viewsNamed', { name: selected }),
     className: `${buttonClass()} max-w-56`,
   }
   const face = (

@@ -138,6 +138,7 @@
   "viewUpdated": "View updated.",
   "views": "Views",
   "viewsFailed": "Saved views couldn’t be loaded.",
+  "viewsNamed": "Views: {name}",
   "writeNumber": "Write a number such as {example}.",
   "yes": "Yes",
   "yours": "Yours"
