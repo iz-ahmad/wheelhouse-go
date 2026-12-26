@@ -107,3 +107,35 @@ test('a message that asks for something stays', async ({ page, ownServer, browse
   await expect(asked).toBeVisible()
   await other.context().close()
 })
+
+test('a notice floats over the page, and moves in and out', async ({ page, ownServer }) => {
+  await page.addInitScript(() => {
+    const ends: string[] = []
+    Object.assign(window, { ends })
+    document.addEventListener('transitionend', (event) => {
+      if ((event.target as Element).matches('[data-notice]') && event.propertyName === 'opacity') ends.push('notice')
+    })
+  })
+  const ends = () => page.evaluate(() => (window as unknown as { ends: string[] }).ends.length)
+  await open(page, ownServer)
+  await name(page).fill('Skillet')
+  const top = () => name(page).evaluate((field) => field.getBoundingClientRect().top + window.scrollY)
+  const before = await top()
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+
+  await expect(saved(page)).toBeVisible()
+  await expect.poll(ends).toBe(1)
+  expect(await top()).toBe(before)
+  const card = page.locator('[data-notice]')
+  await expect(card).toHaveCount(1)
+  const [box, width] = [(await card.boundingBox())!, page.viewportSize()!.width]
+  expect(box.x + box.width).toBeGreaterThan(width - 24)
+  // Under the top bar, so the user's menu stays free.
+  expect(box.y).toBeGreaterThanOrEqual(56)
+  expect(box.y).toBeLessThan(100)
+
+  await page.getByRole('status').getByRole('button', { name: 'Close' }).click()
+  await expect(card).toHaveCount(0)
+  expect(await ends()).toBe(2)
+})
