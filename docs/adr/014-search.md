@@ -29,7 +29,9 @@ A list searches its `Searchable` columns in the database. Some applications want
 
 - The engine returns keys and nothing else. The keys join the list's own query after `Scope`, the tab and the filters, so no total, text or highlight from an index reaches a response.
 - A resource opts in with `Meta.EngineSearch`. The tags on a model alone change nothing.
-- The engine is asked for at most 1,000 keys, in the `Searchable` columns, with every word required. With fewer, they are the whole answer, and the best match can come first. With 1,000, the text match joins them and the list keeps its own order.
+- The engine is asked for at most 1,000 keys and nothing else of its records, in the `Searchable` columns, with every word required. Typesense is told to look at up to 10,000 words for a prefix; by default it looks at a few, and answered 10 of 16.
+- With fewer than 1,000 keys, the best match can come first. With 1,000, the text match joins them and the list keeps its own order.
+- With no keys, the text match answers. An engine limits how many words a prefix can mean, and an index can be behind.
 - After 2 seconds or an error, the database searches, the reply says so and the error is reported.
 - Relationship pickers keep the database search: they look at a title, which may not be in the index.
 
