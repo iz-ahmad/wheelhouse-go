@@ -51,9 +51,11 @@ func (p *Panel[U]) search(r *web.Request) *web.Response {
 			global = append(global, s)
 		}
 	}
+	until, cancel := context.WithTimeout(r, searchTime)
+	defer cancel()
 	// No error is returned for one resource: Map would cancel the rest.
 	results, err := task.Map(r, global, searchedAtOnce, func(ctx context.Context, s *screens.Screen) (searchedResource, error) {
-		return searchResource(ctx, s, text), nil
+		return searchResource(ctx, until, s, text), nil
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -68,6 +70,8 @@ func (p *Panel[U]) search(r *web.Request) *web.Response {
 			continue
 		}
 		group := api.SearchGroup{Slug: s.Slug, Label: translated(r, s.Label), Hits: []api.SearchHit{}, More: result.more}
+		tab, whole := s.Everything(r)
+		group.Tab, group.Partial = tab, !whole
 		for _, hit := range result.hits {
 			group.Hits = append(group.Hits, api.SearchHit{Key: hit.Key, Title: hit.Title, Detail: hit.Detail})
 		}
@@ -77,9 +81,14 @@ func (p *Panel[U]) search(r *web.Request) *web.Response {
 	return web.JSON(out)
 }
 
-// A refusal leaves the resource out without a word.
-func searchResource(ctx context.Context, s *screens.Screen, text string) searchedResource {
-	found, err := task.Timeout(ctx, searchTime, func(ctx context.Context) (searchedResource, error) {
+// A refusal leaves the resource out without a word. The search ends at until,
+// which all the resources share.
+func searchResource(ctx, until context.Context, s *screens.Screen, text string) searchedResource {
+	if until.Err() != nil {
+		// Out of time before its turn: it is named only to someone who may open it.
+		return searchedResource{missing: s.MayViewAny(until) == nil}
+	}
+	found, err := task.Timeout(until, searchTime, func(ctx context.Context) (searchedResource, error) {
 		if err := s.MayViewAny(ctx); err != nil {
 			return searchedResource{}, err
 		}
