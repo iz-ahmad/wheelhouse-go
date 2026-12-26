@@ -37,6 +37,17 @@ export function chosen(filters: FilterState, name: string): readonly string[] {
   return Object.hasOwn(filters, name) ? (filters[name] ?? []) : []
 }
 
+export function withFilter(filters: FilterState, name: string, values: readonly string[]): FilterState {
+  const next = new Map(Object.entries(filters))
+  if (values.length === 0) {
+    next.delete(name)
+  } else {
+    next.set(name, values)
+  }
+
+  return Object.fromEntries(next)
+}
+
 export function narrowed(state: ListState): boolean {
   return state.search !== '' || Object.keys(state.filters).length > 0
 }
