@@ -20,10 +20,12 @@ import (
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/field"
+	"github.com/iz-ahmad/wheelhouse-go/filter"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
 	"github.com/iz-ahmad/wheelhouse-go/wheelhousetest"
 )
 
@@ -72,6 +74,16 @@ func (Products) Form() layout.Node {
 }
 
 func (Products) Table() []column.Column { return []column.Column{column.Text("name")} }
+
+func (Products) Filters() []filter.Filter {
+	return []filter.Filter{filter.Select("status"), filter.NumberRange("stock")}
+}
+
+func (Products) Tabs() []tab.Tab {
+	return []tab.Tab{tab.All(), tab.Where("stocked", func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
+		return q.Where("stock", ">", 0)
+	})}
+}
 
 func staff() auth.Ability[testapp.User] {
 	return func(context.Context, *testapp.User) error { return nil }
@@ -441,4 +453,50 @@ func TestAClosedResourceMustExist(t *testing.T) {
 		`no resource prducts, did you mean "products"?`, "404")
 	fails(t, a, nil, func(p *wheelhousetest.Panel) { p.Resource("prducts").AssertClosed() },
 		`no resource prducts, did you mean "products"?`, "401")
+}
+
+func TestAFilteredListAndATab(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	var made []int64
+	for name, p := range map[string]*testapp.Product{
+		"draft, none": {Status: testapp.Draft}, "live, some": {Status: testapp.Live, Stock: 7},
+	} {
+		p.Name, p.Price = name, testapp.Money{Amount: 1, Currency: "EUR"}
+		if err := model.Create(a.client.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var none, some testapp.Product
+	for _, found := range []struct {
+		into *testapp.Product
+		name string
+	}{{&none, "draft, none"}, {&some, "live, some"}} {
+		got, err := model.Query[testapp.Product]().WhereEq("name", found.name).First(a.client.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		*found.into, made = got, append(made, got.ID)
+	}
+	products := wheelhousetest.As(t, a.client, a.admin).Resource("products")
+
+	products.Filter("status", "live").AssertSees(some.ID).AssertDoesNotSee(none.ID)
+	products.Tab("stocked").AssertSees(some.ID).AssertDoesNotSee(none.ID)
+	products.Tab("stocked").Filter("status", "draft", "live").Filter("stock", "..10").AssertSees(some.ID)
+	// A copy is narrowed, never the resource it came from.
+	products.AssertSees(made[0], made[1])
+
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").Filter("nope", "1").Keys()
+	}, "left out the filter nope:1")
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").Filter("status", "live", "gone").AssertSees(some.ID)
+	}, "left out the filter status:gone")
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").Tab("nope").Keys()
+	}, `has no tab "nope"`)
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").Filter("status", "live").AssertSees(none.ID)
+	}, "doesn't list record")
 }
