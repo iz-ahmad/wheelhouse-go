@@ -43,6 +43,9 @@ type Screen struct {
 	// Written says which screens the resource wrote, rather than leaving them
 	// to be derived.
 	Written struct{ Table, Form bool }
+	// What was derived, as a written method would say it.
+	derivedTable []spec.Column
+	derivedForm  *spec.Node
 
 	allowAll bool
 }
@@ -59,6 +62,18 @@ type Column struct {
 	Relation *meta.Relation
 	// Related is the first resource of the related model, if there is one.
 	Related *Screen
+}
+
+// Derived returns the table and form that were derived, after Except and Only
+// and before labels were filled in. Each is nil when the resource wrote it, and
+// form also when there is no field to fill in.
+func (s *Screen) Derived() (table []spec.Column, form *spec.Node) {
+	if s.derivedForm != nil {
+		root := s.derivedForm.Clone()
+		form = &root
+	}
+
+	return slices.Clone(s.derivedTable), form
 }
 
 // Omission is a column no derived screen shows.

@@ -1,5 +1,7 @@
 # Commands
 
+To install the panel, see [installation.md](installation.md).
+
 Once the panel is registered, your application has these commands. Run them as you run its own: `laravel wheelhouse:doctor`, `go run . wheelhouse:doctor`, or `./app wheelhouse:doctor` on a built binary.
 
 ## `wheelhouse:make-user`
@@ -43,6 +45,28 @@ printf '%s' "$ADMIN_PASSWORD" | ./app wheelhouse:make-user -n --name Ana --login
 The command exits 0 when it has done what it can, including when it says the user can't open the panel yet, so read its messages. It exits 1 when it couldn't, and 2 when it was called wrongly.
 
 A user model without a column for the login or the password, or with fields the database requires that the command doesn't know, has to be created by your own code.
+
+## `wheelhouse:make-resource`
+
+Writes a resource for a model, to change what the panel shows. Run it where the application's source is.
+
+```sh
+laravel wheelhouse:make-resource Post
+```
+
+It writes `type Posts` in `panel/posts.go` and puts `Posts{}` in your list of resources, in place of `resource.Of[models.Post]()`. If it can't find the list, or `resource.Of` isn't written in the list itself, it prints what to change. A resource of yours that already manages the model, under any name, is added to instead. What exists is left alone, so running it again changes nothing.
+
+| Option | Adds |
+| --- | --- |
+| `--table` | `Table`, with the columns the panel derived |
+| `--form` | `Form`, with the fields and layout the panel derived |
+| `--policy` | `Policy`, which refuses everyone until you fill it in |
+
+A policy is also written when `Config.AllowAll` is off, because the application wouldn't start without one.
+
+Written screens show what the derived ones did, but no longer follow the model: add a new column to them yourself. A written form also saves a text column it leaves out as empty, where a derived one refuses to create the record.
+
+A resource trimmed with `Except` or `Only` gets `Table` and `Form` without asking, so that what was left out stays out.
 
 ## `wheelhouse:doctor`
 

@@ -223,6 +223,14 @@ func matchColumns(s *Screen, form *Form) {
 				s.Columns[i].Cents = f.Cents
 			case c.Kind == spec.Number && f.Currency == nil && len(f.Currencies) == 1:
 				s.Columns[i].Kind, s.Columns[i].Column.Currency, s.Columns[i].Cents = spec.Money, f.Currencies[0], f.Cents
+			default:
+				continue
+			}
+			// A table written out has no form to read this from.
+			for j, d := range s.derivedTable {
+				if d.Name == c.Name {
+					s.derivedTable[j].Kind, s.derivedTable[j].Currency, s.derivedTable[j].Cents = s.Columns[i].Kind, s.Columns[i].Column.Currency, s.Columns[i].Cents
+				}
 			}
 		}
 	}

@@ -73,6 +73,8 @@ func (b builder) form(s *Screen, built []*Screen) {
 			return
 		}
 		node = arrange(fields)
+		derived := node.Node()
+		s.derivedForm = &derived
 	}
 	root := node.Node()
 

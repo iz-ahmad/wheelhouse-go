@@ -99,6 +99,10 @@ func TestOnlyThisPackageStartsAQuery(t *testing.T) {
 		}
 		relative := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
 		if entry.IsDir() {
+			// Go compiles nothing below testdata.
+			if entry.Name() == "testdata" {
+				return fs.SkipDir
+			}
 			switch relative {
 			case ".git", ".superpowers", "dist", "docs", "examples", "internal/records", "internal/testapp", "tools", "ui":
 				return fs.SkipDir

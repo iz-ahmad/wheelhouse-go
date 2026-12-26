@@ -41,7 +41,7 @@ return []resource.Resource{
 
 ## Write a resource
 
-Embed `resource.Base` and write any of `Meta`, `Table`, `Form` and `Policy`. Whatever you leave out is derived.
+Embed `resource.Base` and write any of `Meta`, `Table`, `Form` and `Policy`. Whatever you leave out is derived. [`wheelhouse:make-resource`](commands.md#wheelhousemake-resource) writes the type for you.
 
 ```go
 type Products struct{ resource.Base[models.Product] }
