@@ -27,8 +27,16 @@ products.Update(mine.ID, wheelhousetest.Values{"status": "live"}).AssertOK()
 products.Delete(mine.ID).AssertForbidden()
 ```
 
+`Tab` and `Filter` look at the list as it is on a tab, or narrowed by filters written as in its address:
+
+```go
+products.Tab("live").Filter("stock", "..5").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
+```
+
+Listing fails the test if the panel doesn't have the tab, or leaves a value out.
+
 - `AssertSees` reads every page of the list.
-- `AssertDoesNotSee` also checks that the record isn't found when it's read, saved or deleted. If a policy is wrong, it can change or delete that record, which a test database can take.
+- `AssertDoesNotSee` also checks that the record isn't found when it's read, saved or deleted. If a policy is wrong, it can change or delete that record, which a test database can take. On a tab or with filters it looks at the list alone.
 - `Create` and `Update` send what the form would: the fields you don't name start at their defaults in a new record, and keep their values in a saved one.
 - `Create`, `Update`, `Delete` and `Record` return the framework's response, so its assertions work.
 
