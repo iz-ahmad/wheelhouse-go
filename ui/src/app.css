@@ -75,8 +75,9 @@
   html:has([data-savebar]) {
     scroll-padding-bottom: 9rem;
   }
+  /* Nor under a notice. */
   html:has([data-notice]) {
-    scroll-padding-top: 4rem;
+    scroll-padding-top: 7.5rem;
   }
   /* Focus that was moved for the reader needs no ring. */
   [tabindex='-1']:focus-visible {
@@ -305,6 +306,27 @@
   transition: opacity var(--wh-fast) var(--wh-ease);
   @starting-style {
     opacity: 0;
+  }
+  &[data-leaving] {
+    opacity: 0;
+  }
+}
+/* Slides in from the end side, and back out. */
+@utility toast {
+  --from: 1.5rem;
+  @variant rtl {
+    --from: -1.5rem;
+  }
+  transition:
+    opacity var(--wh-slow) var(--wh-ease),
+    translate var(--wh-slow) var(--wh-ease);
+  @starting-style {
+    opacity: 0;
+    translate: var(--from) 0;
+  }
+  &[data-leaving] {
+    opacity: 0;
+    translate: var(--from) 0;
   }
 }
 /* A quick answer shows no loading state at all. */
