@@ -1,7 +1,7 @@
 import { SlidersHorizontalIcon } from 'lucide-react'
 import { type ComponentProps, type Ref, useCallback, useImperativeHandle, useRef, useState } from 'react'
 import { m } from '../messages'
-import { useOnDemand } from '../shell/onDemand'
+import { useKeptFocus, useOnDemand } from '../shell/onDemand'
 import { buttonClass } from '../ui/Button'
 import type { FilterPanelProps } from './FilterPanel'
 
@@ -15,18 +15,16 @@ type Props = Omit<FilterPanelProps, 'trigger' | 'face' | 'triggerRef' | 'default
 export function Filters({ ref, ...panel }: Props) {
   const [wanted, setWanted] = useState(false)
   const button = useRef<HTMLButtonElement | null>(null)
-  const focused = useRef(false)
-  const arrive = useCallback(() => {
-    focused.current ||= button.current !== null && document.activeElement === button.current
-  }, [])
-  const [Panel, fetch] = useOnDemand(load, arrive)
-  const take = useCallback((trigger: HTMLButtonElement | null) => {
-    button.current = trigger
-    if (trigger && focused.current) {
-      focused.current = false
-      trigger.focus()
-    }
-  }, [])
+  const [Panel, fetch] = useOnDemand(load)
+  const keep = useKeptFocus()
+  const take = useCallback(
+    (trigger: HTMLButtonElement | null) => {
+      button.current = trigger
+
+      return keep(trigger)
+    },
+    [keep],
+  )
   useImperativeHandle(ref, () => ({
     // Whichever button is on the page now.
     focus: () => button.current?.focus(),
