@@ -149,6 +149,8 @@ func TestANumberBeyondTheColumnIsCompared(t *testing.T) {
 		"from a huge negative":    {records.Match{Column: "seats", From: low}, true},
 		"up to a huge negative":   {records.Match{Column: "seats", To: low}, false},
 		"between two huge limits": {records.Match{Column: "seats", From: low, To: high}, true},
+		"one of huge numbers":     {records.Match{Column: "seats", In: []any{high, low}}, false},
+		"one of them is its own":  {records.Match{Column: "seats", In: []any{high, int64(5)}}, true},
 	} {
 		if got := len(find(tt.match)) == 1; got != tt.found {
 			t.Errorf("%s: found %v", name, got)
