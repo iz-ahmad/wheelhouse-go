@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -56,6 +58,8 @@ type App struct {
 	User      source.Model
 	Models    []source.Model
 	Installed bool // wheelhouse.New is in bootstrap/
+	// Configured says that panel.Configure is there too.
+	Configured bool
 }
 
 // Change is one file to write. What is one line for the reader, without
@@ -100,6 +104,7 @@ func Look(dir string) (App, error) {
 			users = append(users, [2]string{pkg, user})
 		}
 		app.Installed = app.Installed || source.Refers(name, src, Module, "wheelhouse", "New")
+		app.Configured = app.Configured || source.Refers(name, src, app.Module+"/panel", "panel", "Configure")
 	}
 	if len(users) != 1 {
 		return App{}, errors.New(bootstrap + " has no auth.Session[…] middleware, so nobody can sign in. Set up authentication first: https://go.laravel.com/docs/authentication")
@@ -237,6 +242,15 @@ func (p *planning) panel(app App, models []source.Model, now time.Time) error {
 
 		return nil
 	}
+	// Nothing would call it, nor read the flag it asks for.
+	if app.Installed && !app.Configured {
+		p.plan.Notes = append(p.plan.Notes, "bootstrap/ adds the panel without panel.Configure, so "+panelFile+" and the IsAdmin flag it asks for aren't added.")
+
+		return nil
+	}
+	if err := p.free(); err != nil {
+		return err
+	}
 	flag, err := p.flag(app, now)
 	if err != nil {
 		return err
@@ -283,6 +297,33 @@ func Configure(cfg *wheelhouse.Config[models.{user}]) {
 	return p.set(panelFile, "say who may use the panel and what it shows", formatted)
 }
 
+// free refuses a panel/ that can't take panel.go.
+func (p *planning) free() error {
+	dir := p.root.Name() + "/panel"
+	packages, err := source.Packages(dir)
+	if err != nil {
+		return err
+	}
+	for _, file := range slices.Sorted(maps.Keys(packages)) {
+		if packages[file] != "panel" {
+			return fmt.Errorf("wheelhouse: panel/%s is package %s, and the panel's is panel. Move it, then run this again", filepath.Base(file), packages[file])
+		}
+	}
+	file, taken, err := source.Declaring(dir, "Configure")
+	if err != nil || !taken {
+		return err
+	}
+
+	return fmt.Errorf("wheelhouse: panel/%s already declares Configure. Rename it, or write %s yourself", filepath.Base(file), panelFile)
+}
+
+const (
+	migrations = "database/migrations"
+	allList    = migrations + "/migrations.go"
+	column     = `t.Boolean("is_admin").Default(false)`
+	field      = "IsAdmin bool `json:\"-\" db:\",default\"`"
+)
+
 // flag is the bool field of the user that lets them in, adding IsAdmin and its
 // migration when there is none.
 func (p *planning) flag(app App, now time.Time) (string, error) {
@@ -295,10 +336,28 @@ func (p *planning) flag(app App, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	table := app.User.Table
+	if table == "" {
+		table = str.Plural(str.Snake(app.User.Name))
+	}
+	plain := !app.User.Computed && identifier.MatchString(table)
+	run := "addIsAdminTo" + str.Studly(table) + "Table"
+
 	for _, flag := range []string{"IsAdmin", "Admin"} {
-		if fields[flag] == "bool" {
+		if fields[flag] != "bool" {
+			continue
+		}
+		p.kept = append(p.kept, "models."+app.User.Name+" already has "+flag+", so everyone it is true for may do everything in the panel.")
+		if flag != "IsAdmin" || !plain {
 			return flag, nil
 		}
+		// An install that was stopped midway leaves its migration unlisted.
+		written, found, err := source.Declaring(p.root.Name()+"/"+migrations, run)
+		if err != nil || !found {
+			return flag, err
+		}
+
+		return flag, p.list(migrationName(written), run, "")
 	}
 	methods, err := source.Methods(p.root.Name()+"/models", app.User.Name)
 	if err != nil {
@@ -307,48 +366,66 @@ func (p *planning) flag(app App, now time.Time) (string, error) {
 	if _, taken := fields["IsAdmin"]; taken || methods["IsAdmin"] {
 		return "", fmt.Errorf("wheelhouse: models.%s already has IsAdmin, which isn't a bool field. Rename it, or write %s yourself", app.User.Name, panelFile)
 	}
-
-	table := app.User.Table
-	if table == "" {
-		table = str.Plural(str.Snake(app.User.Name))
-	}
-	const column = `t.Boolean("is_admin").Default(false)`
-	if app.User.Computed || !identifier.MatchString(table) {
+	if !plain {
 		return "", &source.ManualError{File: name, Why: "the table of " + app.User.Name + " isn't a plain name",
-			Lines: "A field IsAdmin bool `json:\"-\"`, and a migration of its table with " + column}
+			Lines: "A field " + field + ", and a migration of its table with " + column}
 	}
 
-	field, err := source.AddField(name, src, app.User.Name, "IsAdmin bool `json:\"-\" db:\",default\"`")
+	model, err := source.AddField(name, src, app.User.Name, field)
 	if err != nil {
 		return "", err
 	}
-	if err := p.set(name, "add IsAdmin to "+app.User.Name, field); err != nil {
+	if err := p.set(name, "add IsAdmin to "+app.User.Name, model); err != nil {
 		return "", err
 	}
 
+	written, found, err := source.Declaring(p.root.Name()+"/"+migrations, run)
+	if err != nil {
+		return "", err
+	}
+	if found {
+		return "IsAdmin", p.list(migrationName(written), run, "")
+	}
 	migration := now.UTC().Format("2006_01_02_150405") + "_add_is_admin_to_" + table + "_table"
-	run := "addIsAdminTo" + str.Studly(table) + "Table"
+	file := migrations + "/" + migration + ".go"
 	code := fmt.Sprintf("package migrations\n\nimport (\n\t\"context\"\n\n\t\"go.laravel.com/schema\"\n)\n\nfunc %s(ctx context.Context) error {\n\treturn schema.Alter(ctx, %q, func(t *schema.Blueprint) {\n\t\t%s\n\t})\n}\n",
 		run, table, column)
-	if err := p.set("database/migrations/"+migration+".go", "add the column "+table+".is_admin", []byte(code)); err != nil {
+	if err := p.set(file, "add the column "+table+".is_admin", []byte(code)); err != nil {
 		return "", err
 	}
+	// Everything a developer adds by hand if the list can't be edited.
+	before := "In " + name + ", in " + app.User.Name + ":\n\n" + field + "\n\nIn a new file " + file + ":\n\n" + code + "\nIn " + allList + ", in All:\n\n"
 
-	const list = "database/migrations/migrations.go"
+	return "IsAdmin", p.list(migration, run, before)
+}
+
+func migrationName(file string) string { return strings.TrimSuffix(filepath.Base(file), ".go") }
+
+// list adds a migration to All, unless database/migrations uses it already.
+// before is what else to add by hand if it can't.
+func (p *planning) list(migration, run, before string) error {
+	used, err := source.Mentions(p.root.Name()+"/"+migrations, run)
+	if err != nil || used {
+		return err
+	}
 	entry := fmt.Sprintf("{Name: %q, Run: %s}", migration, run)
-	all, exists, err := p.read(list)
+	all, exists, err := p.read(allList)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if !exists {
-		return "", &source.ManualError{File: list, Why: "there is no such file", Lines: entry + ","}
+		return &source.ManualError{File: allList, Why: "there is no such file", Lines: before + entry + ","}
 	}
-	out, err := source.AddToAll(list, all, entry)
+	out, err := source.AddToAll(allList, all, entry)
+	var manual *source.ManualError
+	if errors.As(err, &manual) {
+		manual.Lines = before + entry + ","
+	}
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	return "IsAdmin", p.set(list, "list the migration", out)
+	return p.set(allList, "list the migration", out)
 }
 
 var identifier = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
@@ -503,7 +580,10 @@ func useSQLite(env string) string {
 		return env + sqliteURL + end
 	}
 
-	return strings.Replace(env, old, "# "+old+lineEnd(env)+sqliteURL, 1)
+	// The line itself, not the first text like it: a comment may hold the same.
+	at := databaseLine.FindStringIndex(env)
+
+	return env[:at[0]] + "# " + old + lineEnd(env) + sqliteURL + env[at[1]:]
 }
 
 func lineEnd(text string) string {
@@ -514,7 +594,8 @@ func lineEnd(text string) string {
 	return "\n"
 }
 
-// Write writes the changes. A path that leads out of dir is refused.
+// Write writes the changes, all of them or none. A path that leads out of dir
+// is refused.
 func (p Plan) Write(dir string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -522,24 +603,57 @@ func (p Plan) Write(dir string) error {
 	}
 	defer func() { _ = root.Close() }()
 
+	var undo []func() error
 	for _, c := range p.Changes {
-		if err := root.MkdirAll(path.Dir(c.Path), 0o755); err != nil {
-			return fmt.Errorf("wheelhouse: %s: %w", c.Path, err)
+		restore, err := write(root, c)
+		if restore != nil {
+			undo = append(undo, restore)
 		}
-		flags := os.O_WRONLY | os.O_TRUNC
-		if c.New {
-			// Never over a file that appeared meanwhile.
-			flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL
+		if err == nil {
+			continue
 		}
-		file, err := root.OpenFile(c.Path, flags, 0o644)
-		if err != nil {
-			return fmt.Errorf("wheelhouse: %s: %w", c.Path, err)
+		var lost []error
+		for _, restore := range slices.Backward(undo) {
+			lost = append(lost, restore())
 		}
-		_, err = file.Write(c.After)
-		if err := errors.Join(err, file.Close()); err != nil {
-			return fmt.Errorf("wheelhouse: %s: %w", c.Path, err)
+		if failed := errors.Join(lost...); failed != nil {
+			return fmt.Errorf("wheelhouse: %s: %w. Not every file could be put back: %w", c.Path, err, failed)
 		}
+
+		return fmt.Errorf("wheelhouse: %s: %w. The panel's files are as they were: fix that and run this again", c.Path, err)
 	}
 
 	return nil
+}
+
+// write makes one change, and returns how to take it back.
+func write(root *os.Root, c Change) (restore func() error, err error) {
+	var before []byte
+	if !c.New {
+		if before, err = root.ReadFile(c.Path); err != nil {
+			return nil, err
+		}
+	}
+	if err := root.MkdirAll(path.Dir(c.Path), 0o755); err != nil {
+		return nil, err
+	}
+	flags := os.O_WRONLY | os.O_TRUNC
+	if c.New {
+		// Never over a file that appeared meanwhile.
+		flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	}
+	file, err := root.OpenFile(c.Path, flags, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	restore = func() error {
+		if c.New {
+			return root.Remove(c.Path)
+		}
+
+		return root.WriteFile(c.Path, before, 0o644)
+	}
+	_, err = file.Write(c.After)
+
+	return restore, errors.Join(err, file.Close())
 }
