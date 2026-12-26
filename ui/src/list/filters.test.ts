@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { forApi, type Preset, readRange, writeRange } from './filters'
+import { chipText, forApi, type Preset, readRange, writeRange } from './filters'
 
 const offered: Parameters<typeof forApi>[1] = [
   { name: 'status', label: 'Status', kind: 'select' },
@@ -101,4 +101,38 @@ describe('forApi', () => {
       expect(asked('released_on', value)).toEqual([])
     },
   )
+})
+
+describe('chipText', () => {
+  const said = (name: string, choices: { value: string; label: string }[], values: string[] = []) => {
+    const filter = offered.find((one) => one.name === name)
+    if (!filter) throw new Error(name)
+
+    return chipText(filter, { name, choices }, values, 'en-US', now)
+  }
+  const range = (name: string, value: string) => said(name, [{ value: forApi({ [name]: [value] }, offered, now)[0]?.slice(name.length + 1) ?? '', label: '' }], [value])
+
+  it('names the values the server used', () => {
+    expect(said('status', [{ value: 'live', label: 'Live' }, { value: 'draft', label: 'Draft' }], ['live', 'gone', 'draft'])).toBe(
+      'Status: Live, Draft',
+    )
+  })
+
+  it.each([
+    ['created_at', '2026-01-01..2026-01-31', 'Created at: Jan 1, 2026 – Jan 31, 2026'],
+    ['created_at', '2026-01-14..2026-01-14', 'Created at: Jan 14, 2026'],
+    ['created_at', '2026-01-01..', 'Created at: from Jan 1, 2026'],
+    ['released_on', '..2026-01-31', 'Released on: until Jan 31, 2026'],
+    ['created_at', '7d', 'Created at: Last 7 days'],
+    ['released_on', 'month', 'Released on: This month'],
+    ['price', '10..50', 'Price: €10.00 – €50.00'],
+    ['price', '10..', 'Price: at least €10.00'],
+    ['price', '..9.5', 'Price: at most €9.50'],
+  ])('writes %s %s as the reader set it', (name, value, text) => {
+    expect(range(name, value)).toBe(text)
+  })
+
+  it('takes the value the server used among several', () => {
+    expect(said('price', [{ value: '1..2', label: '' }], ['1..2', 'soon'])).toBe('Price: €1.00 – €2.00')
+  })
 })
