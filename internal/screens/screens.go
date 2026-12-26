@@ -19,6 +19,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
 // Screen is one resource, checked and ready to serve. It doesn't change after
@@ -36,6 +37,9 @@ type Screen struct {
 	// Singular names one record.
 	Singular string
 	NoDrafts bool
+	// Filters are what the list can be narrowed by, and Tabs the views above it.
+	Filters []Filter
+	Tabs    []tab.Tab
 	// Form is nil for a resource with no form.
 	Form *Form
 	// CreateOff is why nothing can be created, or empty.
@@ -188,8 +192,10 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 			}
 		}
 	}
-	// After the loop above, because a form's picker needs the related screen.
+	// After the loop above, because a picker needs the related screen.
 	for i, b := range builders {
+		b.filters(built[i], built)
+		b.tabs(built[i])
 		b.form(built[i], built)
 	}
 
@@ -300,6 +306,8 @@ func (b builder) checkMethods() {
 		{"Table", "[]column.Column", reflect.TypeFor[tabled]()},
 		{"Form", "layout.Node", reflect.TypeFor[formed]()},
 		{"Policy", "policy.Policy", reflect.TypeFor[guarded]()},
+		{"Filters", "[]filter.Filter", reflect.TypeFor[filtering]()},
+		{"Tabs", "[]tab.Tab", reflect.TypeFor[tabbing]()},
 	} {
 		if t.Implements(method.wanted) {
 			continue
