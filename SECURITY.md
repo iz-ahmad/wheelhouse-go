@@ -22,7 +22,7 @@ Every secure default is listed here with the test that proves it.
 | A search engine's results never show or count a record outside the policy's scope | `TestCandidatesNeverLeaveTheScope`, `FuzzListParameters` |
 | A search engine matches only the `Searchable` columns | `TestTheEngineIsAskedForShownColumnsOnly` |
 | The command palette finds no record outside a policy's scope, and searches no resource the user may not open | `TestThePaletteStaysInsideEveryScope`, `TestARefusedResourceIsntSearchedOrNamed` |
-| The command palette's searches are limited for each user, and a slow resource is left out | `TestAPaletteSearchIsLimited`, `TestASlowResourceIsLeftOut` |
+| The command palette's searches are limited for each user, and each ends within one time limit for all resources | `TestAPaletteSearchIsLimited`, `TestASlowResourceIsLeftOut`, `TestThePaletteAnswersInTimeHoweverManyResourcesAreSlow` |
 | The command palette never shows a secret column | `TestSecretsNeverReachThePalette` |
 | A search service's error is never shown to the user | `TestAnEngineErrorIsNeverShown`, `TestTheDoctorLooksAtTheSearchService` |
 | Nobody the panel would refuse is signed in by its page | `TestSigningInWithoutAccessIsRefused`, `TestAnAbilityThatFailsNeverSignsIn` |
