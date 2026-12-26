@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { moved } from './motion'
 
 const wait = 200
 const grace = 100
@@ -27,12 +28,18 @@ export function Tips() {
     const hide = () => {
       clearTimeout(timer)
       shown = undefined
-      if (tip.matches(':popover-open')) tip.hidePopover()
+      if (!tip.matches(':popover-open')) return
+      // It fades while it is still shown: not every browser can fade it afterwards.
+      tip.dataset.leaving = ''
+      void moved(tip).then(() => {
+        if ('leaving' in tip.dataset && tip.matches(':popover-open')) tip.hidePopover()
+      })
     }
     const show = (owner: Element) => {
       clearTimeout(timer)
       if (!owner.isConnected) return
       shown = owner
+      delete tip.dataset.leaving
       tip.textContent = owner.getAttribute('data-tip')
       if (!tip.matches(':popover-open')) tip.showPopover()
       place(tip, owner)
@@ -76,7 +83,7 @@ export function Tips() {
       data-tooltip
       popover="manual"
       aria-hidden="true"
-      className="fixed inset-auto m-0 max-w-xs rounded-md bg-ink px-2 py-1 text-xs text-page wrap-anywhere"
+      className="appear data-leaving:pointer-events-none fixed inset-auto m-0 max-w-xs rounded-md bg-ink px-2 py-1 text-xs text-page wrap-anywhere"
     />
   )
 }
