@@ -1,0 +1,306 @@
+package wheelhousetest_test
+
+import (
+	"context"
+	"fmt"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+
+	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/column"
+	"github.com/iz-ahmad/wheelhouse-go/field"
+	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/layout"
+	"github.com/iz-ahmad/wheelhouse-go/policy"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
+	"github.com/iz-ahmad/wheelhouse-go/wheelhousetest"
+)
+
+// Tags are read by staff and changed by admins. The tag "secret" is nobody's.
+type Tags struct{ resource.Base[testapp.Tag] }
+
+func (Tags) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Tag]{
+		ViewAny: staff,
+		View:    func(*testapp.Tag) auth.Ability[testapp.User] { return staff() },
+		Create:  admins,
+		Update:  func(*testapp.Tag) auth.Ability[testapp.User] { return admins() },
+		Delete:  func(*testapp.Tag) auth.Ability[testapp.User] { return admins() },
+		Scope: func(_ context.Context, q *model.Builder[testapp.Tag]) *model.Builder[testapp.Tag] {
+			return q.Where("name", "!=", "secret")
+		},
+	}
+}
+
+type Categories struct {
+	resource.Base[testapp.Category]
+}
+
+func (Categories) Table() []column.Column { return []column.Column{column.Text("name")} }
+
+func (Categories) Form() layout.Node {
+	return layout.Stack(field.Text("name").Required(), field.Number("team_id").Required())
+}
+
+func (Categories) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Category]{ViewAny: admins, AllRecords: true}
+}
+
+func staff() auth.Ability[testapp.User] {
+	return func(context.Context, *testapp.User) error { return nil }
+}
+
+func admins() auth.Ability[testapp.User] {
+	return func(_ context.Context, user *testapp.User) error { return auth.Allow(user.IsAdmin) }
+}
+
+type app struct {
+	client        *laraveltest.Client
+	admin, member *testapp.User
+}
+
+func start(t *testing.T, path string) app {
+	t.Helper()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
+		cfg.CanAccess = func(_ context.Context, user *testapp.User) error { return auth.Allow(user.Name != "Outsider") }
+		cfg.Resources = []resource.Resource{Tags{}, Categories{}}
+	}), laraveltest.Env(map[string]string{"WHEELHOUSE_PATH": path, "DATABASE_URL": testapp.DatabaseURL()}))
+	a := app{client: client}
+	for name, user := range map[string]**testapp.User{"Admin": &a.admin, "Member": &a.member} {
+		made := testapp.User{Name: name, Email: strings.ToLower(name) + "@example.com", IsAdmin: name == "Admin"}
+		if err := model.Create(client.Context(), &made); err != nil {
+			t.Fatal(err)
+		}
+		*user = &made
+	}
+
+	return a
+}
+
+func (a app) tag(t *testing.T, name string) int64 {
+	t.Helper()
+
+	tag := testapp.Tag{Name: name}
+	if err := model.Create(a.client.Context(), &tag); err != nil {
+		t.Fatal(err)
+	}
+
+	return tag.ID
+}
+
+// recorder takes the kit's failures, to see that an assertion fails and what it
+// says.
+type recorder struct {
+	testing.TB
+	said []string
+}
+
+func (r *recorder) Helper() {}
+
+func (r *recorder) Errorf(format string, args ...any) {
+	r.said = append(r.said, fmt.Sprintf(format, args...))
+}
+
+func (r *recorder) Fatalf(format string, args ...any) {
+	r.Errorf(format, args...)
+	runtime.Goexit()
+}
+
+// fails runs check against a panel that records, and returns what it said.
+func fails(t *testing.T, a app, user *testapp.User, check func(*wheelhousetest.Panel), says ...string) {
+	t.Helper()
+
+	r := &recorder{TB: t}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var panel *wheelhousetest.Panel
+		if user == nil {
+			panel = wheelhousetest.AsGuest(r, a.client)
+		} else {
+			panel = wheelhousetest.As(r, a.client, user)
+		}
+		check(panel)
+	}()
+	<-done
+
+	if len(r.said) == 0 {
+		t.Error("it passed")
+	}
+	for _, want := range says {
+		if !strings.Contains(strings.Join(r.said, "\n"), want) {
+			t.Errorf("no %q in %q", want, r.said)
+		}
+	}
+}
+
+func who(user *testapp.User) string { return "user " + user.AuthIdentifier() }
+
+func TestOpeningThePanel(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	outsider := testapp.User{Name: "Outsider", Email: "o@example.com"}
+	if err := model.Create(a.client.Context(), &outsider); err != nil {
+		t.Fatal(err)
+	}
+
+	wheelhousetest.As(t, a.client, a.admin).AssertOpen().AssertMenu("tags", "categories")
+	wheelhousetest.As(t, a.client, a.member).AssertOpen().AssertMenu("tags")
+	wheelhousetest.As(t, a.client, &outsider).AssertClosed()
+	wheelhousetest.AsGuest(t, a.client).AssertClosed()
+
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.AssertClosed() }, who(a.admin))
+	fails(t, a, &outsider, func(p *wheelhousetest.Panel) { p.AssertOpen() }, who(&outsider), "403")
+	fails(t, a, nil, func(p *wheelhousetest.Panel) { p.AssertOpen() }, "a guest")
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.AssertMenu("tags", "categories") }, who(a.member), "[tags]")
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.AssertMenu("categories", "tags") }, "[tags categories]")
+}
+
+func TestAClosedResource(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+
+	wheelhousetest.As(t, a.client, a.member).Resource("categories").AssertClosed()
+	wheelhousetest.AsGuest(t, a.client).Resource("tags").AssertClosed()
+
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.Resource("categories").AssertClosed() }, who(a.admin), "categories")
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.Resource("catgories").AssertClosed() }, "catgories", "404")
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.Resource("categories").Keys() }, who(a.member), "categories", "403")
+}
+
+func TestWhatAUserSees(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	shown, secret := a.tag(t, "shown"), a.tag(t, "secret")
+	tags := wheelhousetest.As(t, a.client, a.member).Resource("tags")
+
+	tags.AssertSees(shown).AssertSees(strconv.FormatInt(shown, 10)).AssertDoesNotSee(secret)
+	if got := tags.Keys(); !slices.Equal(got, []string{strconv.FormatInt(shown, 10)}) {
+		t.Errorf("got %v", got)
+	}
+	tags.Record(shown).AssertOK()
+	tags.Record(secret).AssertNotFound()
+
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.Resource("tags").AssertSees(secret) },
+		who(a.member), "tags", strconv.FormatInt(secret, 10))
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.Resource("tags").AssertDoesNotSee(shown) },
+		who(a.member), "tags", strconv.FormatInt(shown, 10))
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) { p.Resource("tags").AssertSees(testapp.Tag{ID: shown}) }, "testapp.Tag", "key")
+}
+
+func TestARecordOnTheSecondPageIsFound(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	var ids []int64
+	for i := range 130 {
+		ids = append(ids, a.tag(t, fmt.Sprintf("tag %03d", i)))
+	}
+	tags := wheelhousetest.As(t, a.client, a.admin).Resource("tags")
+
+	if got := tags.Keys(); len(got) != 130 {
+		t.Errorf("%d keys", len(got))
+	}
+	// The newest come first, so the first made is on the last page.
+	tags.AssertSees(ids[0], ids[119])
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.Resource("tags").AssertDoesNotSee(ids[10]) })
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		wheelhousetest.SetLimit(p, 100)
+		p.Resource("tags").Keys()
+	}, "more than 100 records")
+}
+
+func TestWriting(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	id := a.tag(t, "old")
+	admin, member := wheelhousetest.As(t, a.client, a.admin), wheelhousetest.As(t, a.client, a.member)
+
+	admin.Resource("tags").Create(wheelhousetest.Values{"name": "new"}).AssertCreated()
+	admin.Resource("tags").Create(wheelhousetest.Values{}).AssertInvalid("name")
+	admin.Resource("tags").Update(id, wheelhousetest.Values{"name": "changed"}).AssertOK()
+	admin.Resource("tags").Update(id, wheelhousetest.Values{"name": nil}).AssertInvalid("name")
+	member.Resource("tags").Create(wheelhousetest.Values{"name": "no"}).AssertForbidden()
+	member.Resource("tags").Update(id, wheelhousetest.Values{"name": "no"}).AssertForbidden()
+	member.Resource("tags").Delete(id).AssertForbidden()
+	a.client.AssertDatabaseHas("tags", map[string]any{"name": "changed"}).AssertDatabaseHas("tags", map[string]any{"name": "new"})
+
+	admin.Resource("tags").Delete(id).AssertNoContent()
+	a.client.AssertDatabaseMissing("tags", map[string]any{"id": id})
+}
+
+func TestUpdatingKeepsOtherFields(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	a.client = a.client.ActingAs(a.admin)
+	category := testapp.Category{TeamID: 7, Name: "Tools"}
+	if err := model.Create(a.client.Context(), &category); err != nil {
+		t.Fatal(err)
+	}
+	categories := wheelhousetest.As(t, a.client, a.admin).Resource("categories")
+
+	// The policy lets nobody view a category, so there is nothing to send back.
+	categories.Update(category.ID, wheelhousetest.Values{"name": "Garden"}).AssertForbidden()
+
+	tagged := a.tag(t, "kept")
+	tags := wheelhousetest.As(t, a.client, a.admin).Resource("tags")
+	// The form sends the record's version, so a save isn't refused as stale.
+	tags.Update(tagged, wheelhousetest.Values{}).AssertOK()
+	a.client.AssertDatabaseHas("tags", map[string]any{"id": tagged, "name": "kept"})
+}
+
+func TestTheKitLeavesTheClientAlone(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+
+	wheelhousetest.As(t, a.client, a.admin).AssertOpen()
+	a.client.GetJSON("/admin/api/v1/meta").AssertUnauthorized()
+
+	wheelhousetest.AsGuest(t, a.client.ActingAs(a.admin)).AssertClosed()
+}
+
+func TestThePanelsPathDoesntMatter(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/backoffice/panel")
+	id := a.tag(t, "one")
+	admin := wheelhousetest.As(t, a.client, a.admin).AssertOpen().AssertMenu("tags", "categories")
+
+	admin.Resource("tags").AssertSees(id).Update(id, wheelhousetest.Values{"name": "two"}).AssertOK()
+}
+
+type label string
+
+type code int
+
+func (c code) String() string { return "code-" + strconv.Itoa(int(c)) }
+
+func TestAValueTheKitCantSend(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	wheelhousetest.As(t, a.client, a.admin).Resource("tags").Create(wheelhousetest.Values{"name": label("typed")}).AssertCreated()
+	wheelhousetest.As(t, a.client, a.admin).Resource("tags").Create(wheelhousetest.Values{"name": code(7)}).AssertCreated()
+	a.client.AssertDatabaseHas("tags", map[string]any{"name": "typed"}).AssertDatabaseHas("tags", map[string]any{"name": "code-7"})
+
+	for value, says := range map[any]string{struct{}{}: "struct {}", 1.5: "float64", time.Unix(0, 0): "write the date as text"} {
+		fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+			p.Resource("tags").Create(wheelhousetest.Values{"name": value})
+		}, `"name"`, says)
+	}
+}
