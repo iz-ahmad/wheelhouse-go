@@ -141,7 +141,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 
 	out := api.Records{
 		Data: []api.Record{}, Page: page, PerPage: perPage, Total: list.Total, HasMore: list.More, Sort: list.Sort,
-		Tab: list.Tab, Filters: []api.AppliedFilter{},
+		Tab: list.Tab, Filters: []api.AppliedFilter{}, SearchFallback: list.Fallback,
 	}
 	for _, f := range list.Filters {
 		out.Filters = append(out.Filters, api.AppliedFilter{Name: f.Name, Choices: chosen(r, f.Choices)})
