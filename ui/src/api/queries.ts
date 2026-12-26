@@ -142,6 +142,22 @@ export function useFormSchema(slug: string) {
   })
 }
 
+/**
+ * The records the palette finds. An answer is kept under its own text, so one
+ * for earlier text is never read as this one's.
+ */
+export function useSearch(search: string) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['search', search],
+    enabled: search !== '',
+    queryFn: ({ signal }) => api.get('/search', { query: { search }, signal }),
+    // The palette offers it, so that a failure shows at once.
+    retry: false,
+  })
+}
+
 /** frozen keeps what is on screen: an edited form doesn't refetch by itself. */
 export function useRecord(slug: string, key: string, frozen: boolean) {
   const api = useApi()
@@ -155,7 +171,7 @@ export function useRecord(slug: string, key: string, frozen: boolean) {
 
 // What a write may have changed, wherever it is shown.
 function changed(queries: QueryClient) {
-  for (const name of ['records', 'counts', 'tabs', 'record', 'options']) {
+  for (const name of ['records', 'counts', 'tabs', 'record', 'options', 'search']) {
     void queries.invalidateQueries({ queryKey: [name] })
   }
 }
@@ -197,7 +213,7 @@ export function useDelete(slug: string, key: string) {
     mutationFn: () => api.delete('/resources/{resource}/records/{key}', { params: { resource: slug, key } }),
     // Not the record itself: it is still on screen, and asking for it again would answer 404.
     onSuccess: () => {
-      for (const name of ['records', 'counts', 'tabs', 'options']) {
+      for (const name of ['records', 'counts', 'tabs', 'options', 'search']) {
         void queries.invalidateQueries({ queryKey: [name] })
       }
     },
