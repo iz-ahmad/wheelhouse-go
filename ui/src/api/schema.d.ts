@@ -423,7 +423,9 @@ export interface components {
             has_more: boolean;
             page: number;
             per_page: number;
-            /** @description The order used. */
+            /** @description The search engine didn't answer, so these are plain text matches. */
+            search_fallback: boolean;
+            /** @description The order used, or empty for a search's best match first. */
             sort: string;
             /** @description The tab used, or empty. */
             tab: string;
