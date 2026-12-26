@@ -36,7 +36,9 @@ type Source interface {
 	Create(ctx context.Context, record any, zeros db.Values) error
 	Update(ctx context.Context, record any, values db.Values) error
 	Delete(ctx context.Context, record any) error
-	Count(ctx context.Context, scope Scope) (int, error)
+	// Count is how many records the scope allows and narrow, which may be
+	// nil, keeps.
+	Count(ctx context.Context, scope, narrow Scope) (int, error)
 	List(ctx context.Context, q Query) (Page, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
@@ -46,6 +48,10 @@ type Source interface {
 // never text from a request.
 type Query struct {
 	Scope Scope
+	// Narrow is a tab's query, applied inside the scope. Nil keeps everything.
+	Narrow Scope
+	// Matches must all hold.
+	Matches []Match
 	// Columns are selected, and nothing else.
 	Columns  []string
 	Search   string
@@ -83,11 +89,25 @@ func (s source[T]) query(scope Scope) (*model.Builder[T], error) {
 		return nil, fmt.Errorf("wheelhouse: no scope for %s: a list needs a policy's Scope or AllRecords", s.ModelType())
 	}
 
+	return s.apply(model.Query[T](), scope, "policy for %s: Scope returned nil")
+}
+
+// narrowed is query with a tab applied, which can't widen what the scope allows.
+func (s source[T]) narrowed(scope, narrow Scope) (*model.Builder[T], error) {
+	q, err := s.query(scope)
+	if err != nil || narrow == nil {
+		return q, err
+	}
+
+	return s.apply(q, narrow, "tab for %s: its query returned nil")
+}
+
+func (s source[T]) apply(q *model.Builder[T], change Scope, failed string) (*model.Builder[T], error) {
 	var failure error
-	scoped := model.Query[T]().Scope(func(q *model.Builder[T]) *model.Builder[T] {
-		narrowed, ok := scope(q).(*model.Builder[T])
+	changed := q.Scope(func(q *model.Builder[T]) *model.Builder[T] {
+		narrowed, ok := change(q).(*model.Builder[T])
 		if !ok || narrowed == nil {
-			failure = fmt.Errorf("wheelhouse: policy for %s: Scope returned nil: return the query it was given", s.ModelType())
+			failure = fmt.Errorf("wheelhouse: "+failed+": return the query it was given", s.ModelType())
 
 			return q
 		}
@@ -98,14 +118,15 @@ func (s source[T]) query(scope Scope) (*model.Builder[T], error) {
 		return nil, failure
 	}
 
-	return scoped.Reorder(), nil
+	return changed.Reorder(), nil
 }
 
 func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
-	b, err := s.query(q.Scope)
+	b, err := s.narrowed(q.Scope, q.Narrow)
 	if err != nil {
 		return Page{}, err
 	}
+	b = matching(ctx, b, q.Matches)
 	if q.Search != "" && len(q.SearchIn) > 0 {
 		b = b.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
 			for _, column := range q.SearchIn {
@@ -216,8 +237,8 @@ func distinct(columns []string) []string {
 	return out
 }
 
-func (s source[T]) Count(ctx context.Context, scope Scope) (int, error) {
-	q, err := s.query(scope)
+func (s source[T]) Count(ctx context.Context, scope, narrow Scope) (int, error) {
+	q, err := s.narrowed(scope, narrow)
 	if err != nil {
 		return 0, err
 	}

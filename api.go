@@ -60,7 +60,7 @@ func (p *Panel[U]) counts(r *web.Request) *web.Response {
 		if !s.Count {
 			continue
 		}
-		count, err := s.Source.Count(r, s.Visible(r))
+		count, err := s.Source.Count(r, s.Visible(r), nil)
 		if err != nil {
 			return web.Fail(err)
 		}
