@@ -42,6 +42,8 @@ type Source interface {
 	// nil, keeps.
 	Count(ctx context.Context, scope, narrow Scope) (int, error)
 	List(ctx context.Context, q Query) (Page, error)
+	// Indexed reports whether the search engine holds any record.
+	Indexed(ctx context.Context) (bool, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
 }

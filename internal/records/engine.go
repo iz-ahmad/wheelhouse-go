@@ -31,6 +31,16 @@ func (source[T]) candidates(ctx context.Context, engine, terms string, columns [
 	return search.Query[T](terms).Options(options).Limit(mostCandidates).Keys(ctx)
 }
 
+// An empty search lists what the index holds.
+func (source[T]) Indexed(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, engineTimeout)
+	defer cancel()
+
+	keys, err := search.Query[T]("").Limit(1).Keys(ctx)
+
+	return len(keys) > 0, err
+}
+
 // Every word has to match, and only in the columns the panel shows as searchable.
 func engineOptions(engine string, t reflect.Type, columns []string) (map[string]any, error) {
 	if engine == "meilisearch" {
