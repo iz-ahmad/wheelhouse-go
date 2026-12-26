@@ -384,7 +384,7 @@ test('a number that can’t be read says why', async ({ page }) => {
   // Not below the edge of a panel that scrolls, give or take a pixel.
   await expect(panel(page).getByText('Write a number such as 17.50.')).toBeInViewport({ ratio: 0.9 })
   await expectAccessible(page)
-  await shot(page, 'filters', 'not-a-number')
+  await shot(page, 'filters', 'not_a_number')
   await least.fill('17.')
   await expect(least).not.toHaveAttribute('aria-invalid')
 })
@@ -398,7 +398,7 @@ test('a yes-or-no filter narrows to either, or neither', async ({ page }) => {
 
   await active.getByRole('radio', { name: 'No' }).check()
   await expect.poll(() => filtered(page)).toEqual(['active:false'])
-  await shot(page, 'filters', 'yes-no')
+  await shot(page, 'filters', 'yes_no')
   await active.getByRole('radio', { name: 'Yes' }).check()
   await expect.poll(() => filtered(page)).toEqual(['active:true'])
   await close(page)
