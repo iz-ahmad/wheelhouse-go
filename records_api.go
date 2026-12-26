@@ -139,6 +139,11 @@ func (p *Panel[U]) options(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	return picked(options, more)
+}
+
+// picked answers what a record picker offers.
+func picked(options []screens.Option, more bool) *web.Response {
 	out := api.Options{Options: []api.Choice{}, More: more}
 	for _, o := range options {
 		out.Options = append(out.Options, api.Choice{Value: o.Value, Label: o.Label})

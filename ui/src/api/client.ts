@@ -134,6 +134,7 @@ function address(path: string, params: unknown, query: unknown): string {
   )
   const search = new URLSearchParams(
     Object.entries((query ?? {}) as object)
+      .flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((one) => [name, one] as const))
       .filter(([, value]) => value !== undefined && value !== '')
       .map(([name, value]) => [name, String(value)]),
   ).toString()

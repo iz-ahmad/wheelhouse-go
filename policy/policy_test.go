@@ -61,12 +61,12 @@ func TestAPolicysScopeLimitsTheRecords(t *testing.T) {
 		policy categories
 		want   int
 	}{"the user's": {mine, 1}, "all": {categories{AllRecords: true}, 2}} {
-		got, err := records.Of[testapp.Category]().Count(ctx, tt.policy.Visible(ctx))
+		got, err := records.Of[testapp.Category]().Count(ctx, tt.policy.Visible(ctx), nil)
 		if err != nil || got != tt.want {
 			t.Errorf("%s: got %d, %v", name, got, err)
 		}
 	}
-	if _, err := records.Of[testapp.Category]().Count(ctx, (categories{}).Visible(ctx)); err == nil {
+	if _, err := records.Of[testapp.Category]().Count(ctx, (categories{}).Visible(ctx), nil); err == nil {
 		t.Error("a policy without a scope showed records")
 	}
 }

@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/filters/{filter}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search the records a filter may narrow by. */
+        get: operations["filterOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/form": {
         parameters: {
             query?: never;
@@ -143,10 +160,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/tabs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the records of each tab. */
+        get: operations["tabCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApiAppliedFilter: {
+            /** @description What was matched: each value of a select or a picker, or a range as it was read. */
+            choices: components["schemas"]["ApiChoice"][];
+            name: string;
+        };
         ApiCell: {
             /** @description Money's value is in the currency's minor units. */
             currency?: string;
@@ -196,6 +235,18 @@ export interface components {
                 [key: string]: string[];
             };
             message: string;
+        };
+        ApiFilter: {
+            /** @description What a number range's amounts are in. */
+            currency?: string;
+            /** @enum {string} */
+            kind: "select" | "boolean" | "belongs_to" | "date_range" | "number_range";
+            label: string;
+            /** @description A date range takes times, not days. */
+            moment?: boolean;
+            name: string;
+            /** @description A select's. */
+            options?: components["schemas"]["ApiChoice"][];
         };
         ApiForm: {
             /** @description Whether the browser may keep what is typed. */
@@ -306,11 +357,15 @@ export interface components {
         };
         ApiRecords: {
             data: components["schemas"]["ApiRecord"][];
+            /** @description What narrowed the list. What it didn't know is left out. */
+            filters: components["schemas"]["ApiAppliedFilter"][];
             has_more: boolean;
             page: number;
             per_page: number;
             /** @description The order used. */
             sort: string;
+            /** @description The tab used, or empty. */
+            tab: string;
             /** @description Null when the resource doesn't count. */
             total: null | number;
         };
@@ -319,6 +374,8 @@ export interface components {
             /** @description Whether a title may link to its record. */
             can_view: boolean;
             columns: components["schemas"]["ApiColumn"][];
+            /** @description Those the user may use. */
+            filters: components["schemas"]["ApiFilter"][];
             label: string;
             per_page: number[];
             searchable: boolean;
@@ -327,6 +384,20 @@ export interface components {
             slug: string;
             /** @description The default order: a column, with - in front for descending. */
             sort: string;
+            /** @description A list opens on the first. */
+            tabs: components["schemas"]["ApiTab"][];
+        };
+        ApiTab: {
+            /** @description Whether to show how many records it has. */
+            count: boolean;
+            label: string;
+            name: string;
+        };
+        ApiTabCounts: {
+            /** @description Records per tab, within what the user may see. */
+            counts: {
+                [key: string]: number;
+            };
         };
         ApiUser: {
             email: string;
@@ -524,6 +595,69 @@ export interface operations {
             };
         };
     };
+    filterOptions: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A relationship filter's name. */
+                filter: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     form: {
         parameters: {
             query?: never;
@@ -646,6 +780,10 @@ export interface operations {
                 /** @description A sortable column, with - in front for descending. */
                 sort?: string;
                 search?: string;
+                /** @description A tab's name. */
+                tab?: string;
+                /** @description Each name:value, repeated. A range is name:from..to. */
+                filter?: string[];
             };
             header?: never;
             path: {
@@ -942,6 +1080,56 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    tabCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTabCounts"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

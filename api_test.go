@@ -366,7 +366,7 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 
 	for _, op := range api.Operations() {
 		// TestNoRecordResponseHoldsASecret asks about one record.
-		if op.Method != http.MethodGet || strings.Contains(op.Path, "{key}") || strings.Contains(op.Path, "{field}") {
+		if op.Method != http.MethodGet || strings.Contains(op.Path, "{key}") || strings.Contains(op.Path, "{field}") || strings.Contains(op.Path, "{filter}") {
 			continue
 		}
 		for _, slug := range []string{"products", "users"} {

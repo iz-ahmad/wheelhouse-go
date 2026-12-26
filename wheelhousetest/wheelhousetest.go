@@ -13,16 +13,23 @@ import (
 	"encoding"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
+	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 )
 
 // Values are what a form sends, by field name. A nil empties the field. Write a
@@ -125,7 +132,34 @@ func (p *Panel) Resource(slug string) *Resource {
 type Resource struct {
 	panel *Panel
 	slug  string
+	tab   string
+	// Each is a filter's name, a colon and a value, as in the list's address.
+	filters []string
 }
+
+// Tab is the resource's list on one of its tabs.
+func (r *Resource) Tab(name string) *Resource {
+	copied := *r
+	copied.tab = name
+
+	return &copied
+}
+
+// Filter is the resource's list narrowed by a filter, with the values as they
+// are in the address: "live", or "10..50" for a range. Each call adds to the
+// others, and listing fails the test if the panel leaves a value out.
+func (r *Resource) Filter(name string, values ...string) *Resource {
+	copied := *r
+	copied.filters = slices.Clone(r.filters)
+	for _, value := range values {
+		copied.filters = append(copied.filters, name+":"+value)
+	}
+
+	return &copied
+}
+
+// narrowed says whether the list shows only some of what the user may see.
+func (r *Resource) narrowed() bool { return r.tab != "" || len(r.filters) > 0 }
 
 func (r *Resource) url(route string, key ...string) string {
 	r.panel.t.Helper()
@@ -145,10 +179,12 @@ func (r *Resource) AssertClosed() *Resource {
 	if slugs, _ := p.menu(); slices.Contains(slugs, r.slug) {
 		p.t.Errorf("%s: %s is in their menu", p.who, r.slug)
 	}
-	switch status := p.client.GetJSON(r.url("records")).Status; status {
-	case http.StatusUnauthorized, http.StatusForbidden:
-	case http.StatusNotFound:
-		p.t.Errorf("%s: the panel has no resource %s: status %d", p.who, r.slug, status)
+	// Someone refused the panel is told nothing about what it has.
+	known := laravel.ServicesOf[*screens.Catalog](p.client.Context()).Slugs
+	switch status := p.client.GetJSON(r.url("records")).Status; {
+	case !slices.Contains(known, r.slug):
+		p.t.Errorf("%s: the panel has no resource %s%s: status %d", p.who, r.slug, meant(r.slug, known), status)
+	case status == http.StatusUnauthorized, status == http.StatusForbidden:
 	default:
 		p.t.Errorf("%s: %s isn't closed to them: status %d", p.who, r.slug, status)
 	}
@@ -165,14 +201,15 @@ func (r *Resource) Keys() []string {
 	}](p, r.listed(r.url("resource")))
 	size := slices.Max(append(described.PerPage, 1))
 
+	query := url.Values{"per_page": {strconv.Itoa(size)}, "filter": r.filters}
+	if r.tab != "" {
+		query.Set("tab", r.tab)
+	}
 	var keys []string
 	for page := 1; ; page++ {
-		found := decode[struct {
-			Data []struct {
-				Key string `json:"key"`
-			} `json:"data"`
-			HasMore bool `json:"has_more"`
-		}](p, r.listed(r.url("records")+"?per_page="+strconv.Itoa(size)+"&page="+strconv.Itoa(page)))
+		query.Set("page", strconv.Itoa(page))
+		found := decode[listing](p, r.listed(r.url("records")+"?"+query.Encode()))
+		r.check(found)
 		for _, record := range found.Data {
 			keys = append(keys, record.Key)
 		}
@@ -181,6 +218,41 @@ func (r *Resource) Keys() []string {
 		}
 		if !found.HasMore {
 			return keys
+		}
+	}
+}
+
+type listing struct {
+	Data []struct {
+		Key string `json:"key"`
+	} `json:"data"`
+	HasMore bool   `json:"has_more"`
+	Tab     string `json:"tab"`
+	Filters []struct {
+		Name    string `json:"name"`
+		Choices []struct {
+			Value string `json:"value"`
+		} `json:"choices"`
+	} `json:"filters"`
+}
+
+// check fails the test if the list wasn't narrowed as asked: an assertion on
+// all the records could pass without meaning anything.
+func (r *Resource) check(found listing) {
+	p := r.panel
+	p.t.Helper()
+	if r.tab != "" && found.Tab != r.tab {
+		p.t.Fatalf("%s: %s has no tab %q", p.who, r.slug, r.tab)
+	}
+	var used []string
+	for _, f := range found.Filters {
+		for _, choice := range f.Choices {
+			used = append(used, f.Name+":"+choice.Value)
+		}
+	}
+	for _, filter := range r.filters {
+		if !slices.Contains(used, filter) {
+			p.t.Fatalf("%s: %s left out the filter %s", p.who, r.slug, filter)
 		}
 	}
 }
@@ -211,7 +283,8 @@ func (r *Resource) AssertSees(keys ...any) *Resource {
 }
 
 // AssertDoesNotSee fails unless each of the records is in no page of the user's
-// list, and isn't found when read, saved or deleted.
+// list, and isn't found when read, saved or deleted. On a tab or with filters it
+// looks at the list alone.
 func (r *Resource) AssertDoesNotSee(keys ...any) *Resource {
 	p := r.panel
 	p.t.Helper()
@@ -221,6 +294,10 @@ func (r *Resource) AssertDoesNotSee(keys ...any) *Resource {
 		if slices.Contains(listed, text) {
 			p.t.Errorf("%s: %s lists record %s", p.who, r.slug, text)
 
+			continue
+		}
+		// A tab or a filter leaves records out that the user may still open.
+		if r.narrowed() {
 			continue
 		}
 		record := r.url("record", text)
@@ -253,48 +330,106 @@ func (r *Resource) Record(key any) *webtest.Response {
 func (r *Resource) Create(values Values) *webtest.Response {
 	p := r.panel
 	p.t.Helper()
+	form := r.form()
+	form.check(r, values, true)
 
-	return p.client.PostJSON(r.url("create"), p.inputs(r.blank(), values))
+	return p.client.PostJSON(r.url("create"), p.inputs(form.blank(), values))
 }
 
-// blank is what a new record's form holds before anything is typed. A user the
-// form is refused to has none, and the create says why.
-func (r *Resource) blank() map[string]*string {
+type form struct {
+	Fields []struct {
+		Name          string  `json:"name"`
+		Kind          string  `json:"kind"`
+		Default       *string `json:"default"`
+		Blank         bool    `json:"blank"`
+		BlankOnNew    bool    `json:"blank_on_new"`
+		ReadOnly      bool    `json:"read_only"`
+		OnlyOnCreate  bool    `json:"only_on_create"`
+		CurrencyInput string  `json:"currency_input"`
+		Currencies    []struct {
+			Code string `json:"code"`
+		} `json:"currencies"`
+	} `json:"fields"`
+}
+
+// form is empty for a user the form is refused to, and the write says why.
+func (r *Resource) form() form {
 	p := r.panel
 	p.t.Helper()
-	inputs := map[string]*string{}
 	res := p.client.GetJSON(r.url("form"))
 	if res.Status != http.StatusOK {
-		return inputs
+		return form{}
 	}
-	form := decode[struct {
-		Fields []struct {
-			Name          string  `json:"name"`
-			Kind          string  `json:"kind"`
-			Default       *string `json:"default"`
-			Blank         bool    `json:"blank"`
-			BlankOnNew    bool    `json:"blank_on_new"`
-			CurrencyInput string  `json:"currency_input"`
-			Currencies    []struct {
-				Code string `json:"code"`
-			} `json:"currencies"`
-		} `json:"fields"`
-	}](p, res)
-	for _, f := range form.Fields {
-		value := f.Default
-		if value == nil && f.Kind == "toggle" && !f.Blank && !f.BlankOnNew {
+
+	return decode[form](p, res)
+}
+
+// check fails the test for a value the panel would ignore, which would let an
+// assertion pass without it.
+func (f form) check(r *Resource, values Values, creating bool) {
+	t := r.panel.t
+	t.Helper()
+	if len(f.Fields) == 0 {
+		return
+	}
+	taken := map[string]string{"_version": ""}
+	var inputs []string
+	for _, field := range f.Fields {
+		why := ""
+		switch {
+		case field.ReadOnly:
+			why = "is read-only"
+		case field.OnlyOnCreate && !creating:
+			why = "is set only when a record is created"
+		}
+		taken[field.Name] = why
+		inputs = append(inputs, field.Name)
+		if field.CurrencyInput != "" {
+			taken[field.CurrencyInput] = why
+			inputs = append(inputs, field.CurrencyInput)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		switch why, known := taken[name]; {
+		case !known:
+			hint := meant(name, inputs)
+			if hint == "" {
+				hint = ": its inputs are " + strings.Join(inputs, ", ")
+			}
+			t.Fatalf("no input %q on %s%s", name, r.slug, hint)
+		case why != "":
+			t.Fatalf("%q on %s %s, so the panel would ignore it: leave it out", name, r.slug, why)
+		}
+	}
+}
+
+// blank is what a new record's form holds before anything is typed.
+func (f form) blank() map[string]*string {
+	inputs := map[string]*string{}
+	for _, field := range f.Fields {
+		value := field.Default
+		if value == nil && field.Kind == "toggle" && !field.Blank && !field.BlankOnNew {
 			value = new("false")
 		}
-		inputs[f.Name] = value
-		if f.CurrencyInput != "" {
-			inputs[f.CurrencyInput] = nil
-			if len(f.Currencies) == 1 {
-				inputs[f.CurrencyInput] = &f.Currencies[0].Code
+		inputs[field.Name] = value
+		if field.CurrencyInput != "" {
+			inputs[field.CurrencyInput] = nil
+			if len(field.Currencies) == 1 {
+				inputs[field.CurrencyInput] = &field.Currencies[0].Code
 			}
 		}
 	}
 
 	return inputs
+}
+
+// meant is ", did you mean …?" when one of the known names is close.
+func meant(name string, known []string) string {
+	if near, ok := problems.Closest(name, known); ok {
+		return fmt.Sprintf(", did you mean %q?", near)
+	}
+
+	return ""
 }
 
 // Update saves a record with these values. The others keep theirs.
@@ -317,6 +452,7 @@ func (r *Resource) Update(key any, values Values) *webtest.Response {
 			inputs[name] = value.Value
 		}
 		inputs["_version"] = &record.Version
+		r.form().check(r, values, false)
 	}
 
 	return p.client.PutJSON(r.url("update", text), p.inputs(inputs, values))

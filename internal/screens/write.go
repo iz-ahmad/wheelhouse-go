@@ -435,15 +435,20 @@ func (s *Screen) Options(ctx context.Context, name, search string) ([]Option, bo
 		return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
 	}
 	f := s.Form.Fields[at]
-	related := f.Related
+
+	return offer(ctx, f.Related, f.Relation, search)
+}
+
+// offer is a page of a resource's records for a picker, by their title.
+func offer(ctx context.Context, related *Screen, relation *meta.Relation, search string) ([]Option, bool, error) {
 	if err := related.MayViewAny(ctx); err != nil {
 		return nil, false, err
 	}
 
 	title := related.Model.Title()
-	owner, ok := related.Model.Column(f.Relation.OwnerKey)
+	owner, ok := related.Model.Column(relation.OwnerKey)
 	if !ok {
-		return nil, false, fmt.Errorf("wheelhouse: %s has no column %q", related.Model.Type, f.Relation.OwnerKey)
+		return nil, false, fmt.Errorf("wheelhouse: %s has no column %q", related.Model.Type, relation.OwnerKey)
 	}
 	query := records.Query{
 		Scope:     related.Visible(ctx),

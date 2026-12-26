@@ -59,6 +59,7 @@ package models
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.laravel.com/auth"
@@ -76,9 +77,15 @@ type Post struct {
 
 // Creating gives a new post to whoever writes it.
 func (p *Post) Creating(ctx context.Context) error {
-	if p.UserID == 0 {
-		p.UserID = auth.User[User](ctx).ID
+	if p.UserID != 0 {
+		return nil
 	}
+	// A seeder or a command has nobody signed in: it sets UserID itself.
+	user := auth.User[User](ctx)
+	if user == nil {
+		return errors.New("a post needs a user: sign in, or set UserID")
+	}
+	p.UserID = user.ID
 
 	return nil
 }

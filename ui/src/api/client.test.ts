@@ -119,6 +119,19 @@ describe('paths and queries', () => {
     )
   })
 
+  it('repeats a parameter for each value of a list', async () => {
+    answer(200, '{}')
+
+    await api.get('/resources/{resource}/records', {
+      params: { resource: 'posts' },
+      query: { filter: ['status:live', 'status:draft', 'title:a & b'], tab: 'mine' },
+    })
+
+    expect(fetched.mock.calls[0]?.[0]).toBe(
+      '/admin/api/v1/resources/posts/records?filter=status%3Alive&filter=status%3Adraft&filter=title%3Aa+%26+b&tab=mine',
+    )
+  })
+
   it('leaves out what is empty', async () => {
     answer(200, '{}')
 
