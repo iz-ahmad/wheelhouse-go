@@ -418,3 +418,26 @@ func TestPagesAreCounted(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+type storedInCents struct{ resource.Base[testapp.Product] }
+
+func (storedInCents) Table() []column.Column {
+	return []column.Column{column.Money("price").Cents()}
+}
+
+func TestACentsAmountSaysItsDecimals(t *testing.T) {
+	t.Parallel()
+
+	client := signedIn(t, serve(t, func(cfg *settings) {
+		open(cfg)
+		cfg.AllowAll = true
+		cfg.Resources = []resource.Resource{storedInCents{}}
+	}), true)
+	seed(t, client, goods("Saw"))
+
+	got := get[api.Records](t, client, "/resources/products/records").Data[0].Cells["price"]
+
+	if got.Decimals == nil || *got.Decimals != 2 {
+		t.Errorf("got %+v", got)
+	}
+}

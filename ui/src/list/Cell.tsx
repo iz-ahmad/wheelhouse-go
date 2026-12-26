@@ -55,7 +55,7 @@ export function Cell({ column, cell, locale, now }: Props) {
         </span>
       )
     case 'money':
-      return formatMoney(value, cell?.currency ?? '', locale)
+      return formatMoney(value, cell?.currency ?? '', locale, cell?.decimals ?? undefined)
     case 'number':
     case 'decimal':
       return formatNumber(value, locale, cell?.currency)

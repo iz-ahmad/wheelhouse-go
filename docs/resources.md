@@ -2,7 +2,7 @@
 
 A resource is one of your models that the panel manages.
 
-wheelhouse-go is in development: a resource has a list, and creating, editing and deleting aren't there yet.
+wheelhouse-go is in development: a resource has a list. Forms and record abilities are checked at startup, but the panel doesn't create, edit or delete yet.
 
 ## A model is enough
 
@@ -24,9 +24,13 @@ The panel derives the rest from the model:
 
 Keys, foreign keys, `updated_at`, `deleted_at`, long text such as `body` and `description`, and fields tagged `json:"-"` are left out.
 
+The form has a field for every column the panel may write: the title first, then the struct's order. A `belongs_to` with a resource gets a picker. Columns that can't be null and have no default are required. A column that points at another record without such a relationship, such as `team_id`, is left out. Long text is a text area, and booleans, dates and choices sit beside the rest.
+
 `AllowAll` lets everyone who may open the panel use resources that have no policy.
 
 ## Leave columns out, or pick them
+
+`Except` and `Only` apply to the list and the form.
 
 ```go
 return []resource.Resource{
@@ -37,7 +41,7 @@ return []resource.Resource{
 
 ## Write a resource
 
-Embed `resource.Base` and write any of `Meta`, `Table` and `Policy`. Whatever you leave out is derived.
+Embed `resource.Base` and write any of `Meta`, `Table`, `Form` and `Policy`. Whatever you leave out is derived.
 
 ```go
 type Products struct{ resource.Base[models.Product] }
@@ -75,7 +79,48 @@ Any column takes `Label`, `Help`, `Sortable` and `Display`. `Searchable` is for 
 
 A badge value without a label is shown as words: `out_of_stock` reads "Out of stock".
 
-`column.Money` on an integer reads it as ISO 4217 minor units: cents for most currencies, whole yen, thousandths of a Kuwaiti dinar. Go's `number.Cents` shows the dinar in hundredths, so store what this column expects, or use `column.Decimal`.
+`column.Money` on an integer reads it as ISO 4217 minor units: cents for most currencies, whole yen, thousandths of a Kuwaiti dinar. Go's `number.Cents` shows the dinar in hundredths. If that is how you store amounts, add `Cents`: `column.Money("price").Cents()`.
+
+## Change the form
+
+```go
+func (Products) Form() layout.Node {
+	return layout.Stack(
+		layout.Grid(2,
+			field.Text("name").Required().Max(120),
+			field.BelongsTo("category"),
+			field.Money("price").Currency("EUR", "USD"),
+			field.Number("stock").Min(0),
+		),
+		field.Textarea("description").VisibleWhen(cond.Eq("status", models.Live)),
+		layout.Side(
+			field.Select("status").Default(models.Draft),
+			field.Toggle("active"),
+		),
+	)
+}
+```
+
+| Field | For |
+| --- | --- |
+| `field.Text`, `field.Textarea`, `field.Email` | Strings |
+| `field.Number` | Integers and floats |
+| `field.Decimal` | A `numeric.Decimal` |
+| `field.Money` | A money struct, or an integer of minor units with one `Currency`. Where `Table` shows the column too, give both the same currency and `Cents` |
+| `field.Select` | One of a set: `Options`, or the type's `Options` method |
+| `field.Toggle` | A bool |
+| `field.Date`, `field.DateTime` | A day, or a moment |
+| `field.BelongsTo` | A `belongs_to` record, picked from those the user may see; its model needs a resource |
+
+Any field takes `Label`, `Help`, `Placeholder`, `Required`, `ReadOnly`, `OnlyOnCreate`, `Default`, `Rules` and `VisibleWhen`. Text, numbers and amounts take `Min` and `Max`, text takes `Regex`, and most take `Unique`.
+
+`layout.Stack` puts things one below another, `layout.Grid` in one to four columns, `layout.Section` under a heading, and `layout.Tabs` behind tabs made with `layout.Tab`. `layout.Side`, directly in the outermost stack, is the card beside the form.
+
+`VisibleWhen` shows a field only while other fields hold certain values, using `cond.Eq`, `Ne`, `In`, `Gt`, `Gte`, `Lt`, `Lte`, `Empty`, `And`, `Or` and `Not`. A hidden field is neither checked nor saved. A condition's values have to be ones its field can have, such as one of a select's options.
+
+A column the form doesn't offer may still need a value for a new record. If a column that isn't text, or that points at another record, such as `team_id`, is left out, can't be null and has no default, creating is off for that resource and the log says which. A derived form counts other text columns too. Offer the column, tag it `db:",default"`, or fill it in a `Creating` hook.
+
+`Meta.Singular` names one record, as in "New product". `Meta.NoDrafts` keeps what is typed into the resource's forms out of the browser's storage.
 
 ## The list
 
@@ -95,6 +140,10 @@ type Categories struct{ resource.Base[models.Category] }
 func (Categories) Policy() policy.Policy {
 	return policy.For[models.User, models.Category]{
 		ViewAny: viewCategories,
+		View:    viewCategory,
+		Create:  createCategories,
+		Update:  updateCategory,
+		Delete:  deleteCategory,
 		Scope: func(ctx context.Context, q *model.Builder[models.Category]) *model.Builder[models.Category] {
 			return q.WhereEq("team_id", teamID(ctx))
 		},
@@ -103,13 +152,16 @@ func (Categories) Policy() policy.Policy {
 ```
 
 - `ViewAny` decides who may open the list. Without it, nobody may.
+- `View`, `Update` and `Delete` are asked about one record, and `Create` about a new one. Without an ability, nobody may. `Update` and `Delete` need `View`.
 - `Scope` limits which records exist for the user. When everyone who may see the list sees every record, set `AllRecords: true` instead. A policy with neither stops startup.
+
+No form offers `team_id`, so the `Category` model has to fill it in a `Creating` hook. Until it does, creating categories is off.
 
 A resource with no policy stops startup unless `AllowAll` is set. A resource's own policy always wins over `AllowAll`.
 
 ## What is never shown
 
-A column whose name says it holds a secret (a password, token, API key, PIN, one-time code and the like), and every `crypt.Encrypted` field, is never derived, and naming one in `Table` or `Only` stops startup, as does a primary key with such a name. The check goes by names, so tag a secret with an unusual name `json:"-"` to keep it out of derived screens.
+A column whose name says it holds a secret (a password, token, API key, PIN, one-time code and the like), and every `crypt.Encrypted` field, is never derived, and naming one in `Table`, `Form` or `Only` stops startup, as does a primary key with such a name. The check goes by names, so tag a secret with an unusual name `json:"-"` to keep it out of derived screens.
 
 A related record's name, such as `category.name`, is shown by the rules of the first resource of its model. A model without a resource has no rules, so whoever sees the list sees the name.
 
@@ -141,7 +193,7 @@ The English texts are listed in [`internal/messages/en.json`](../internal/messag
 
 ## Mistakes stop startup
 
-An unknown column, relationship or icon, a column kind that doesn't fit the field's type, or a method with the wrong signature stops the application with every problem in one error:
+An unknown column, relationship or icon, a column or field kind that doesn't fit the column's type, or a method with the wrong signature stops the application with every problem in one error:
 
 ```text
 Config.Resources[0] (main.Products): Table: no column "nmae" on models.Product, did you mean "name"?

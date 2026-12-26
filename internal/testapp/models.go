@@ -80,6 +80,9 @@ const (
 	OutOfStock Status = "out_of_stock"
 )
 
+// Options are the statuses a form offers.
+func (Status) Options() []Status { return []Status{Draft, Live, OutOfStock} }
+
 type Category struct {
 	model.Model
 	ID     int64

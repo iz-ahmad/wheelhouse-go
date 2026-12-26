@@ -11,7 +11,10 @@ import (
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/column"
+	"github.com/iz-ahmad/wheelhouse-go/cond"
+	"github.com/iz-ahmad/wheelhouse-go/field"
 	models "github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
@@ -51,11 +54,31 @@ func (Products) Table() []column.Column {
 	}
 }
 
+func (Products) Form() layout.Node {
+	return layout.Stack(
+		layout.Grid(2,
+			field.Text("name").Required().Max(120),
+			field.BelongsTo("category"),
+			field.Money("price").Currency("EUR", "USD"),
+			field.Number("stock").Min(0),
+		),
+		field.Textarea("description").VisibleWhen(cond.Eq("status", models.Live)),
+		layout.Side(
+			field.Select("status").Default(models.Draft),
+			field.Toggle("active"),
+		),
+	)
+}
+
 type Categories struct{ resource.Base[models.Category] }
 
 func (Categories) Policy() policy.Policy {
 	return policy.For[models.User, models.Category]{
 		ViewAny: viewCategories,
+		View:    viewCategory,
+		Create:  createCategories,
+		Update:  updateCategory,
+		Delete:  deleteCategory,
 		Scope: func(ctx context.Context, q *model.Builder[models.Category]) *model.Builder[models.Category] {
 			return q.WhereEq("team_id", teamID(ctx))
 		},
@@ -65,6 +88,20 @@ func (Categories) Policy() policy.Policy {
 func viewCategories() auth.Ability[models.User] {
 	return func(_ context.Context, user *models.User) error { return auth.Allow(user.IsAdmin) }
 }
+
+func createCategories() auth.Ability[models.User] { return viewCategories() }
+
+func viewCategory(category *models.Category) auth.Ability[models.User] {
+	return func(_ context.Context, user *models.User) error {
+		return auth.Allow(user.IsAdmin || category.TeamID == user.ID)
+	}
+}
+
+func updateCategory(category *models.Category) auth.Ability[models.User] {
+	return viewCategory(category)
+}
+
+func deleteCategory(*models.Category) auth.Ability[models.User] { return viewCategories() }
 
 func teamID(ctx context.Context) int64 {
 	return auth.User[models.User](ctx).ID

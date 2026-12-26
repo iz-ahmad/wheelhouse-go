@@ -32,6 +32,16 @@ describe('formatMoney', () => {
   it('shows what is not an amount as it came', () => {
     expect(formatMoney('free', 'EUR', 'en')).toBe('free')
   })
+
+  // An amount the server reads as number.Cents does says its own decimals.
+  it.each([
+    ['1250', 'KWD', 2, 'KWD 12.500'],
+    ['1250', 'CLF', 2, 'CLF 12.5000'],
+    ['1250', 'EUR', 2, '€12.50'],
+    ['1250', 'JPY', 0, '¥1,250'],
+  ])('reads %s %s with %i decimals', (minor, currency, decimals, want) => {
+    expect(plain(formatMoney(minor, currency, 'en', decimals))).toBe(want)
+  })
 })
 
 describe('formatNumber', () => {

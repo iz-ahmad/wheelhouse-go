@@ -7,6 +7,13 @@
             "description": "Money's value is in the currency's minor units.",
             "type": "string"
           },
+          "decimals": {
+            "description": "How many of the value's digits are decimals, where that isn't ISO 4217's number.",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
           "label": {
             "description": "What a badge says.",
             "type": "string"

@@ -61,12 +61,12 @@ export function formatNumber(value: string, locale: string, currency?: string): 
   return currency ? `${written} ${currency}` : written
 }
 
-/** An amount in minor units, such as cents, with its currency's own digits. */
-export function formatMoney(minor: string, currency: string, locale: string): string {
+/** An amount in minor units, such as cents, with its currency's own digits unless the server says otherwise. */
+export function formatMoney(minor: string, currency: string, locale: string, decimals?: number): string {
   if (!/^-?\d+$/.test(minor)) {
     return minor
   }
-  const digits = currencyDigits(currency) ?? 2
+  const digits = decimals ?? currencyDigits(currency) ?? 2
   const sign = minor.startsWith('-') ? '-' : ''
   const padded = minor.slice(sign.length).padStart(digits + 1, '0')
   const whole = padded.slice(0, padded.length - digits)

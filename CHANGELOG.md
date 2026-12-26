@@ -19,6 +19,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - The interface says so, with a way back, when the server is too slow or a script fails to load.
 - Screens derived from a model (`resource.Of`), trimmed with `Except` and `Only`, or written with `Meta`, `Table` and `Policy`, and checked at startup. See `docs/resources.md`.
 - List columns (`column`), and policies over the application's own abilities (`policy.For`).
+- `column.Money(…).Cents()` for amounts stored as `number.Cents` reads them.
+- Forms (`field`, `layout`, `cond`), written or derived from the model and checked at startup. The panel doesn't show them yet.
+- `View`, `Create`, `Update` and `Delete` abilities on policies, and `resource.Meta`'s `Singular` and `NoDrafts`.
 - The list API: a resource's columns and records, searched, sorted and paged within the policy's scope, with counts for the menu.
 - The user's theme and sidebar choice, kept in a cookie.
 - `Config.Brand` takes an accent color, logos and a favicon.

@@ -98,9 +98,18 @@ func (c Column) Since() Column {
 }
 
 // Currency is the ISO 4217 code of the amounts. A Decimal column holds whole
-// units; a Money column on an integer holds minor units, such as cents.
+// units; a Money column on an integer holds ISO 4217 minor units, such as cents.
 func (c Column) Currency(code string) Column {
 	c.spec.Currency = code
+
+	return c
+}
+
+// Cents reads a Money column's integer as number.Cents does: hundredths, or
+// whole units for a currency without minor units. It differs from ISO 4217 for
+// currencies such as KWD, which have three decimals.
+func (c Column) Cents() Column {
+	c.spec.Cents = true
 
 	return c
 }

@@ -1,0 +1,696 @@
+package screens
+
+import (
+	"fmt"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/numeric"
+
+	"github.com/iz-ahmad/wheelhouse-go/field"
+	"github.com/iz-ahmad/wheelhouse-go/internal/conditions"
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+	"github.com/iz-ahmad/wheelhouse-go/layout"
+)
+
+// Form is a resource's form, tied to the model. Fields are in reading order,
+// and Root has them where they are shown.
+type Form struct {
+	Root   spec.Node
+	Fields []Field
+}
+
+// Field is an input, tied to the model's fields.
+type Field struct {
+	spec.Field
+	// Column holds the value: the amount, for money, and the foreign key, for
+	// a relationship.
+	Column meta.Column
+	// Currency is set for a money struct.
+	Currency *meta.Column
+	Relation *meta.Relation
+	// Related decides what the picker offers.
+	Related *Screen
+}
+
+var fieldConstructors = map[spec.FieldKind]string{
+	spec.TextField: "Text", spec.TextareaField: "Textarea", spec.EmailField: "Email", spec.NumberField: "Number",
+	spec.DecimalField: "Decimal", spec.MoneyField: "Money", spec.SelectField: "Select", spec.ToggleField: "Toggle",
+	spec.DateField: "Date", spec.DateTimeField: "DateTime", spec.BelongsField: "BelongsTo",
+}
+
+// Columns the panel never writes.
+var systemColumns = []string{"created_at", "updated_at", "deleted_at"}
+
+func call(f spec.Field) string {
+	return fmt.Sprintf("field.%s(%q)", fieldConstructors[f.Kind], f.Name)
+}
+
+// form ties the resource's form, written or derived, to the model.
+func (b builder) form(s *Screen, built []*Screen) {
+	var node layout.Node
+	written, ok := b.resource.(formed)
+	if ok {
+		if node = written.Form(); node == nil {
+			b.add("Form: it returns nil.", "Return a layout, or remove the method.")
+
+			return
+		}
+	} else {
+		fields := b.startingFields(s, built)
+		if len(fields) == 0 {
+			s.CreateOff = "it has no field to fill in."
+
+			return
+		}
+		node = arrange(fields)
+	}
+	root := node.Node()
+
+	var inputs []*spec.Field
+	b.walk(&root, nil, &inputs)
+	if len(inputs) == 0 {
+		b.add("Form: it has no fields.", "Add one, or remove the method.")
+
+		return
+	}
+
+	form := &Form{}
+	covered, named := map[string]bool{}, map[string]bool{}
+	for _, input := range inputs {
+		field, ok := b.tieField(*input, built)
+		if !ok {
+			continue
+		}
+		if covered[field.Column.Name] {
+			b.add(fmt.Sprintf("Form: %q is used twice.", field.Name), "Remove one.")
+
+			continue
+		}
+		if named[field.Name] {
+			b.add(fmt.Sprintf("Form: two fields are named %q.", field.Name), "Remove one.")
+
+			continue
+		}
+		covered[field.Column.Name], named[field.Name] = true, true
+		if field.Currency != nil {
+			covered[field.Currency.Name] = true
+		}
+		// The layout shows the field as tied.
+		*input = field.Field
+		form.Fields = append(form.Fields, field)
+	}
+	b.conditions(form, inputs)
+	b.units(s, form)
+	if _, table := b.resource.(tabled); ok && !table {
+		matchColumns(s, form)
+	}
+	form.Root = root
+	s.Form = form
+	s.CreateOff = b.createOff(form, !ok)
+}
+
+// startingFields is the derived form of a resource, trimmed as it says.
+func (b builder) startingFields(s *Screen, built []*Screen) []field.Field {
+	var table []Column
+	if _, ok := b.resource.(tabled); ok {
+		table = s.Columns
+	}
+	fields := derivedFields(b.model, func(t reflect.Type) *Screen {
+		at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Type == t })
+		if at < 0 {
+			return nil
+		}
+
+		return built[at]
+	}, table)
+	if t, ok := b.resource.(trimmed); ok {
+		except, only := t.Trim()
+		fields = b.trimFields(fields, except, only)
+	}
+
+	return fields
+}
+
+// walk checks the layout and collects its fields in reading order.
+func (b builder) walk(n, parent *spec.Node, inputs *[]*spec.Field) {
+	if n.Field != nil {
+		*inputs = append(*inputs, n.Field)
+
+		return
+	}
+	switch {
+	case n.Kind == "side" && (parent == nil || parent.Kind != "stack"):
+		b.add("Form: layout.Side goes only directly in the form's outermost layout.Stack.", "")
+	case n.Kind == "grid" && (n.Columns < 1 || n.Columns > 4):
+		b.add(fmt.Sprintf("Form: layout.Grid(%d, …) has 1 to 4 columns.", n.Columns), "")
+	}
+	// An empty form is said once, about the whole of it.
+	if len(n.Children) == 0 && parent != nil {
+		b.add(fmt.Sprintf("Form: a layout.%s has nothing in it.", words(n.Kind)), "Add a field, or remove it.")
+	}
+	titles := map[string]bool{}
+	for i := range n.Children {
+		child := &n.Children[i]
+		if child.Kind == "tab" {
+			if titles[child.Title] {
+				b.add(fmt.Sprintf("Form: two tabs are titled %q.", child.Title), "Rename one.")
+			}
+			titles[child.Title] = true
+		}
+		// Only the outermost stack counts as a side card's parent.
+		above := n
+		if parent != nil && n.Kind == "stack" {
+			above = &spec.Node{Kind: "nested"}
+		}
+		b.walk(child, above, inputs)
+	}
+}
+
+// tieField finds what a field names and checks that its options fit it.
+func (b builder) tieField(f spec.Field, built []*Screen) (Field, bool) {
+	tied := Field{Field: f}
+	source := call(f)
+
+	moneyStruct := false
+	switch f.Kind {
+	case spec.BelongsField:
+		if !b.tieRelation(&tied, built) {
+			return Field{}, false
+		}
+	default:
+		column, ok := b.model.Column(f.Name)
+		name := f.Name
+		for _, half := range []string{"_amount", "_currency"} {
+			if prefix, has := strings.CutSuffix(f.Name, half); has {
+				if _, _, money := b.model.Money(prefix); money {
+					name, ok = prefix, false
+				}
+			}
+		}
+		if !ok {
+			amount, currency, money := b.model.Money(name)
+			if !money {
+				b.unknown("Form", f.Name, b.model.Type, "column", b.names())
+
+				return Field{}, false
+			}
+			column, tied.Currency, moneyStruct, tied.Name = amount, &currency, true, name
+		}
+		tied.Column = column
+	}
+
+	c := tied.Column
+	if c.Secret || tied.Currency != nil && tied.Currency.Secret {
+		b.secret("Form", f.Name)
+
+		return Field{}, false
+	}
+	if !f.ReadOnly {
+		if c.Name == b.model.Key.Name || slices.Contains(systemColumns, c.Name) {
+			b.add(fmt.Sprintf("Form: %s is never written.", source), "Add ReadOnly to show it.")
+		}
+		at := slices.IndexFunc(b.model.Relations, func(r meta.Relation) bool { return r.Kind == meta.BelongsTo && r.ForeignKey == c.Name })
+		if at >= 0 && f.Kind != spec.BelongsField {
+			relation := b.model.Relations[at].Name
+			b.add(fmt.Sprintf("Form: %s is the key of the %q relationship.", source, relation), fmt.Sprintf("Use field.BelongsTo(%q).", relation))
+
+			return tied, true
+		}
+	}
+
+	if tied.Label == "" {
+		switch {
+		case tied.Relation != nil:
+			tied.Label = words(tied.Relation.Name)
+		default:
+			tied.Label = words(tied.Name)
+		}
+	}
+	if !b.fitField(source, tied, moneyStruct) {
+		return tied, true
+	}
+	b.fitOptions(source, &tied, moneyStruct)
+
+	return tied, true
+}
+
+func (b builder) tieRelation(tied *Field, built []*Screen) bool {
+	source := call(tied.Field)
+	r, ok := b.model.Relation(tied.Name)
+	switch {
+	case !ok:
+		b.unknown("Form", tied.Name, b.model.Type, "relationship", b.belongsTo())
+
+		return false
+	case r.Kind != meta.BelongsTo:
+		b.add(fmt.Sprintf("Form: %s is a %s relationship, and only belongs_to is supported.", source, r.Kind), "")
+
+		return false
+	}
+	related, err := meta.Of(r.Related)
+	if err != nil {
+		b.add(fmt.Sprintf("Form: %s.", reason(err)), "Fix the model's struct.")
+
+		return false
+	}
+	if !b.joins("Form", r, related) {
+		return false
+	}
+	at := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Type == r.Related })
+	if at < 0 {
+		if other := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Table == related.Table }); other >= 0 {
+			b.add(fmt.Sprintf("Form: %s reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
+				source, related.Table, related.Type, built[other].Model.Type),
+				fmt.Sprintf("Point the relationship at %s.", built[other].Model.Type))
+
+			return false
+		}
+		b.add(fmt.Sprintf("Form: %s needs a resource for %s, whose policy decides what can be picked.", source, r.Related),
+			fmt.Sprintf("Add resource.Of[%s]() to Config.Resources.", r.Related))
+
+		return false
+	}
+	tied.Column, _ = b.model.Column(r.ForeignKey)
+	tied.Relation, tied.Related = &r, built[at]
+
+	return true
+}
+
+// Whether the kind of field can edit the column.
+func (b builder) fitField(source string, f Field, moneyStruct bool) bool {
+	family := f.Column.Family
+	fits, needs := true, ""
+	switch f.Kind {
+	case spec.TextField, spec.TextareaField, spec.EmailField:
+		fits, needs = family == meta.Text || family == meta.Enum || textual(f.Column.Type), "a string"
+	case spec.NumberField:
+		fits, needs = family == meta.Number, "an integer or a float"
+	case spec.DecimalField:
+		fits, needs = family == meta.Decimal, "a numeric.Decimal"
+	case spec.MoneyField:
+		fits, needs = moneyStruct || family == meta.Number && !isFloat(f.Column.Type), "a money struct or an integer"
+	case spec.SelectField:
+		fits, needs = family == meta.Text || family == meta.Enum || family == meta.Number || family == meta.Boolean, "a string, number or bool"
+	case spec.ToggleField:
+		fits, needs = family == meta.Boolean, "a bool"
+	case spec.DateField:
+		fits, needs = family == meta.Date, "a date.Date"
+	case spec.DateTimeField:
+		fits, needs = family == meta.DateTime, "a time.Time"
+	}
+	switch {
+	case moneyStruct && f.Kind != spec.MoneyField:
+		b.add(fmt.Sprintf("Form: %s needs %s, but %s is a money struct.", source, needs, structField(f.Column)), "Use field.Money.")
+
+		return false
+	case !fits:
+		b.add(fmt.Sprintf("Form: %s needs %s, but %s is %s.", source, needs, f.Column.Field, article(f.Column.Type)), fieldSuggestion(family))
+
+		return false
+	default:
+		return true
+	}
+}
+
+func fieldSuggestion(family meta.Family) string {
+	name := map[meta.Family]string{
+		meta.Text: "Text", meta.Enum: "Select", meta.Number: "Number", meta.Decimal: "Decimal",
+		meta.Boolean: "Toggle", meta.Date: "Date", meta.DateTime: "DateTime",
+	}[family]
+	if name == "" {
+		return ""
+	}
+
+	return "Use field." + name + "."
+}
+
+func (b builder) fitOptions(source string, f *Field, moneyStruct bool) {
+	length := f.Kind == spec.TextField || f.Kind == spec.TextareaField || f.Kind == spec.EmailField
+	sized := length || f.Kind == spec.NumberField || f.Kind == spec.DecimalField || f.Kind == spec.MoneyField
+
+	for _, option := range []struct {
+		name       string
+		given, fit bool
+	}{
+		{"Min", f.Min != nil, sized},
+		{"Max", f.Max != nil, sized},
+		{"Regex", f.Pattern != "", length},
+		{"Unique", f.Unique, f.Kind != spec.ToggleField && f.Kind != spec.MoneyField},
+		{"Currency", f.Currencies != nil, f.Kind == spec.MoneyField},
+		{"Cents", f.Cents, f.Kind == spec.MoneyField},
+		{"Options", f.Options != nil, f.Kind == spec.SelectField},
+		{"Labels", f.Labels != nil, f.Kind == spec.SelectField},
+	} {
+		if option.given && !option.fit {
+			b.add(fmt.Sprintf("Form: %s has %s, which doesn't fit a %s.", source, option.name, strings.ToLower(fieldConstructors[f.Kind])), "Remove it.")
+		}
+	}
+	if length {
+		for _, limit := range []struct {
+			name  string
+			value *float64
+		}{{"Min", f.Min}, {"Max", f.Max}} {
+			if v := limit.value; v != nil && (*v < 0 || *v != float64(int(*v))) {
+				b.add(fmt.Sprintf("Form: %s has %s(%s), but a text's length is a whole number.", source, limit.name, strconv.FormatFloat(*v, 'f', -1, 64)), "")
+			}
+		}
+		if _, err := regexp.Compile(f.Pattern); err != nil {
+			b.add(fmt.Sprintf("Form: %s has the pattern %q, which doesn't compile.", source, f.Pattern), "Fix it.")
+		}
+	}
+	if f.ReadOnly {
+		for _, option := range []struct {
+			name  string
+			given bool
+		}{{"Required", f.Required}, {"OnlyOnCreate", f.OnlyOnCreate}, {"Default", f.Default != nil}, {"Rules", f.Rules != nil}} {
+			if option.given {
+				b.add(fmt.Sprintf("Form: %s is ReadOnly and has %s.", source, option.name), "Remove one of them.")
+			}
+		}
+	}
+
+	switch f.Kind {
+	case spec.MoneyField:
+		for _, code := range f.Currencies {
+			if !currencyCode.MatchString(code) {
+				b.add(fmt.Sprintf("Form: %s has the currency %q.", source, code), `Write its three-letter code, such as "EUR".`)
+			}
+		}
+		if !moneyStruct && len(f.Currencies) != 1 {
+			b.add(fmt.Sprintf("Form: %s needs its currency.", source), `Add one, such as Currency("EUR").`)
+		}
+		if f.Default != nil {
+			if _, ok := f.Default.(numeric.Decimal); !ok {
+				b.add(fmt.Sprintf("Form: %s has a default that isn't a numeric.Decimal.", source), `Write it in whole units, such as numeric.MustParse("9.95").`)
+			}
+		}
+
+		return
+	case spec.SelectField:
+		if f.Options == nil {
+			f.Options = optionsOf(f.Column.Type)
+			if len(f.Options) == 0 && !f.ReadOnly {
+				b.add(fmt.Sprintf("Form: %s has nothing to choose from.", source),
+					fmt.Sprintf("Add Options, or give %s an Options method.", meta.ValueType(f.Column.Type)))
+			}
+		}
+	}
+
+	want := meta.ValueType(f.Column.Type)
+	wrong := func(what string, value any) {
+		if !holds(want, value) {
+			b.add(fmt.Sprintf("Form: %s has %s %#v, which isn't %s.", source, what, value, article(want)), "")
+		}
+	}
+	for _, option := range f.Options {
+		wrong("the option", option)
+	}
+	for key := range f.Labels {
+		wrong("a label for", key)
+	}
+	if f.Default != nil {
+		wrong("the default", f.Default)
+	}
+}
+
+// Whether value can be stored in a column of type t: as that type, or as a
+// plain constant of its kind, such as "draft" for a string type.
+func holds(t reflect.Type, value any) bool {
+	v := reflect.ValueOf(value)
+	switch {
+	case !v.IsValid():
+		return false
+	case v.Type() == t:
+		return true
+	case t == reflect.TypeFor[numeric.Decimal]() || t == reflect.TypeFor[date.Date]():
+		return false
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return v.Type() == reflect.TypeFor[string]()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Type() == reflect.TypeFor[int]() && !reflect.Zero(t).OverflowInt(v.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		if v.Type() != reflect.TypeFor[int]() {
+			return false
+		}
+		_, err := strconv.ParseUint(strconv.FormatInt(v.Int(), 10), 10, t.Bits())
+
+		return err == nil
+	case reflect.Float32, reflect.Float64:
+		return v.Type() == reflect.TypeFor[int]() || v.Type() == reflect.TypeFor[float64]()
+	case reflect.Bool:
+		return v.Type() == reflect.TypeFor[bool]()
+	default:
+		// Such as netip.Addr, written as text.
+		return textual(t) && v.Kind() == reflect.String
+	}
+}
+
+// What an enum type offers through Options() []T.
+func optionsOf(t reflect.Type) []any {
+	t = meta.ValueType(t)
+	method, ok := t.MethodByName("Options")
+	if !ok || method.Type.NumIn() != 1 || method.Type.NumOut() != 1 || method.Type.Out(0) != reflect.SliceOf(t) {
+		return nil
+	}
+	given := method.Func.Call([]reflect.Value{reflect.Zero(t)})[0]
+	options := make([]any, given.Len())
+	for i := range options {
+		options[i] = given.Index(i).Interface()
+	}
+
+	return options
+}
+
+// conditions writes each condition's values as text and refuses what couldn't
+// be decided.
+func (b builder) conditions(form *Form, inputs []*spec.Field) {
+	names := map[string]Field{}
+	for _, f := range form.Fields {
+		names[f.Name] = f
+	}
+	reads := map[string][]string{}
+	for _, input := range inputs {
+		if input.VisibleWhen == nil {
+			continue
+		}
+		written(input.VisibleWhen)
+		b.compared(call(*input), *input.VisibleWhen, names)
+		for _, other := range conditions.Fields(*input.VisibleWhen) {
+			switch {
+			case other == input.Name:
+				b.add(fmt.Sprintf("Form: %s is shown by a condition on itself.", call(*input)), "")
+			case names[other].Name == "":
+				b.add(fmt.Sprintf("Form: %s is shown by a condition on %q, which isn't a field of the form.", call(*input), other), "")
+			default:
+				reads[input.Name] = append(reads[input.Name], other)
+			}
+		}
+	}
+	if circle := circle(form.Fields, reads); circle != nil {
+		b.add("Form: the conditions of "+strings.Join(circle, ", ")+" go in a circle.", "Break it.")
+	}
+	// The form's own fields carry the same conditions as the layout's.
+	for i := range form.Fields {
+		for _, input := range inputs {
+			if input.Name == form.Fields[i].Name {
+				form.Fields[i].VisibleWhen = input.VisibleWhen
+			}
+		}
+	}
+}
+
+// A value the field read could never have would hide its field for good.
+func (b builder) compared(source string, c spec.Condition, fields map[string]Field) {
+	if target, ok := fields[c.Field]; ok {
+		for _, value := range c.Values {
+			if problem := misfit(target, value); problem != "" {
+				b.add(fmt.Sprintf("Form: %s has a condition on %q with %#v, which %s.", source, c.Field, value, problem), "")
+			}
+		}
+	}
+	for _, of := range c.Of {
+		b.compared(source, of, fields)
+	}
+}
+
+// Why a field could never have the value, or nothing.
+func misfit(f Field, value any) string {
+	switch f.Kind {
+	case spec.MoneyField, spec.DecimalField:
+		if isNumber(value) {
+			return ""
+		}
+		if f.Kind == spec.MoneyField {
+			return "isn't an amount"
+		}
+
+		return "isn't a number"
+	case spec.DateField:
+		return timely(value, reflect.TypeFor[date.Date](), time.DateOnly, "isn't a date")
+	case spec.DateTimeField:
+		return timely(value, reflect.TypeFor[time.Time](), time.RFC3339Nano, "isn't a date and time")
+	}
+
+	want := meta.ValueType(f.Column.Type)
+	if !holds(want, value) {
+		return "isn't " + article(want)
+	}
+	if f.Options != nil && !slices.Contains(texts(f.Options), texts([]any{value})[0]) {
+		return "isn't one of its options"
+	}
+
+	return ""
+}
+
+func isNumber(value any) bool {
+	switch v := value.(type) {
+	case int, float64, numeric.Decimal:
+		return true
+	case string:
+		_, err := numeric.Parse(v)
+
+		return err == nil
+	default:
+		return false
+	}
+}
+
+// A date or a moment, as its type or written out.
+func timely(value any, t reflect.Type, written, otherwise string) string {
+	if reflect.TypeOf(value) == t {
+		return ""
+	}
+	if text, ok := value.(string); ok {
+		if _, err := time.Parse(written, text); err == nil {
+			return ""
+		}
+	}
+
+	return otherwise
+}
+
+func texts(options []any) []string {
+	out := make([]string, len(options))
+	for i, o := range options {
+		if v, ok := plain(reflect.ValueOf(o)); ok {
+			out[i] = format("", v)
+		}
+	}
+
+	return out
+}
+
+func written(c *spec.Condition) {
+	c.Texts = nil
+	if len(c.Values) > 0 {
+		c.Texts = texts(c.Values)
+	}
+	for i := range c.Of {
+		written(&c.Of[i])
+	}
+}
+
+// The first fields, quoted, whose conditions read each other.
+func circle(fields []Field, reads map[string][]string) []string {
+	var path []string
+	done := map[string]bool{}
+	var walk func(string) []string
+	walk = func(name string) []string {
+		if at := slices.Index(path, name); at >= 0 {
+			var found []string
+			for _, n := range path[at:] {
+				found = append(found, strconv.Quote(n))
+			}
+
+			return found
+		}
+		if done[name] {
+			return nil
+		}
+		path = append(path, name)
+		for _, next := range reads[name] {
+			if found := walk(next); found != nil {
+				return found
+			}
+		}
+		path = path[:len(path)-1]
+		done[name] = true
+
+		return nil
+	}
+	for _, f := range fields {
+		if found := walk(f.Name); found != nil {
+			return found
+		}
+	}
+
+	return nil
+}
+
+// An amount read one way in the list and written another would be stored many
+// times too large or small.
+func (b builder) units(s *Screen, form *Form) {
+	if _, ok := b.resource.(tabled); !ok {
+		return
+	}
+	for _, f := range form.Fields {
+		for _, c := range s.Columns {
+			if c.Kind != spec.Money || c.Relation != nil || c.Field.Name != f.Column.Name {
+				continue
+			}
+			switch {
+			// A column with no currency of its own is reported by the table.
+			case c.Currency == nil && c.Column.Currency == "":
+			case f.Kind == spec.NumberField:
+				b.add(fmt.Sprintf("Form: %s would read and write minor units, but Table shows %q as money.", call(f.Field), f.Name),
+					fmt.Sprintf("Use field.Money(%q).Currency(%q).", f.Name, c.Column.Currency))
+			case f.Kind != spec.MoneyField:
+			case c.Cents != f.Cents:
+				b.add(fmt.Sprintf("Form: %q is Cents in one of Table and Form, but not in both.", f.Name), "Add Cents to both, or remove it.")
+			case f.Currency == nil && len(f.Currencies) == 1 && f.Currencies[0] != c.Column.Currency:
+				b.add(fmt.Sprintf("Form: %q is in %s in Table and in %s in Form.", f.Name, c.Column.Currency, f.Currencies[0]), "Give both the same Currency.")
+			}
+		}
+	}
+}
+
+// Why the form can't make a whole record, or nothing. A derived form that
+// leaves a column out has no one to say it was meant.
+func (b builder) createOff(form *Form, derived bool) string {
+	if b.model.FillsItself() {
+		return ""
+	}
+	if !b.model.GeneratesKey() {
+		return fmt.Sprintf(`its key %q isn't generated. Tag it db:",uuid" or db:",ulid", or fill it in a Creating hook.`, b.model.Key.Name)
+	}
+	written := map[string]bool{}
+	for _, f := range form.Fields {
+		if !f.ReadOnly {
+			written[f.Column.Name] = true
+			if f.Currency != nil {
+				written[f.Currency.Name] = true
+			}
+		}
+	}
+	var missing []string
+	for _, c := range b.model.Columns {
+		// A written form may leave a text empty, but not a secret one.
+		if b.model.NeedsValue(c) && !written[c.Name] && (derived || c.Family != meta.Text || c.Secret || points(b.model, c)) {
+			missing = append(missing, c.Name)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf(`%s: no value for a new record. Offer it in the form, tag it db:",default", or fill it in a Creating hook.`, strings.Join(missing, ", "))
+}

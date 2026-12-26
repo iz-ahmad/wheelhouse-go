@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/numeric"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/currency"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 )
@@ -62,9 +63,13 @@ func cell(ctx context.Context, c Column, record reflect.Value) Cell {
 	case spec.Money, spec.Decimal:
 		out.Currency = c.Column.Currency
 		if c.Currency != nil {
-			if currency, ok := plain(fieldOf(record, c.Currency.Index)); ok {
-				out.Currency = format("", currency)
+			if code, ok := plain(fieldOf(record, c.Currency.Index)); ok {
+				out.Currency = format("", code)
 			}
+		}
+		if c.Cents {
+			decimals := currency.Decimals(out.Currency, true)
+			out.Decimals = &decimals
 		}
 	}
 

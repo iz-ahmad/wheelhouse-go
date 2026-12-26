@@ -56,10 +56,10 @@ func TestChainingNeverChangesTheOriginal(t *testing.T) {
 func TestTheOtherOptions(t *testing.T) {
 	t.Parallel()
 
-	got := column.DateTime("created_at").Since().Currency("EUR").
+	got := column.DateTime("created_at").Since().Currency("EUR").Cents().
 		Display(func(context.Context, any) string { return "shown" }).Spec()
 
-	if !got.Since || got.Currency != "EUR" || got.Display == nil || got.Display(context.Background(), nil) != "shown" {
+	if !got.Since || !got.Cents || got.Currency != "EUR" || got.Display == nil || got.Display(context.Background(), nil) != "shown" {
 		t.Errorf("got %+v", got)
 	}
 }

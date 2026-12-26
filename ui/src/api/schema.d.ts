@@ -96,6 +96,8 @@ export interface components {
         ApiCell: {
             /** @description Money's value is in the currency's minor units. */
             currency?: string;
+            /** @description How many of the value's digits are decimals, where that isn't ISO 4217's number. */
+            decimals?: null | number;
             /** @description What a badge says. */
             label?: string;
             /** @enum {string} */

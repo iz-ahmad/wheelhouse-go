@@ -23,7 +23,9 @@ type Column struct {
 	Sortable, Searchable bool
 	Since                bool
 	Currency             string
-	Tones                map[any]string
-	Labels               map[any]string
-	Display              func(ctx context.Context, value any) string
+	// Cents says a money integer is stored as number.Cents reads it.
+	Cents   bool
+	Tones   map[any]string
+	Labels  map[any]string
+	Display func(ctx context.Context, value any) string
 }

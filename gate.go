@@ -3,6 +3,7 @@ package wheelhouse
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -101,6 +102,12 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		panel = panel.Middleware(auth.Session[U]{})
 	}
 	panel = panel.Middleware(guard)
+
+	for _, s := range p.screens {
+		if why := s.CreateWarning(); why != "" {
+			slog.Warn("wheelhouse: records can't be created.", "resource", s.Slug, "reason", why)
+		}
+	}
 
 	path := p.cfg.Path
 	endpoints := panel.Prefix(path + "/api/v1").JSON()

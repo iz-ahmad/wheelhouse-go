@@ -288,3 +288,17 @@ func TestAKeyOfTheApplicationsOwnType(t *testing.T) {
 		t.Errorf("a Valuer key type: got %v", got)
 	}
 }
+
+type centsElsewhere struct{ resource.Base[testapp.Product] }
+
+func (centsElsewhere) Table() []column.Column {
+	return []column.Column{column.Text("name").Cents(), column.Decimal("weight").Currency("EUR").Cents()}
+}
+
+func TestCentsIsOnlyForMoney(t *testing.T) {
+	t.Parallel()
+
+	refused(t, centsElsewhere{},
+		`column.Text("name") has Cents, which is for Money. Remove it.`,
+		`column.Decimal("weight") has Cents, which is for Money. Remove it.`)
+}
