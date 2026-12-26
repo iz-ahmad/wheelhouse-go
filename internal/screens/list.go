@@ -112,11 +112,9 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 			if c.Currency != nil {
 				query.Columns = append(query.Columns, c.Currency.Name)
 			}
-			if c.Searchable {
-				query.SearchIn = append(query.SearchIn, c.Field.Name)
-			}
 		}
 	}
+	query.SearchIn = s.SearchIn()
 
 	page, err := s.Source.List(ctx, query)
 	if err != nil {
@@ -148,6 +146,18 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	}
 
 	return list, nil
+}
+
+// SearchIn are the columns of the model that a search looks in.
+func (s *Screen) SearchIn() []string {
+	var out []string
+	for _, c := range s.Columns {
+		if c.Searchable && c.Relation == nil {
+			out = append(out, c.Field.Name)
+		}
+	}
+
+	return out
 }
 
 // order takes the requested sort only if the list offers it.
