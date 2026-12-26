@@ -47,6 +47,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Changed
 
 - `resource.Resource` no longer asks for `Meta`: every method but the model is optional.
+- `{path}/login` and `{path}/logout` are the panel's: an application with its own route there no longer starts. Move that route, or the panel with `WHEELHOUSE_PATH`.
 - "Records can't be created" is logged on the first request to the panel, not by every command of the application.
 
 ### Security
