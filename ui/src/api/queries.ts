@@ -1,5 +1,6 @@
 import { keepPreviousData, MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useSyncExternalStore } from 'react'
+import { createContext, useContext, useRef, useState, useSyncExternalStore } from 'react'
+import type { ColumnChoice } from '../list/columns'
 import { type ApiFilter, forApi } from '../list/filters'
 import type { ListState } from '../list/listState'
 import { ApiError, type Api } from './client'
@@ -9,6 +10,8 @@ export type Meta = components['schemas']['ApiMeta']
 export type NavigationItem = components['schemas']['ApiNavigationItem']
 export type Preferences = components['schemas']['ApiPreferences']
 
+export type View = components['schemas']['ApiView']
+type Views = components['schemas']['ApiViews']
 export type FormSchema = components['schemas']['ApiForm']
 export type FormField = components['schemas']['ApiFormField']
 export type FormNode = components['schemas']['ApiFormNode']
@@ -23,7 +26,7 @@ export function createQueryClient(onSessionEnd: () => void): QueryClient {
     }
   }
 
-  return new QueryClient({
+  const queries = new QueryClient({
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
     defaultOptions: {
@@ -36,6 +39,10 @@ export function createQueryClient(onSessionEnd: () => void): QueryClient {
       mutations: { networkMode: 'always' },
     },
   })
+  // The reader's column choices, which no answer may replace.
+  queries.setQueryDefaults(['columns'], { gcTime: Infinity })
+
+  return queries
 }
 
 export const ApiContext = createContext<Api | null>(null)
@@ -228,4 +235,75 @@ export function useOptions(slug: string, name: string, search: string, enabled: 
     },
     placeholderData: keepPreviousData,
   })
+}
+
+/** The reader's saved views and column choices. A list opens without them. */
+export function useViews(slug: string) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['views', slug],
+    queryFn: ({ signal }) => api.get('/resources/{resource}/views', { params: { resource: slug }, signal }),
+    // The list waits for this, so it isn't tried twice.
+    retry: false,
+  })
+}
+
+// As the server orders them.
+const byName = (a: View, b: View) => {
+  const [first, second] = [a.name.toLowerCase(), b.name.toLowerCase()]
+
+  return first < second ? -1 : first > second ? 1 : a.id - b.id
+}
+
+export function useViewWrites(slug: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+  const keep = (change: (views: View[]) => View[]) =>
+    queries.setQueryData<Views>(['views', slug], (old) => old && { ...old, views: change(old.views).sort(byName) })
+
+  return {
+    add: useMutation({
+      mutationFn: (view: components['schemas']['ApiViewInput']) => api.post('/resources/{resource}/views', view, { params: { resource: slug } }),
+      onSuccess: (added) => keep((views) => [...views, added]),
+    }),
+    change: useMutation({
+      mutationFn: ({ id, name, query }: View) =>
+        api.put('/resources/{resource}/views/{view}', { name, query }, { params: { resource: slug, view: id } }),
+      onSuccess: (next) => keep((views) => views.map((view) => (view.id === next.id ? next : view))),
+    }),
+    remove: useMutation({
+      mutationFn: (id: number) => api.delete('/resources/{resource}/views/{view}', { params: { resource: slug, view: id } }),
+      onSuccess: (_, id) => keep((views) => views.filter((view) => view.id !== id)),
+    }),
+  }
+}
+
+/**
+ * The columns the reader turned on or off. A choice shows at once and is saved
+ * after the last click. It is kept apart from what the server answered, so it
+ * stays when it can't be saved.
+ */
+export function useColumnChoice(slug: string, saved: ColumnChoice | undefined, onFailure: () => void) {
+  const api = useApi()
+  const queries = useQueryClient()
+  // A checkbox has to change in the same turn, which the cache's own notice is too late for.
+  const [, redraw] = useState(0)
+  const chosen = queries.getQueryData<ColumnChoice>(['columns', slug])
+  const save = useMutation({
+    // One at a time, so the last choice is the one kept.
+    scope: { id: 'columns' },
+    mutationFn: ({ resource, columns }: { resource: string; columns: ColumnChoice }) =>
+      api.put('/resources/{resource}/columns', { columns }, { params: { resource } }),
+    onError: onFailure,
+  })
+  const waiting = useRef(new Map<string, number>())
+  const choose = (columns: ColumnChoice) => {
+    queries.setQueryData(['columns', slug], columns)
+    redraw((turn) => turn + 1)
+    window.clearTimeout(waiting.current.get(slug))
+    waiting.current.set(slug, window.setTimeout(() => save.mutate({ resource: slug, columns }), 500))
+  }
+
+  return [chosen ?? saved, choose] as const
 }
