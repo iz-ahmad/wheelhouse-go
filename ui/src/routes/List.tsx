@@ -117,8 +117,11 @@ export default function List({ slug, items, locale }: Props) {
           : narrowing
             ? m('noneOnTab', { name, tab: narrowing.label })
             : m('noneYet', { name })
+  // What a search engine adds to a list: its order, or that it didn’t answer.
+  const searched = page && state.search !== '' && !records.isPlaceholderData ? page : undefined
+  const about = searched?.search_fallback ? m('searchDown') : searched?.sort === '' && !none ? m('bestFirst') : ''
   const range = page && !waiting ? formatRange(page.page, page.per_page, page.data.length, page.total, locale) : ''
-  const announcement = error || !resource.data ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text)].filter(Boolean).join('. ')
+  const announcement = error || !resource.data ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text), about].filter(Boolean).join('. ')
   const unfilter = () => go({ filters: {}, page: 1 })
   const clear = () => {
     go({ search: '', page: 1 }, true)
@@ -210,6 +213,7 @@ export default function List({ slug, items, locale }: Props) {
             <Button onClick={retry}>{m('retry')}</Button>
           </div>
         )}
+        {about !== '' && !error && <p className="border-b border-line px-4 py-2 text-xs text-muted">{about}</p>}
         {error ? (
           <State
             kind="error"
@@ -264,7 +268,7 @@ export default function List({ slug, items, locale }: Props) {
                 records={waiting ? undefined : page.data}
                 expected={state.perPage}
                 sort={page?.sort ?? resource.data.sort}
-                onSort={(column) => go({ sort: nextSort(column, state.sort, resource.data.sort), page: 1 })}
+                onSort={(column) => go({ sort: nextSort(column, state.sort, page?.sort === '' ? '' : resource.data.sort), page: 1 })}
                 busy={busy}
                 locale={locale}
                 now={new Date(page?.readAt ?? 0)}
