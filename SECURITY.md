@@ -15,6 +15,9 @@ Every secure default is listed here with the test that proves it.
 | Nobody opens the panel until `Config.CanAccess` says who may | `TestAPanelWithoutCanAccessIsClosedToEveryone` |
 | A guest is refused, on pages and on the API | `TestAGuestIsAskedToSignIn` |
 | A panel closed to everyone has no sign-in page | `TestAClosedPanelHasNoSignInPage` |
+| `wheelhouse:make-user` never takes a password as an option, and never prints one or its hash | `TestAPasswordIsNeverAnOption`, `TestMakingAUserWhoCanSignIn` |
+| `wheelhouse:make-user` changes an existing account only when asked to, and never its password | `TestAnExistingUserIsLetIn` |
+| `wheelhouse:doctor` never prints the database's password | `TestTheDoctorNeverPrintsTheDatabasePassword` |
 | Nobody the panel would refuse is signed in by its page | `TestSigningInWithoutAccessIsRefused`, `TestAnAbilityThatFailsNeverSignsIn` |
 | A wrong password and an unknown login get the same answer | `TestAWrongPasswordAndAnUnknownLoginLookTheSame` |
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
