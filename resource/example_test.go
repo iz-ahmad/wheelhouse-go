@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/model"
@@ -116,6 +117,13 @@ func Example_brand() {
 			DarkLogo: "/images/logo-dark.svg",
 			Favicon:  "/images/favicon.svg",
 		}
+	})
+}
+
+func Example_notices() {
+	wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+		cfg.Notices.Duration = 8 * time.Second // from 1 second to 1 hour
+		cfg.Notices.KeepOpen = true            // or leave them until closed
 	})
 }
 

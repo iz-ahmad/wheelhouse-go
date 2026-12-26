@@ -71,12 +71,19 @@ for (const [name, path, ready] of pages) {
     if (name !== 'sign-in') {
       await signIn(page, 'admin', frozen)
     }
-    await page.goto(`${frozen}/admin${path}`)
-    await ready(page)
+    // The server writes the direction, so it is there before anything is measured.
+    let direction = 'ltr'
+    await page.route(`${frozen}/admin${path}`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, body: (await response.text()).replace('dir="ltr"', `dir="${direction}"`) })
+    })
 
     for (const [variant, colorScheme, dir] of variants) {
+      direction = dir
       await page.emulateMedia({ colorScheme })
-      await page.evaluate((to) => (document.documentElement.dir = to), dir)
+      await page.goto(`${frozen}/admin${path}`)
+      await ready(page)
+      await expect(page.locator('html')).toHaveAttribute('dir', dir)
       await expect(page).toHaveScreenshot(`${name}-${variant}.png`, { fullPage: true, maxDiffPixelRatio: 0.01 })
     }
   })

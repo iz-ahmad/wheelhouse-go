@@ -27,6 +27,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - The user's theme and sidebar choice, kept in a cookie.
 - `Config.Brand` takes an accent color, logos and a favicon.
 - The page knows the chosen theme and the text's direction, and the interface's text can be translated in the application's `lang` files.
+- The panel's look: cards on a soft page, an indigo accent, the Inter typeface served by the panel itself, and short motion that stops for anyone who asks for less.
+- Notices float over the page and close by themselves after 4 seconds. `Config.Notices` sets the time, or keeps them open.
+- A resource's icon is guessed from its name, and a click anywhere on a row opens the record.
 - The panel's screens: a sidebar with groups and counts, a drawer on small screens, a user menu with light, dark and system themes, and a list of each resource with search, sorting and paging.
 - A size budget for the script the list and the form load, checked in CI.
 - Pages to create, read, edit and delete records: errors by their fields and live checks, a picker for related records, conflicts with another person's save, a question before leaving, and a form that survives an ended session.

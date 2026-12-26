@@ -1,3 +1,4 @@
+import { CircleAlertIcon } from 'lucide-react'
 import { m } from '../messages'
 import { BelongsTo, type Option, type Related } from './fields/BelongsTo'
 import type { ControlProps } from './fields/control'
@@ -56,9 +57,9 @@ export function Field(props: Omit<Props, 'describedBy'>) {
   const control = <Control {...props} describedBy={describedBy} />
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {checkbox ? (
-        <div className="flex min-h-8 items-center gap-2">
+        <div className="flex min-h-9 items-center gap-2.5">
           {control}
           {label}
         </div>
@@ -69,14 +70,17 @@ export function Field(props: Omit<Props, 'describedBy'>) {
         </>
       )}
       {help && (
-        <p id={`${id}-help`} className="text-xs text-muted wrap-anywhere">
+        <p id={`${id}-help`} className="text-[0.8125rem] text-muted wrap-anywhere">
           {help}
         </p>
       )}
       {errors.length > 0 && (
-        <p id={`${id}-error`} className="text-danger wrap-anywhere">
-          {errors.join(' ')}
-        </p>
+        <div className="appear flex items-start gap-1.5 text-[0.8125rem] text-danger">
+          <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <p id={`${id}-error`} className="min-w-0 wrap-anywhere">
+            {errors.join(' ')}
+          </p>
+        </div>
       )}
     </div>
   )

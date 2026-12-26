@@ -10,6 +10,8 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
+    // The Content Security Policy refuses a font in a data: URL.
+    assetsInlineLimit: 0,
     manifest: 'manifest.json',
     sourcemap: false,
     rolldownOptions: { input: 'src/main.tsx' },

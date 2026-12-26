@@ -1,3 +1,4 @@
+import { LoaderCircleIcon } from 'lucide-react'
 import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { ApiError } from '../api/client'
@@ -8,6 +9,7 @@ import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
 import { useUnsaved } from '../shell/unsaved'
 import { buttonClass } from '../ui/Button'
+import { useLast } from '../ui/motion'
 import { visible } from './conditions'
 import { DraftOffer } from './DraftOffer'
 import { Field } from './Field'
@@ -180,7 +182,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
         draft.taken()
       } else {
         const labels = [...new Set(merged.taken.flatMap((name) => holder(name)?.label ?? []))]
-        notice(labels.length === 0 ? m('mergedSame') : m('mergedChanged', { fields: labels.join(', ') }))
+        notice(labels.length === 0 ? m('mergedSame') : m('mergedChanged', { fields: labels.join(', ') }), { asks: true })
       }
 
       return
@@ -326,22 +328,24 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
       setClash(undefined)
     }
   }
-  const clashes = clash
+  // Kept while the question moves out.
+  const asked = useLast(clash)
+  const clashes = asked
     ? form.fields
-        .filter((field) => inputNames(field).some((name) => clash.names.includes(name)))
+        .filter((field) => inputNames(field).some((name) => asked.names.includes(name)))
         .map((field) => ({
           name: field.name,
           label: field.label,
-          mine: <ReadValue field={field} values={clash.values.mine} locale={locale} />,
-          theirs: <ReadValue field={field} values={clash.values.theirs} locale={locale} />,
+          mine: <ReadValue field={field} values={asked.values.mine} locale={locale} />,
+          theirs: <ReadValue field={field} values={asked.values.theirs} locale={locale} />,
         }))
     : []
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
       {draft.offered && <DraftOffer saved={draft.offered.saved} locale={locale} onRestore={restore} onDiscard={draft.discard} />}
       {refused && problems.length > 0 && (
-        <div id="form-errors" tabIndex={-1} className="rounded-md border border-danger px-3 py-2">
+        <div id="form-errors" tabIndex={-1} className="card appear border-danger px-4 py-3">
           <h2 className="font-semibold text-danger">{m('checkForm')}</h2>
           <ul className="flex flex-col gap-1">
             {problems.map(({ name, linked }) => (
@@ -374,15 +378,21 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
         open={open}
         onOpen={(path, tab) => setOpen((now) => ({ ...now, [path]: tab }))}
       />
-      <div data-savebar className="sticky bottom-0 z-2 -mx-4 flex flex-col gap-2 border-t border-line bg-page px-4 py-3 sm:-mx-6 sm:px-6">
+      <div data-savebar className="card sticky bottom-4 z-2 flex flex-col gap-2 px-4 py-3 shadow-pop">
         {failure !== undefined && (
           <p role="alert" className="text-danger">
             {m('saveFailed')} {failure}
           </p>
         )}
         {/* The first is what Enter presses. */}
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" aria-disabled={busy || undefined} className={buttonClass('primary')}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" aria-disabled={busy || undefined} className={`${buttonClass('primary')} relative px-8`}>
+            {busy && (
+              // The turning is its own animation, so the wait has to be around it.
+              <span className="wait absolute start-2.5 flex">
+                <LoaderCircleIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+              </span>
+            )}
             {m(creating ? 'create' : 'save')}
           </button>
           {creating && (
@@ -395,16 +405,17 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
               </Link>
             </>
           )}
-          {busy && <output className="self-center text-muted">{m('saving')}</output>}
-          {draft.saved && <span className="self-center text-muted">{m('draftSaved')}</span>}
+          {busy && <output className="sr-only">{m('saving')}</output>}
+          {draft.saved && <span className="appear ms-auto text-[0.8125rem] text-muted">{m('draftSaved')}</span>}
         </div>
       </div>
-      {clash && Conflict && (
+      {asked && Conflict && (
         <Conflict
+          open={clash !== undefined}
           rows={clashes}
-          onMine={() => settle(clash.mine)}
+          onMine={() => settle(asked.mine)}
           onTheirs={() =>
-            settle({ ...clash.mine, ...Object.fromEntries(clash.names.map((name) => [name, clash.theirs.values[name] ?? null])) })
+            settle({ ...asked.mine, ...Object.fromEntries(asked.names.map((name) => [name, asked.theirs.values[name] ?? null])) })
           }
           onCancel={() => setClash(undefined)}
         />

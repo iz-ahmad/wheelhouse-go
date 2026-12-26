@@ -185,7 +185,7 @@ test('a create that finishes after the page was left moves nobody', async ({ pag
   await create.arrived
   await crumb(page, 'Suppliers').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click()
-  await page.getByRole('link', { name: 'New supplier' }).click()
+  await page.getByRole('link', { name: 'New supplier' }).first().click()
   await name(page).fill('Still typing')
 
   create.go()

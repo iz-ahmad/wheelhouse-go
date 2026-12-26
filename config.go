@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 
 	"go.laravel.com/auth"
@@ -26,17 +27,42 @@ type Config[U auth.Authenticatable] struct {
 	// route named login. A password alone then opens the application's session,
 	// so leave it off if the application's login checks more.
 	OwnSignIn bool
+	// Notices says how long a message such as "Changes saved." stays.
+	Notices   Notices
 	Resources []resource.Resource
 	// AllowAll lets everyone who may open the panel do everything with
 	// resources that have no policy.
 	AllowAll bool
 }
 
+// Notices is how the messages that report a finished action leave the screen.
+// One that asks the reader to do something always stays until it is closed.
+type Notices struct {
+	// Duration is how long a message stays, from a second to an hour. Zero
+	// means 4 seconds. The time doesn't run while the message is being pointed
+	// at or has focus.
+	Duration time.Duration
+	// KeepOpen leaves a message until it is closed or the page changes.
+	KeepOpen bool
+}
+
+// How long the interface keeps a message, where 0 means until it is closed.
+func (n Notices) stay() time.Duration {
+	if n.KeepOpen {
+		return 0
+	}
+	if n.Duration == 0 {
+		return defaultNotice
+	}
+
+	return n.Duration
+}
+
 // Brand is how the panel names and colors itself.
 type Brand struct {
 	// Name comes from WHEELHOUSE_BRAND and defaults to the application's name.
 	Name string
-	// Accent is a color such as "#0f766e". The panel adjusts its lightness so
+	// Accent is a color such as "#4f46e5". The panel adjusts its lightness so
 	// that text stays readable.
 	Accent string
 	// Logo, DarkLogo and Favicon are paths on this site, such as
@@ -46,7 +72,8 @@ type Brand struct {
 
 const (
 	defaultPath   = "/admin"
-	defaultAccent = "#0f766e"
+	defaultAccent = "#4f46e5"
+	defaultNotice = 4 * time.Second
 )
 
 var pathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)+$`)
@@ -64,6 +91,10 @@ func (c *Config[U]) check(appName string, found *problems.List) {
 		found.Add("Config.Brand.Name", "the name has a control character.", "Remove it.")
 	}
 	c.Brand.check(found)
+	if d := c.Notices.Duration; d != 0 && (d < time.Second || d > time.Hour) {
+		found.Add("Config.Notices.Duration", d.String()+" is outside 1 second to 1 hour.",
+			"Write one such as 8 * time.Second, or set KeepOpen.")
+	}
 }
 
 func (b *Brand) check(found *problems.List) {
@@ -71,7 +102,7 @@ func (b *Brand) check(found *problems.List) {
 		b.Accent = defaultAccent
 	}
 	if _, err := theme.Accent(b.Accent); err != nil {
-		found.Add("Config.Brand.Accent", fmt.Sprintf("%q isn't a color.", b.Accent), "Write it as six hex digits, such as #0f766e.")
+		found.Add("Config.Brand.Accent", fmt.Sprintf("%q isn't a color.", b.Accent), "Write it as six hex digits, such as #4f46e5.")
 	}
 	for _, image := range []struct{ name, path string }{{"Logo", b.Logo}, {"DarkLogo", b.DarkLogo}, {"Favicon", b.Favicon}} {
 		if image.path != "" && !onThisSite(image.path) {

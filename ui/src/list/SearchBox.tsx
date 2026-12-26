@@ -35,8 +35,8 @@ export function SearchBox({ value, onSearch, ref }: Props) {
   }, [draft, written])
 
   return (
-    <div className="relative w-full max-w-xs">
-      <SearchIcon aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-2.5 my-auto size-4 text-muted" />
+    <div className="relative w-full sm:max-w-80">
+      <SearchIcon aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted" />
       <input
         ref={ref}
         type="search"
@@ -52,7 +52,7 @@ export function SearchBox({ value, onSearch, ref }: Props) {
             write('')
           }
         }}
-        className="min-h-8 w-full rounded-md border border-line bg-page ps-8 pe-8 placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
+        className="field ps-9 pe-9 [&::-webkit-search-cancel-button]:appearance-none"
       />
       {draft !== '' && (
         <button
@@ -62,7 +62,7 @@ export function SearchBox({ value, onSearch, ref }: Props) {
             event.currentTarget.parentElement?.querySelector('input')?.focus()
             write('')
           }}
-          className="absolute inset-y-0 end-0.5 my-auto flex size-7 cursor-pointer items-center justify-center rounded-md hover:bg-sunken"
+          className="absolute inset-y-0 end-1 my-auto flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-sunken"
         >
           <XIcon aria-hidden="true" className="size-4" />
         </button>

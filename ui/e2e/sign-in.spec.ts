@@ -206,3 +206,35 @@ test('a covered form comes back after signing in from a new tab', async ({ page,
   await button(page, 'Save').click()
   await expect(page.getByText('Changes saved.').first()).toBeVisible()
 })
+
+test('the panel’s own pages share one card', async ({ page, problems }) => {
+  problems.allowConsole(/status of 403/)
+  const onCard = async (title: string) => {
+    await expect(heading(page, title)).toBeVisible()
+    const card = page.getByRole('main').locator('[data-card]')
+    await expect(card).toHaveCount(1)
+    await expect(card.getByRole('heading', { level: 1 })).toBeVisible()
+    const box = (await card.boundingBox())!
+    const width = await page.evaluate(() => document.documentElement.clientWidth)
+    expect(box.width).toBeLessThanOrEqual(400)
+    expect(Math.abs(box.x - (width - box.x - box.width))).toBeLessThanOrEqual(2)
+    expect(box.x).toBeGreaterThanOrEqual(16)
+  }
+
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.context().clearCookies()
+    await page.goto(`${process.env.E2E_OPEN_URL}/admin/login`)
+    await onCard('Sign in')
+
+    await signIn(page, 'member', process.env.E2E_OPEN_URL)
+    await page.goto(`${process.env.E2E_OPEN_URL}/admin`)
+    await onCard("You don't have access to this panel.")
+
+    await page.context().clearCookies()
+    await signIn(page, 'admin', process.env.E2E_AWAY_URL)
+    await page.goto(`${process.env.E2E_AWAY_URL}/admin/products`)
+    await signOutFromMenu(page)
+    await onCard("You've signed out.")
+  }
+})

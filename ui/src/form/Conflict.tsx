@@ -3,8 +3,10 @@ import { type ReactNode, useRef } from 'react'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
 import { backdropClass, popupClass } from '../ui/Confirm'
+import { useArrived } from '../ui/motion'
 
 export interface ConflictProps {
+  open: boolean
   rows: { name: string; label: string; mine: ReactNode; theirs: ReactNode }[]
   onMine: () => void
   onTheirs: () => void
@@ -12,19 +14,20 @@ export interface ConflictProps {
 }
 
 /** Asks which values stay where two people changed the same field. */
-export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictProps) {
+export default function Conflict({ open, rows, onMine, onTheirs, onCancel }: ConflictProps) {
   // Enter, pressed again after Save, must not choose.
   const way = useRef<HTMLButtonElement>(null)
+  const arrived = useArrived()
 
   return (
-    <AlertDialog.Root open onOpenChange={(next) => !next && onCancel()}>
+    <AlertDialog.Root open={arrived && open} onOpenChange={(next) => !next && onCancel()}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdropClass} />
         <AlertDialog.Popup initialFocus={way} className={popupClass}>
           <AlertDialog.Title className="text-base font-semibold">{m('conflictTitle')}</AlertDialog.Title>
           <AlertDialog.Description className="text-muted">{m('conflictHint')}</AlertDialog.Description>
           {rows.map((row) => (
-            <section key={row.name} className="rounded-md border border-line p-2">
+            <section key={row.name} className="rounded-lg border border-line p-3">
               <h3 className="font-semibold wrap-anywhere">{row.label}</h3>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 wrap-anywhere">
                 <dt className="text-muted">{m('yours')}</dt>
@@ -34,7 +37,7 @@ export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictP
               </dl>
             </section>
           ))}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
             <AlertDialog.Close ref={way} className={buttonClass('quiet')}>
               {m('cancel')}
             </AlertDialog.Close>

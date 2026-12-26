@@ -13,9 +13,9 @@ interface Props {
 export function Failure({ title = m('loadFailed'), reason, action, onAction, actionRef }: Props) {
   return (
     <div role="alert" className="flex flex-col items-center gap-3">
-      <p className="font-semibold">{title}</p>
-      {reason && <p className="text-muted">{reason}</p>}
-      <Button ref={actionRef} onClick={onAction}>
+      <p className="text-base font-semibold">{title}</p>
+      {reason && <p className="text-muted wrap-anywhere">{reason}</p>}
+      <Button ref={actionRef} variant="primary" className="mt-2" onClick={onAction}>
         {action}
       </Button>
     </div>

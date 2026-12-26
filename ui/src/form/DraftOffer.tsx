@@ -14,7 +14,7 @@ export function DraftOffer({ saved, locale, onRestore, onDiscard }: Props) {
   const title = useId()
 
   return (
-    <section aria-labelledby={title} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-panel py-2 ps-3 pe-2">
+    <section aria-labelledby={title} className="card appear flex flex-wrap items-center gap-2 py-3 ps-4 pe-3">
       <h2 id={title} className="min-w-0 grow font-medium wrap-anywhere">
         {m('draftFrom', { time: formatDateTime(saved, locale) })}
       </h2>

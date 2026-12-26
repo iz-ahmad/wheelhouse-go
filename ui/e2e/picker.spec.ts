@@ -27,6 +27,8 @@ test('choosing a category by typing, with the keyboard', async ({ page, ownServe
   await category(page).focus()
   await page.keyboard.press('Enter')
   await expect(search(page)).toBeFocused()
+  await expect(options(page).first()).toBeVisible()
+  await shot(page, 'record', 'picker')
   await page.keyboard.type('Gard')
   await expect(options(page)).toHaveText(['Garden'])
   await page.keyboard.press('ArrowDown')

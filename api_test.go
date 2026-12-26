@@ -229,8 +229,8 @@ func TestMetaNamesTheUserAndTheMenu(t *testing.T) {
 
 	want := []api.NavigationItem{
 		{Slug: "products", Label: "Products", Icon: "package", Group: "Shop", Count: true},
-		{Slug: "categories", Label: "Categories", Icon: "table", Count: true},
-		{Slug: "users", Label: "Users", Icon: "table"},
+		{Slug: "categories", Label: "Categories", Icon: "folder", Count: true},
+		{Slug: "users", Label: "Users", Icon: "users"},
 	}
 	if !slices.Equal(got.Navigation, want) {
 		t.Errorf("got menu %+v", got.Navigation)

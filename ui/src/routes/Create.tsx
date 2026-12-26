@@ -9,6 +9,7 @@ import { useCrumb, useDraftKey, useHeading, useStillHere } from '../shell/contex
 import { useNotice } from '../shell/Notices'
 import { release } from '../shell/unsaved'
 import { Button } from '../ui/Button'
+import { PageSkeleton } from '../ui/Skeleton'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
 
@@ -51,15 +52,15 @@ export default function CreatePage({ slug, locale }: { slug: string; locale: str
         action={<Button onClick={() => void Promise.all([resource.refetch(), form.refetch()])}>{m('retry')}</Button>}
       />
     ) : (
-      <output>{m('loading')}</output>
+      <PageSkeleton />
     )
   }
   const singular = resource.data.singular
   const fields = form.data.fields
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4">
-      <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold wrap-anywhere">
+    <div className="flex max-w-5xl flex-col gap-5">
+      <h1 ref={heading} tabIndex={-1} className="title flex min-h-9 items-center">
         {title}
       </h1>
       <FormView

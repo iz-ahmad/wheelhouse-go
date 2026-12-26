@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -147,7 +148,7 @@ func TestABadAccentStopsStartup(t *testing.T) {
 	for _, accent := range []string{"red", "#fff", `#0f766e;}`} {
 		err := start(nil, wheelhouse.New(func(cfg *settings) { cfg.Brand.Accent = accent }))
 
-		want := "Config.Brand.Accent: " + strconv.Quote(accent) + " isn't a color. Write it as six hex digits, such as #0f766e."
+		want := "Config.Brand.Accent: " + strconv.Quote(accent) + " isn't a color. Write it as six hex digits, such as #4f46e5."
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v", accent, err)
 		}
@@ -175,5 +176,19 @@ func TestImagesMustBeOnThisSite(t *testing.T) {
 	}))
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestANoticeTimeThatCantBeMeantIsRefused(t *testing.T) {
+	t.Parallel()
+
+	// A bare number is nanoseconds, which is the usual slip.
+	for _, duration := range []time.Duration{-time.Second, 4, 999 * time.Millisecond, time.Hour + time.Second} {
+		err := start(nil, wheelhouse.New(func(cfg *settings) { cfg.Notices.Duration = duration }))
+
+		want := "Config.Notices.Duration: " + duration.String() + " is outside 1 second to 1 hour. Write one such as 8 * time.Second, or set KeepOpen."
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: got %v", duration, err)
+		}
 	}
 }

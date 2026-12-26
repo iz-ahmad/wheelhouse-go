@@ -14,10 +14,12 @@ interface Props {
   open: Record<string, number>
   onOpen: (path: string, tab: number) => void
   path?: string
+  /** Whether a card is around it already. */
+  carded?: boolean
 }
 
 const columns = ['', '', 'sm:grid-cols-2', 'sm:grid-cols-2 xl:grid-cols-3', 'sm:grid-cols-2 xl:grid-cols-4']
-const card = 'rounded-md border border-line p-4'
+const card = 'card flex min-w-0 flex-col gap-5 p-5'
 
 export const fieldsIn = (node: FormNode): string[] =>
   node.kind === 'field' ? [node.field ?? ''] : (node.children ?? []).flatMap(fieldsIn)
@@ -38,39 +40,80 @@ export function tabsHolding(node: FormNode, name: string, path = '0'): Record<st
 }
 
 export function Layout(props: Props) {
-  const { node, path = '0' } = props
+  const { node, path = '0', carded = false } = props
   const id = useId()
-  const children = (of: FormNode, at: string) =>
-    (of.children ?? []).map((child, index) => <Layout {...props} key={index} node={child} path={`${at}.${index}`} />)
+  const some = (names: string[]) => names.some(props.shown)
+  const inside = (of: FormNode, at: string) =>
+    (of.children ?? []).map((child, index) => <Layout {...props} key={index} node={child} path={`${at}.${index}`} carded />)
+  // Neighboring fields share a card, and everything else brings its own. Each
+  // child keeps its index, which tabs are named by.
+  const cards = (of: FormNode, at: string, wanted: (child: FormNode) => boolean = () => true) => {
+    const runs: { start: number; loose: boolean; children: number[] }[] = []
+    for (const [index, child] of (of.children ?? []).entries()) {
+      if (!wanted(child)) continue
+      const loose = child.kind === 'field' || child.kind === 'grid'
+      const last = runs.at(-1)
+      if (loose && last?.loose) last.children.push(index)
+      else runs.push({ start: index, loose, children: [index] })
+    }
 
-  if (node.kind === 'field') {
-    return props.shown(node.field ?? '') ? props.renderField(node.field ?? '') : null
+    return runs.map((run) => {
+      const items = run.children.map((index) => (
+        <Layout {...props} key={index} node={of.children?.[index] as FormNode} path={`${at}.${index}`} carded={run.loose} />
+      ))
+      if (!run.loose) return items
+      const names = run.children.flatMap((index) => fieldsIn(of.children?.[index] as FormNode))
+
+      return some(names) ? (
+        <div key={`card-${run.start}`} data-card className={card}>
+          {items}
+        </div>
+      ) : null
+    })
   }
-  if (node.kind !== 'tabs' && !fieldsIn(node).some(props.shown)) {
+
+  if (node.kind !== 'tabs' && !some(fieldsIn(node))) {
     return null
+  }
+  if (carded && node.kind === 'field') {
+    return props.renderField(node.field ?? '')
+  }
+
+  // A layout may be one field or one grid, with nothing around it to bring a card.
+  if (!carded && (node.kind === 'field' || node.kind === 'grid')) {
+    return (
+      <div data-card className={card}>
+        <Layout {...props} carded />
+      </div>
+    )
   }
 
   switch (node.kind) {
     case 'grid':
-      return <div className={`grid items-start gap-4 ${columns[node.columns ?? 1]}`}>{children(node, path)}</div>
+      return <div className={`grid items-start gap-5 ${columns[node.columns ?? 1]}`}>{inside(node, path)}</div>
     case 'section':
       return (
-        <section aria-labelledby={id} className={`flex flex-col gap-4 ${card}`}>
-          <h2 id={id} className="font-semibold wrap-anywhere">
+        <section aria-labelledby={id} data-card={carded ? undefined : ''} className={carded ? 'flex min-w-0 flex-col gap-5' : card}>
+          <h2 id={id} className={`border-b border-line font-semibold wrap-anywhere ${carded ? 'pb-2' : '-mx-5 -mt-5 px-5 py-3.5'}`}>
             {node.title}
           </h2>
-          {children(node, path)}
+          {inside(node, path)}
         </section>
       )
     case 'tabs':
       return (
-        <Tabs.Root value={props.open[path] ?? 0} onValueChange={(tab: number) => props.onOpen(path, tab)} className="flex flex-col gap-4">
-          <Tabs.List className="flex gap-1 overflow-x-auto border-b border-line">
+        <Tabs.Root
+          value={props.open[path] ?? 0}
+          onValueChange={(tab: number) => props.onOpen(path, tab)}
+          data-card={carded ? undefined : ''}
+          className={carded ? 'flex min-w-0 flex-col' : 'card flex min-w-0 flex-col'}
+        >
+          <Tabs.List className={`relative flex gap-1 overflow-x-auto border-b border-line ${carded ? '' : 'px-3'}`}>
             {(node.children ?? []).map((tab, index) => (
               <Tabs.Tab
                 key={index}
                 value={index}
-                className="-mb-px flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-3 font-medium text-muted data-active:border-accent data-active:text-ink"
+                className="flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 font-medium text-muted transition-colors hover:text-ink focus-visible:-outline-offset-2 data-active:text-ink"
               >
                 {tab.title}
                 {fieldsIn(tab).some((name) => props.shown(name) && props.wrong(name)) && (
@@ -78,29 +121,31 @@ export function Layout(props: Props) {
                 )}
               </Tabs.Tab>
             ))}
+            <Tabs.Indicator data-tab-line="" className="tab-line" />
           </Tabs.List>
           {(node.children ?? []).map((tab, index) => (
             // Kept while closed, so that a half-typed value stays.
-            <Tabs.Panel key={index} value={index} keepMounted className="flex flex-col gap-4">
-              {children(tab, `${path}.${index}`)}
+            <Tabs.Panel key={index} value={index} keepMounted className={`flex flex-col gap-5 ${carded ? 'pt-5' : 'p-5'}`}>
+              {inside(tab, `${path}.${index}`)}
             </Tabs.Panel>
           ))}
         </Tabs.Root>
       )
     case 'side':
-      return <div className={`flex flex-col gap-4 ${card}`}>{children(node, path)}</div>
+      return <div className="flex min-w-0 flex-col gap-5">{carded ? inside(node, path) : cards(node, path)}</div>
     default: {
-      const side = (node.children ?? []).findIndex((child) => child.kind === 'side')
-      if (side < 0) {
-        return <div className="flex flex-col gap-4">{children(node, path)}</div>
+      if (carded) {
+        return <div className="flex min-w-0 flex-col gap-5">{inside(node, path)}</div>
       }
-      // Each keeps its index, which tabs are named by.
-      const items = children(node, path)
+      const onSide = (child: FormNode) => child.kind === 'side'
+      if (!node.children?.some(onSide)) {
+        return <div className="flex min-w-0 flex-col gap-5">{cards(node, path)}</div>
+      }
 
       return (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="flex min-w-0 flex-col gap-4">{items.filter((_, index) => node.children?.[index]?.kind !== 'side')}</div>
-          <div className="flex min-w-0 flex-col gap-4">{items.filter((_, index) => node.children?.[index]?.kind === 'side')}</div>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex min-w-0 flex-col gap-5">{cards(node, path, (child) => !onSide(child))}</div>
+          <div className="flex min-w-0 flex-col gap-5">{cards(node, path, onSide)}</div>
         </div>
       )
     }

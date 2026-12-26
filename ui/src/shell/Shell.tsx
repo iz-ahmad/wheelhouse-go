@@ -6,6 +6,8 @@ import { browserStorage, pruneDrafts } from '../form/draft'
 import { m } from '../messages'
 import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
+import { PageSkeleton } from '../ui/Skeleton'
+import { Tips } from '../ui/Tips'
 import { Page, type PageContext } from './context'
 import { LeaveGuard } from './LeaveGuard'
 import { NoticeArea, Notices } from './Notices'
@@ -84,14 +86,15 @@ export function Shell({ config, meta, retried }: Props) {
 
   return (
     <Page value={page}>
-      <Notices>
+      <Notices lasts={config.noticeFor}>
         <LeaveGuard />
+        <Tips />
         <a href="#main" onClick={skip} className="skip-link">
           {m('skip')}
         </a>
         <div className="flex min-h-screen">
           <aside
-            className={`flex shrink-0 flex-col gap-4 border-e border-line bg-panel p-2 max-lg:hidden ${collapsed ? 'w-14' : 'w-60'}`}
+            className={`sticky top-0 flex h-dvh shrink-0 flex-col gap-5 overflow-x-hidden overflow-y-auto p-3 transition-[width] duration-(--wh-slow) max-lg:hidden ${collapsed ? 'w-16 [scrollbar-width:none]' : 'w-64'}`}
           >
             <Brand config={config} collapsed={collapsed} />
             <Menu {...menu} collapsed={collapsed} />
@@ -112,9 +115,9 @@ export function Shell({ config, meta, retried }: Props) {
                 signOutTo={config.signOut}
               />
             </TopBar>
-            <main id="main" tabIndex={-1} className="min-w-0 grow p-4 sm:p-6">
+            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl min-w-0 grow px-4 pt-2 pb-8 sm:px-6 lg:px-8">
               <NoticeArea />
-              <Suspense fallback={<output>{m('loading')}</output>}>
+              <Suspense fallback={<PageSkeleton />}>
                 <Switch>
                   <Route path="/">
                     <Home items={meta.navigation} />

@@ -1,3 +1,4 @@
+import { SelectBox } from '../../ui/SelectBox'
 import { common, type ControlProps } from './control'
 
 export function Select(props: ControlProps) {
@@ -6,7 +7,7 @@ export function Select(props: ControlProps) {
   const options = field.options ?? []
 
   return (
-    <select
+    <SelectBox
       {...common(props, field.name)}
       value={chosen}
       aria-required={field.required || undefined}
@@ -19,6 +20,6 @@ export function Select(props: ControlProps) {
           {option.label}
         </option>
       ))}
-    </select>
+    </SelectBox>
   )
 }

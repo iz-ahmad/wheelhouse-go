@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectAccessible, shot, signIn, test } from './fixtures'
+import { expect, expectAccessible, settled, shot, signIn, test } from './fixtures'
 
 const products = { level: 1, name: 'Products' } as const
 const ended = 'Your session has ended.'
@@ -31,7 +31,8 @@ test('the shell loads its interface once, compressed', async ({ page }) => {
   const encodings: (string | undefined)[] = []
   page.on('request', (request) => requested.push(new URL(request.url()).pathname))
   page.on('response', (response) => {
-    if (new URL(response.url()).pathname.startsWith('/admin/assets/')) {
+    // A font is compressed by its own format.
+    if (/^\/admin\/assets\/.*\.(js|css)$/.test(new URL(response.url()).pathname)) {
       encodings.push(response.headers()['content-encoding'])
     }
   })
@@ -182,8 +183,59 @@ test('a collapsed sidebar stays collapsed, and still names its links', async ({ 
   await expect(page.getByRole('tooltip').or(page.locator('[data-tooltip]'))).toHaveText('Customers')
   await expectAccessible(page)
   await shot(page, 'shell', 'collapsed')
+  const boxes = async () => [(await customers.boundingBox())!, (await page.locator('[data-tooltip]').boundingBox())!] as const
+  const [link, beside] = await boxes()
+  expect(beside.x).toBeGreaterThanOrEqual(link.x + link.width)
+  await page.mouse.move(600, 400)
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  await customers.hover()
+  await expect(page.locator('[data-tooltip]')).toBeVisible()
+  const [mirrored, before] = await boxes()
+  expect(before.x + before.width).toBeLessThanOrEqual(mirrored.x)
+  await page.evaluate(() => (document.documentElement.dir = 'ltr'))
   await page.getByRole('button', { name: 'Expand sidebar' }).click()
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
+})
+
+test('a long menu scrolls by itself', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    const meta = await response.json()
+    const items = Array.from({ length: 40 }, (_, index) => ({
+      ...meta.navigation[0],
+      slug: `resource-${index}`,
+      label: `A resource with quite a long name ${index}`,
+    }))
+
+    return route.fulfill({ response, json: { ...meta, navigation: [...meta.navigation, ...items] } })
+  })
+  await open(page, '/admin/categories')
+  await expect(page.getByRole('heading', { level: 1, name: 'Categories' })).toBeVisible()
+  const last = page.getByRole('link', { name: 'A resource with quite a long name 39' })
+  const bar = page.getByRole('banner')
+
+  for (const dir of ['ltr', 'rtl']) {
+    await page.evaluate((to) => (document.documentElement.dir = to), dir)
+    const before = await bar.boundingBox()
+    await last.scrollIntoViewIfNeeded()
+
+    await expect(last).toBeInViewport()
+    expect(await bar.boundingBox()).toEqual(before)
+    expect(await page.evaluate(() => [scrollY, document.documentElement.scrollWidth - document.documentElement.clientWidth])).toEqual([0, 0])
+  }
+})
+
+test('the menu stays in sight on a long page', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await open(page, '/admin/products?per_page=100')
+  await expect(page.getByRole('heading', products)).toBeVisible()
+  await expect(page.getByRole('row').nth(60)).toBeAttached()
+
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(500)
+  await expect(page.getByRole('navigation', { name: 'Resources' }).getByRole('link', { name: 'Users' })).toBeInViewport()
 })
 
 test('the theme applies at once and is there before the page paints', async ({ page }) => {
@@ -456,4 +508,40 @@ test('a drawer that fails to load can be tried again', async ({ page, problems }
   await trigger.click()
 
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible()
+})
+
+test('a long name beside the folded menu leaves its link free', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  const long = 'Customer support conversations'
+  await page.route('**/api/v1/meta', async (route) => {
+    const response = await route.fetch()
+    const meta = await response.json()
+    meta.navigation.find((item: { label: string }) => item.label === 'Customers').label = long
+    await route.fulfill({ response, json: meta })
+  })
+  await open(page)
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  // The menu is still folding, and a scroll or a move under the pointer hides a tooltip.
+  await settled(page)
+  const links = page.getByRole('navigation', { name: 'Resources' }).getByRole('link')
+  const tooltip = page.locator('[data-tooltip]')
+  await links.first().hover()
+  await expect(tooltip).toBeVisible()
+
+  await links.last().hover()
+
+  await expect(tooltip).toHaveText(long)
+  const [link, bubble] = [(await links.last().boundingBox())!, (await tooltip.boundingBox())!]
+  expect(bubble.x + bubble.width).toBeLessThanOrEqual(link.x)
+})
+
+test('a folded menu keeps its width for the icons', async ({ page }) => {
+  test.skip(mobile(page), 'small screens have a drawer')
+  await open(page)
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+
+  // A scrollbar that takes room would squeeze 64 px to nothing.
+  const bar = page.getByRole('navigation', { name: 'Resources' }).locator('xpath=ancestor::*[contains(@class,"sticky")][1]')
+  await expect(bar).toHaveCSS('scrollbar-width', 'none')
 })

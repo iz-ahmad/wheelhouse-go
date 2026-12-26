@@ -1,4 +1,3 @@
-import { Tooltip } from '@base-ui/react/tooltip'
 import { CheckIcon, XIcon } from 'lucide-react'
 import { useId } from 'react'
 import type { components } from '../api/schema'
@@ -43,14 +42,14 @@ export function Cell({ column, cell, locale, now }: Props) {
 
       return (
         <span className="inline-flex items-center gap-1.5">
-          <Drawn aria-hidden="true" className="size-4" />
+          <Drawn aria-hidden="true" className={`size-4 ${yes ? 'text-positive' : 'text-muted'}`} />
           {m(yes ? 'yes' : 'no')}
         </span>
       )
     }
     case 'badge':
       return (
-        <span className={`inline-block max-w-48 truncate rounded-full px-2 align-middle text-xs font-semibold leading-5 ${tones[cell?.tone ?? 'neutral']}`}>
+        <span className={`inline-block max-w-48 truncate badge ${tones[cell?.tone ?? 'neutral']}`}>
           {cell?.label || value}
         </span>
       )
@@ -82,20 +81,13 @@ function Since({ value, full, text }: { value: string; full: string; text: strin
   const id = useId()
 
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger aria-describedby={id} className="min-h-6 cursor-default rounded-sm">
+    <>
+      <button type="button" data-tip={full} aria-describedby={id} className="min-h-6 cursor-default rounded-sm">
         <time dateTime={value}>{text}</time>
-      </Tooltip.Trigger>
+      </button>
       <span id={id} hidden>
         {full}
       </span>
-      <Tooltip.Portal>
-        <Tooltip.Positioner sideOffset={6}>
-          <Tooltip.Popup data-tooltip className="rounded-md bg-ink px-2 py-1 text-xs text-page">
-            {full}
-          </Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+    </>
   )
 }

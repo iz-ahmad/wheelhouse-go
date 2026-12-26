@@ -1,4 +1,4 @@
-import { Tooltip } from '@base-ui/react/tooltip'
+import { PlusIcon } from 'lucide-react'
 import { useRef } from 'react'
 import { Link, useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
@@ -77,91 +77,101 @@ export default function List({ slug, items, locale }: Props) {
     void (resource.isError ? resource.refetch() : records.refetch())
   }
 
+  const create = resource.data?.can_create && (
+    <Link href={`/${slug}/new`} className={buttonClass('primary')}>
+      <PlusIcon aria-hidden="true" className="size-4" />
+      {m('newOne', { name: inSentence(resource.data.singular, locale) })}
+    </Link>
+  )
+  const address = (key: string) => `/${slug}/${encodeURIComponent(key)}`
+  const canView = resource.data?.can_view
+  const busy = waiting || records.isPlaceholderData
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {label !== undefined && (
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 ref={heading} tabIndex={-1} className="grow text-xl font-semibold wrap-anywhere">
+        <div className="flex min-h-9 flex-wrap items-center gap-3">
+          <h1 ref={heading} tabIndex={-1} className="title grow">
             {label}
           </h1>
-          {resource.data?.can_create && (
-            <Link href={`/${slug}/new`} className={buttonClass('primary')}>
-              {m('newOne', { name: inSentence(resource.data.singular, locale) })}
-            </Link>
-          )}
+          {create}
         </div>
       )}
-      {resource.data?.searchable && (
-        <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
-      )}
-      {kept && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunken px-3 py-2">
-          <p className="grow">
-            {m('refreshFailed')} {kept.message}
-          </p>
-          <Button onClick={retry}>{m('retry')}</Button>
-        </div>
-      )}
-      {error ? (
-        <State
-          kind="error"
-          title={m('listFailed')}
-          hint={error.message}
-          action={<Button onClick={retry}>{m('retry')}</Button>}
-        />
-      ) : !resource.data ? (
-        <output>{m('loading')}</output>
-      ) : none && state.page > 1 ? (
-        <State
-          kind="empty"
-          title={emptyTitle}
-          action={
-            <Button
-              onClick={() => {
-                go({ page: 1 })
-                heading.current?.focus()
-              }}
-            >
-              {m('goFirstPage')}
-            </Button>
-          }
-        />
-      ) : none && state.search !== '' ? (
-        <State
-          kind="missing"
-          title={emptyTitle}
-          action={<Button onClick={clear}>{m('clearSearch')}</Button>}
-        />
-      ) : none ? (
-        <State kind="empty" title={emptyTitle} />
-      ) : (
-        <Tooltip.Provider delay={200}>
-          <ListTable
-            ref={table}
-            label={resource.data.label}
-            columns={resource.data.columns}
-            records={waiting ? undefined : page.data}
-            expected={state.perPage}
-            sort={page?.sort ?? resource.data.sort}
-            onSort={(column) => go({ sort: nextSort(column, state.sort, resource.data.sort), page: 1 })}
-            busy={waiting || records.isPlaceholderData}
-            locale={locale}
-            now={new Date(page?.readAt ?? 0)}
-            href={resource.data.can_view ? (key) => `/${slug}/${encodeURIComponent(key)}` : undefined}
+      <div className="card overflow-clip">
+        {resource.data?.searchable && (
+          <div className="border-b border-line p-3">
+            <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
+          </div>
+        )}
+        {kept && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line bg-sunken px-4 py-2">
+            <p className="grow">
+              {m('refreshFailed')} {kept.message}
+            </p>
+            <Button onClick={retry}>{m('retry')}</Button>
+          </div>
+        )}
+        {error ? (
+          <State
+            kind="error"
+            title={m('listFailed')}
+            hint={error.message}
+            action={<Button onClick={retry}>{m('retry')}</Button>}
           />
-          {!waiting && (
-            <Pagination
-              range={range}
-              page={page.page}
-              perPage={state.perPage}
-              hasMore={page.has_more}
-              locale={locale}
-              onPage={(to) => go({ page: to })}
-              onPerPage={(perPage) => go({ perPage, page: 1 })}
-            />
-          )}
-        </Tooltip.Provider>
-      )}
+        ) : !resource.data ? (
+          <output className="wait block px-6 py-16 text-center text-muted">{m('loading')}</output>
+        ) : none && state.page > 1 ? (
+          <State
+            kind="empty"
+            title={emptyTitle}
+            action={
+              <Button
+                onClick={() => {
+                  go({ page: 1 })
+                  heading.current?.focus()
+                }}
+              >
+                {m('goFirstPage')}
+              </Button>
+            }
+          />
+        ) : none && state.search !== '' ? (
+          <State kind="missing" title={emptyTitle} action={<Button onClick={clear}>{m('clearSearch')}</Button>} />
+        ) : none ? (
+          <State kind="empty" title={emptyTitle} action={create} />
+        ) : (
+          <>
+            <div className="relative">
+              {busy && !waiting && <progress aria-label={m('loading')} className="loading-bar wait" />}
+              <ListTable
+                ref={table}
+                label={resource.data.label}
+                columns={resource.data.columns}
+                records={waiting ? undefined : page.data}
+                expected={state.perPage}
+                sort={page?.sort ?? resource.data.sort}
+                onSort={(column) => go({ sort: nextSort(column, state.sort, resource.data.sort), page: 1 })}
+                busy={busy}
+                locale={locale}
+                now={new Date(page?.readAt ?? 0)}
+                href={canView ? address : undefined}
+                onOpen={canView ? (key) => navigate(address(key)) : undefined}
+              />
+            </div>
+            {!waiting && (
+              <Pagination
+                range={range}
+                page={page.page}
+                perPage={state.perPage}
+                hasMore={page.has_more}
+                locale={locale}
+                onPage={(to) => go({ page: to })}
+                onPerPage={(perPage) => go({ perPage, page: 1 })}
+              />
+            )}
+          </>
+        )}
+      </div>
       {/* Always there, so that what changes in it is read out. */}
       <output className="sr-only">{announcement}</output>
     </div>

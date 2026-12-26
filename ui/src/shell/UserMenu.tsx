@@ -1,8 +1,9 @@
 import { Menu } from '@base-ui/react/menu'
 import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
-import type { Ref } from 'react'
+import { type Ref, useState } from 'react'
 import type { Meta, Preferences } from '../api/queries'
 import { m } from '../messages'
+import { useArrived } from '../ui/motion'
 import { signOut } from './signOut'
 import { leaving } from './unsaved'
 import { UserFace, userButtonClass } from './UserButton'
@@ -26,15 +27,17 @@ export interface UserMenuProps {
 
 export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo }: UserMenuProps) {
   const name = user.name || user.email
+  const arrived = useArrived()
+  const [open, setOpen] = useState(defaultOpen)
 
   return (
-    <Menu.Root defaultOpen={defaultOpen}>
+    <Menu.Root open={arrived && open} onOpenChange={setOpen}>
       <Menu.Trigger ref={triggerRef} className={userButtonClass}>
         <UserFace user={user} />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-20">
-          <Menu.Popup className="min-w-56 rounded-md border border-line bg-page p-1 shadow-lg">
+          <Menu.Popup className="menu pop min-w-56 p-1">
             <Menu.Group className="border-b border-line px-2 py-1.5">
               <Menu.GroupLabel className="font-semibold wrap-anywhere">{name}</Menu.GroupLabel>
               <p className="text-muted wrap-anywhere">{user.email}</p>
@@ -45,7 +48,7 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
                 <Menu.RadioItem
                   key={value}
                   value={value}
-                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 data-highlighted:bg-sunken"
+                  className="menu-item"
                 >
                   <Drawn aria-hidden="true" className="size-4" />
                   <span className="grow">{m(label)}</span>
@@ -64,7 +67,7 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
               <>
                 <Menu.Separator className="my-1 h-px bg-line" />
                 <Menu.Item
-                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 data-highlighted:bg-sunken"
+                  className="menu-item"
                   onClick={() => leaving(() => signOut(signOutTo))}
                 >
                   <LogOutIcon aria-hidden="true" className="size-4" />

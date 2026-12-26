@@ -45,7 +45,7 @@ func (b builder) screen() *Screen {
 		s.Label = words(strings.ReplaceAll(slugOf(b.model), "-", "_"))
 	}
 	if s.Icon == "" {
-		s.Icon = "table"
+		s.Icon = icons.For(slugOf(b.model))
 	} else if !slices.Contains(icons.Names(), s.Icon) {
 		b.unknownIcon(s.Icon)
 	}

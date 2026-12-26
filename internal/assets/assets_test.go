@@ -21,6 +21,7 @@ const manifest = `{
   "src/main.tsx": {"file": "assets/main-1a.js", "src": "src/main.tsx", "isEntry": true,
     "css": ["assets/main-1a.css"], "imports": ["_vendor-2b.js"], "dynamicImports": ["src/Status.tsx"]},
   "_vendor-2b.js": {"file": "assets/vendor-2b.js", "css": ["assets/vendor-2b.css"]},
+  "fonts/text.woff2": {"file": "assets/font-5e.woff2", "src": "fonts/text.woff2"},
   "src/Status.tsx": {"file": "assets/status-3c.js", "src": "src/Status.tsx", "isDynamicEntry": true,
     "imports": ["src/main.tsx"]}
 }`
@@ -79,6 +80,29 @@ func TestTheEntryNamesItsScriptAndEveryStylesheet(t *testing.T) {
 	}
 	if want := []string{"main-1a.css", "vendor-2b.css"}; !slices.Equal(entry.Styles, want) {
 		t.Errorf("got styles %v, want %v", entry.Styles, want)
+	}
+}
+
+func TestTheEntryNamesWhatToPreload(t *testing.T) {
+	t.Parallel()
+
+	f, err := assets.New(build(), "src/main.tsx", "fonts/text.woff2")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := f.Entry().Preload, []string{"font-5e.woff2"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestAPreloadTheBuildLacksIsAnError(t *testing.T) {
+	t.Parallel()
+
+	_, err := assets.New(build(), "src/main.tsx", "fonts/gone.woff2")
+
+	if want := `assets: manifest.json has no "fonts/gone.woff2" to preload: rebuild the interface`; err == nil || err.Error() != want {
+		t.Errorf("got %v, want %s", err, want)
 	}
 }
 

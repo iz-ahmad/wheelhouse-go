@@ -8,14 +8,19 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
+
+	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 )
 
 var (
 	htmlTag    = regexp.MustCompile(`<html[^>]*>`)
 	dataConfig = regexp.MustCompile(`data-config="([^"]*)"`)
+	fontLink   = regexp.MustCompile(`<link rel="preload" href="(/admin/assets/inter-latin-wght-normal-[^"]+\.woff2)" as="font" type="font/woff2" crossorigin>`)
 	styleTag   = regexp.MustCompile(`(?s)<style nonce="([^"]+)">(.*?)</style>`)
 )
 
@@ -29,6 +34,8 @@ type settingsOnPage struct {
 	Messages map[string]string `json:"messages"`
 	SignIn   string            `json:"signIn"`
 	SignOut  string            `json:"signOut"`
+	// NoticeFor is in milliseconds, and 0 keeps a notice open.
+	NoticeFor int64 `json:"noticeFor"`
 }
 
 func onPage(t *testing.T, body string) settingsOnPage {
@@ -119,6 +126,37 @@ func TestThePageCarriesTheBrand(t *testing.T) {
 	}
 }
 
+func TestEveryPagePreloadsTheTextFont(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open)
+	guest := client.NewBrowser().Get("/admin/login")
+	member := signedIn(t, client, true).Get("/admin")
+
+	for name, res := range map[string]*webtest.Response{"sign-in": guest, "shell": member} {
+		res.AssertOK()
+		found := fontLink.FindStringSubmatch(res.Body)
+		if found == nil {
+			t.Fatalf("%s: no preloaded font: %s", name, res.Body)
+		}
+		client.Get(found[1]).AssertOK().AssertHeader("Content-Type", "font/woff2")
+	}
+}
+
+func TestTheDefaultAccentIsIndigo(t *testing.T) {
+	t.Parallel()
+
+	res := signedIn(t, serve(t, open), true).Get("/admin")
+
+	style := styleTag.FindStringSubmatch(res.Body)
+	if style == nil || !strings.HasPrefix(style[2], ":root{--wh-accent:#4f46e5;--wh-on-accent:#ffffff;--wh-mark:#4f46e5}") {
+		t.Fatalf("got %v", style)
+	}
+	if got := strings.Count(style[2], "--wh-mark:#7771eb"); got != 2 {
+		t.Errorf("the dark mark is set %d times, want 2: %s", got, style[2])
+	}
+}
+
 func TestInterfaceTextIsTranslated(t *testing.T) {
 	t.Parallel()
 
@@ -148,4 +186,30 @@ func TestTheTextAroundTheInterfaceIsTranslated(t *testing.T) {
 	signedIn(t, client, false).Get("/admin").AssertForbidden().AssertSee("No tienes acceso a este panel.")
 
 	signedIn(t, client, true).Get("/admin").AssertOK().AssertSee("Cargando…").AssertSee("Activa JavaScript.")
+}
+
+func TestThePageSaysHowLongANoticeStays(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		set  wheelhouse.Notices
+		want int64
+	}{
+		"by default":             {wheelhouse.Notices{}, 4000},
+		"a time of its own":      {wheelhouse.Notices{Duration: 8 * time.Second}, 8000},
+		"kept open":              {wheelhouse.Notices{KeepOpen: true}, 0},
+		"kept open, with a time": {wheelhouse.Notices{Duration: 2 * time.Second, KeepOpen: true}, 0},
+	} {
+		client := signedIn(t, serve(t, func(cfg *settings) {
+			open(cfg)
+			cfg.Notices = test.set
+		}), true)
+
+		res := client.Get("/admin")
+		res.AssertOK()
+
+		if got := onPage(t, res.Body).NoticeFor; got != test.want {
+			t.Errorf("%s: got %d, want %d", name, got, test.want)
+		}
+	}
 }

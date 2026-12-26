@@ -1,10 +1,11 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { type ReactNode, useRef } from 'react'
 import { buttonClass } from './Button'
+import { useArrived } from './motion'
 
 export const popupClass =
-  'fixed inset-x-4 top-20 z-30 mx-auto flex max-h-[calc(100dvh-6rem)] max-w-md flex-col gap-3 overflow-y-auto rounded-md border border-line bg-page p-4 shadow-lg'
-export const backdropClass = 'fixed inset-0 z-30 bg-black/40'
+  'card pop fixed inset-x-4 top-20 z-30 mx-auto flex max-h-[calc(100dvh-6rem)] max-w-md flex-col gap-3 overflow-y-auto p-5 shadow-pop [--pop:var(--wh-slow)]'
+export const backdropClass = 'fade fixed inset-0 z-30 bg-black/40'
 
 export interface ConfirmProps {
   open: boolean
@@ -18,14 +19,21 @@ export interface ConfirmProps {
   failure?: string | undefined
   onCancel: () => void
   onConfirm: () => void
+  /** Called once it has moved out. */
+  onClosed?: () => void
 }
 
 /** A question to answer before going on. Focus starts on the way out. */
-export default function Confirm({ open, title, hint, cancel, confirm, danger, busy, failure, onCancel, onConfirm }: ConfirmProps) {
+export default function Confirm({ open, title, hint, cancel, confirm, danger, busy, failure, onCancel, onConfirm, onClosed }: ConfirmProps) {
   const way = useRef<HTMLButtonElement>(null)
+  const arrived = useArrived()
 
   return (
-    <AlertDialog.Root open={open} onOpenChange={(next) => !next && onCancel()}>
+    <AlertDialog.Root
+      open={arrived && open}
+      onOpenChange={(next) => !next && onCancel()}
+      onOpenChangeComplete={(next) => !next && onClosed?.()}
+    >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdropClass} />
         <AlertDialog.Popup initialFocus={way} className={popupClass}>
@@ -36,7 +44,7 @@ export default function Confirm({ open, title, hint, cancel, confirm, danger, bu
               {failure}
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
             <AlertDialog.Close ref={way} className={buttonClass()}>
               {cancel}
             </AlertDialog.Close>

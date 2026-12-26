@@ -19,6 +19,7 @@ type page struct {
 	Config string
 	Script string
 	Styles []string
+	Fonts  []string
 	// Dir is the text's direction, and Theme is empty to follow the system.
 	Dir, Theme, Favicon string
 	Accent              theme.Tones
@@ -32,19 +33,19 @@ type page struct {
 type frame struct {
 	brand  Brand
 	accent theme.Tones
-	styles []string
+	links  links
 }
 
 func (f frame) page(r *web.Request) page {
 	out := base(r)
 	out.Brand, out.Favicon = f.brand, f.brand.Favicon
-	out.Accent, out.Styles = f.accent, f.styles
+	out.Accent, out.Styles, out.Fonts = f.accent, f.links.styles, f.links.fonts
 
 	return out
 }
 
 func (p *Panel[U]) frame() frame {
-	return frame{brand: p.cfg.Brand, accent: p.accent, styles: p.links.styles}
+	return frame{brand: p.cfg.Brand, accent: p.accent, links: p.links}
 }
 
 // pageSettings is what the page tells the interface.
@@ -58,6 +59,8 @@ type pageSettings struct {
 	Messages map[string]string `json:"messages"`
 	SignIn   string            `json:"signIn"`
 	SignOut  string            `json:"signOut"`
+	// NoticeFor is in milliseconds, and 0 keeps a notice open.
+	NoticeFor int64 `json:"noticeFor"`
 }
 
 // base is what a page takes from the request.
@@ -78,6 +81,7 @@ func base(r *web.Request) page {
 type links struct {
 	script string
 	styles []string
+	fonts  []string
 }
 
 func linksTo(path string, entry assets.Entry) links {
@@ -86,21 +90,25 @@ func linksTo(path string, entry assets.Entry) links {
 	for _, style := range entry.Styles {
 		to.styles = append(to.styles, base+style)
 	}
+	for _, font := range entry.Preload {
+		to.fonts = append(to.fonts, base+font)
+	}
 
 	return to
 }
 
 func (p *Panel[U]) shell(r *web.Request) *web.Response {
 	settings, err := json.Marshal(pageSettings{
-		Path:     p.cfg.Path,
-		APIBase:  p.cfg.Path + "/api/v1",
-		Brand:    p.cfg.Brand.Name,
-		Logo:     p.cfg.Brand.Logo,
-		DarkLogo: p.cfg.Brand.DarkLogo,
-		Locale:   strings.ReplaceAll(lang.Locale(r), "_", "-"),
-		Messages: messages.For(r),
-		SignIn:   p.gate.signInPath(r),
-		SignOut:  p.gate.signOutPath(),
+		NoticeFor: p.cfg.Notices.stay().Milliseconds(),
+		Path:      p.cfg.Path,
+		APIBase:   p.cfg.Path + "/api/v1",
+		Brand:     p.cfg.Brand.Name,
+		Logo:      p.cfg.Brand.Logo,
+		DarkLogo:  p.cfg.Brand.DarkLogo,
+		Locale:    strings.ReplaceAll(lang.Locale(r), "_", "-"),
+		Messages:  messages.For(r),
+		SignIn:    p.gate.signInPath(r),
+		SignOut:   p.gate.signOutPath(),
 	})
 	if err != nil {
 		return web.Fail(err)

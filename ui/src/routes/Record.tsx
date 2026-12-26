@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2Icon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { ApiError } from '../api/client'
 import { type NavigationItem, useCheck, useDelete, useFormSchema, useRecord, useSave } from '../api/queries'
@@ -13,6 +13,7 @@ import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
 import { release } from '../shell/unsaved'
 import { Button, buttonClass } from '../ui/Button'
+import { PageSkeleton } from '../ui/Skeleton'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
 
@@ -40,6 +41,9 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
   // Undefined until first asked for, so that closing can hand focus back.
   const [asking, setAsking] = useState<boolean>()
+  const closed = useRef<() => void>(undefined)
+  // Leaving the page takes the question with it.
+  useEffect(() => () => closed.current?.(), [])
 
   const failure = record.error ?? form.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -66,13 +70,13 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
         action={<Button onClick={() => void Promise.all([record.refetch(), form.refetch()])}>{m('retry')}</Button>}
       />
     ) : (
-      <output>{m('loading')}</output>
+      <PageSkeleton />
     )
   }
 
   const { singular } = form.data
   const destroy = async () => {
-    if (remove.isPending) {
+    if (remove.isPending || remove.isSuccess) {
       return
     }
     try {
@@ -83,6 +87,13 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
     }
     const storage = browserStorage()
     if (draftKey && storage) removeDraft(storage, draftKey)
+    if (here()) {
+      // The question moves out before the list takes the page.
+      await new Promise<void>((resolve) => {
+        closed.current = resolve
+        setAsking(false)
+      })
+    }
     // Someone who has moved on stays where they are.
     if (here()) {
       release()
@@ -93,9 +104,9 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 ref={heading} tabIndex={-1} className="min-w-0 grow text-xl font-semibold wrap-anywhere">
+    <div className="flex max-w-5xl flex-col gap-5">
+      <div className="flex min-h-9 flex-wrap items-center gap-3">
+        <h1 ref={heading} tabIndex={-1} className="title min-w-0 grow">
           {record.data.title}
         </h1>
         {record.data.can_delete && (
@@ -149,6 +160,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
           failure={remove.error?.message}
           onCancel={() => setAsking(false)}
           onConfirm={() => void destroy()}
+          onClosed={() => closed.current?.()}
         />
       )}
     </div>

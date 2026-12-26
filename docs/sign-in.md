@@ -114,3 +114,5 @@ It lands in `resources/views/vendor/wheelhouse/login.html`, and receives:
 | `.Title`, `.Dir`, `.Theme` | The page's title, direction and chosen theme |
 
 Keep `{{csrfField}}` and the field names `login`, `password` and `remember`. The errors are `{{error "login"}}` and `{{error "password"}}`. The panel's Content Security Policy allows no script or style without the nonce.
+
+The stylesheet has these classes for a page of your own: `card`, `field`, `btn` with `btn-primary` or `btn-secondary`, and the colors `bg-tint`, `text-muted` and `text-danger`. Other utility classes are there only if the panel uses them itself.

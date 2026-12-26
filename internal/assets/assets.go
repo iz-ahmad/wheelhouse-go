@@ -42,6 +42,8 @@ var suffixes = []struct{ encoding, suffix, etag string }{
 type Entry struct {
 	Script string
 	Styles []string
+	// Preload holds what the page fetches before a stylesheet asks for it.
+	Preload []string
 }
 
 type Files struct {
@@ -66,8 +68,8 @@ type chunk struct {
 	Imports []string `json:"imports"`
 }
 
-// New reads a build. entry is its manifest name, such as "src/main.tsx".
-func New(build fs.FS, entry string) (*Files, error) {
+// New reads a build. entry and preload are manifest names, such as "src/main.tsx".
+func New(build fs.FS, entry string, preload ...string) (*Files, error) {
 	data, err := fs.ReadFile(build, manifestName)
 	if err != nil {
 		return nil, fmt.Errorf("assets: the build has no %s: %w", manifestName, err)
@@ -97,12 +99,23 @@ func New(build fs.FS, entry string) (*Files, error) {
 		}
 		f.entry.Styles = append(f.entry.Styles, name)
 	}
+	for _, source := range preload {
+		found, ok := manifest[source]
+		if !ok {
+			return nil, fmt.Errorf("assets: %s has no %q to preload: rebuild the interface", manifestName, source)
+		}
+		name, err := f.name(found.File)
+		if err != nil {
+			return nil, err
+		}
+		f.entry.Preload = append(f.entry.Preload, name)
+	}
 
 	return f, nil
 }
 
 func (f *Files) Entry() Entry {
-	return Entry{Script: f.entry.Script, Styles: slices.Clone(f.entry.Styles)}
+	return Entry{Script: f.entry.Script, Styles: slices.Clone(f.entry.Styles), Preload: slices.Clone(f.entry.Preload)}
 }
 
 // Source maps are never served.

@@ -86,7 +86,8 @@ These matter most day to day. The constraints in `AGENTS.md` apply too. When a r
 - Write as the project's own developers, in first person: "I" or "we". "Have to decide", not "Please decide". "What we have to review", not "You should review".
 - Never mention agents, AI or AI tools, anywhere in them. No AI attribution or co-author lines anywhere.
 - After a review, add one short comment: the review fixes done, and what is left. Nothing else.
-- Commit messages are always one line: a Conventional Commit subject, as descriptive as it needs to be, with no body.
+- Commit messages are always one line, `type: what changed`, as descriptive as it needs to be, with no body and no scope: `feat: add ...`, never `feat(ui): add ...`.
+- PR titles have the same form, one line that says what the PR adds or fixes in enough detail to know it without opening it: `feat: read, create, update and delete records over the panel's API`, not `feat: add records`.
 - One file per commit. A commit holds several files only when the changes must land together.
 - `gh pr edit` can fail on this repository and leave the old text. Update a body with `gh api -X PATCH repos/iz-ahmad/wheelhouse-go/pulls/N -F body=@file` and read it back.
 
