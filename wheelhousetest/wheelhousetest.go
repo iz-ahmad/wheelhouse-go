@@ -123,6 +123,88 @@ func (p *Panel) AssertMenu(slugs ...string) *Panel {
 	return p
 }
 
+// SearchResults is what a search of every resource found: the first few
+// records of each.
+type SearchResults struct {
+	panel  *Panel
+	text   string
+	groups map[string]found
+}
+
+type found struct {
+	titles []string
+	more   bool
+}
+
+// Search is what the user finds in the command palette. It fails the test if a
+// resource couldn't be searched.
+func (p *Panel) Search(text string) *SearchResults {
+	p.t.Helper()
+	res := p.client.GetJSON(p.client.Route("wheelhouse.api.search") + "?" + url.Values{"search": {text}}.Encode())
+	if res.Status != http.StatusOK {
+		p.t.Fatalf("%s: they can't search: status %d", p.who, res.Status)
+	}
+	answer := decode[struct {
+		Groups []struct {
+			Slug string `json:"slug"`
+			Hits []struct {
+				Title string `json:"title"`
+			} `json:"hits"`
+			More bool `json:"more"`
+		} `json:"groups"`
+		Missing []string `json:"missing"`
+	}](p, res)
+	if len(answer.Missing) > 0 {
+		p.t.Fatalf("%s: %s couldn't be searched: see what was reported", p.who, strings.Join(answer.Missing, ", "))
+	}
+	out := &SearchResults{panel: p, text: text, groups: map[string]found{}}
+	for _, group := range answer.Groups {
+		got := found{more: group.More}
+		for _, hit := range group.Hits {
+			got.titles = append(got.titles, hit.Title)
+		}
+		out.groups[group.Slug] = got
+	}
+
+	return out
+}
+
+// AssertHas fails unless the resource's results hold a record with this title.
+func (s *SearchResults) AssertHas(slug, title string) *SearchResults {
+	p := s.panel
+	p.t.Helper()
+	if got := s.of(slug); !slices.Contains(got.titles, title) {
+		p.t.Errorf("%s: searching %q didn't find %q in %s, which holds %q", p.who, s.text, title, slug, got.titles)
+	}
+
+	return s
+}
+
+// AssertLacks fails if the resource's results hold a record with this title, or
+// hold too many to tell.
+func (s *SearchResults) AssertLacks(slug, title string) *SearchResults {
+	p := s.panel
+	p.t.Helper()
+	switch got := s.of(slug); {
+	case slices.Contains(got.titles, title):
+		p.t.Errorf("%s: searching %q finds %q in %s", p.who, s.text, title, slug)
+	case got.more:
+		p.t.Errorf("%s: searching %q finds more in %s than the %d shown: search for more of %q", p.who, s.text, slug, len(got.titles), title)
+	}
+
+	return s
+}
+
+func (s *SearchResults) of(slug string) found {
+	p := s.panel
+	p.t.Helper()
+	if known := laravel.ServicesOf[*screens.Catalog](p.client.Context()).Slugs; !slices.Contains(known, slug) {
+		p.t.Errorf("%s: the panel has no resource %s%s", p.who, slug, meant(slug, known))
+	}
+
+	return s.groups[slug]
+}
+
 // Resource is one resource as the user finds it.
 func (p *Panel) Resource(slug string) *Resource {
 	return &Resource{panel: p, slug: slug}
