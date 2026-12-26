@@ -194,6 +194,10 @@ func TestEveryMistakeInAFilterSaysHowToFixIt(t *testing.T) {
 			[]string{`Filters: filter.BelongsTo("tags") is a belongs_to_many relationship, and only belongs_to is supported.`}},
 		"no resource": {product(filter.BelongsTo("category")),
 			[]string{`Filters: filter.BelongsTo("category") needs a resource for testapp.Category`, "resource.Of[testapp.Category]()"}},
+		"the amount inside money": {product(filter.NumberRange("price_amount")),
+			[]string{`Filters: filter.NumberRange("price_amount") is the amount inside price, without its currency.`, `Use filter.NumberRange("price")`}},
+		"the amount inside money, with a currency": {product(filter.NumberRange("price_amount").Currency("EUR")),
+			[]string{`Filters: filter.NumberRange("price_amount") is the amount inside price, without its currency.`}},
 		"money without a currency": {product(filter.NumberRange("price")),
 			[]string{`Filters: filter.NumberRange("price") needs a currency.`, `Currency("EUR")`}},
 		"a number shown as money": {[]resource.Resource{shownAsMoney{filtered[testapp.Meeting]{with: []filter.Filter{filter.NumberRange("deposit")}}}},
@@ -319,6 +323,27 @@ func TestADateRangeOfMoments(t *testing.T) {
 		"9999-12-31T23:00:00-02:00..":                          {"never", "noon", "ten"},
 	} {
 		got := values(list(t, a, s, screens.Request{Sort: "name", Filters: []string{"starts_at:" + text}}), "name")
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", text, got, want)
+		}
+	}
+}
+
+func TestANumberRangeIncludesASinglePrecisionBoundary(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	create(t, a, &testapp.Gauge{Name: "low", Reading: 0.1}, &testapp.Gauge{Name: "high", Reading: 4.7})
+	s := screen(t, filtered[testapp.Gauge]{with: []filter.Filter{filter.NumberRange("reading")}})
+
+	for text, want := range map[string][]string{
+		"4.7..":    {"high"},
+		"4.7..4.7": {"high"},
+		"..0.1":    {"low"},
+		"0.1..4.7": {"high", "low"},
+		"4.8..":    nil,
+	} {
+		got := values(list(t, a, s, screens.Request{Sort: "name", Filters: []string{"reading:" + text}}), "name")
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: got %v, want %v", text, got, want)
 		}
