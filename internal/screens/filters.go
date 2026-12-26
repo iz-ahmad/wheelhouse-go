@@ -28,11 +28,11 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 )
 
-// How much of a request's filters is read.
-const (
-	mostFilterValues = 100
-	longestFilter    = 200
-)
+// MostFilterValues is how many filter values a request may carry.
+const MostFilterValues = 100
+
+// How much of one value is read.
+const longestFilter = 200
 
 // Filter is a way to narrow a list, tied to the model.
 type Filter struct {
@@ -380,7 +380,7 @@ func (s *Screen) FilterOptions(ctx context.Context, name, search string) ([]Opti
 // for is left out, and the second result says what wasn't.
 func (s *Screen) narrow(ctx context.Context, sent []string) ([]records.Match, []Applied, error) {
 	given := map[string][]string{}
-	for _, item := range sent[:min(len(sent), mostFilterValues)] {
+	for _, item := range sent[:min(len(sent), MostFilterValues)] {
 		if utf8.RuneCountInString(item) > longestFilter || !utf8.ValidString(item) || strings.ContainsRune(item, 0) {
 			continue
 		}
