@@ -1,7 +1,6 @@
 package feature_test
 
 import (
-	"net/http"
 	"slices"
 	"strconv"
 	"testing"
@@ -9,14 +8,15 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
+	"github.com/iz-ahmad/wheelhouse-go/wheelhousetest"
+
 	"app/models"
+	"app/tests"
 )
 
 type record struct {
-	Version   string
 	CanUpdate bool `json:"can_update"`
 	CanDelete bool `json:"can_delete"`
-	Values    map[string]struct{ Value *string }
 }
 
 type page struct {
@@ -42,40 +42,38 @@ func TestWhatEachRoleMayDo(t *testing.T) {
 			t.Run(who+" "+resource, func(t *testing.T) {
 				t.Parallel()
 
-				client := as(t, who+"@example.com")
-				base := "/admin/api/v1/resources/" + resource
+				client := tests.New(t, nil)
+				panel := tests.As(t, client, who+"@example.com").Resource(resource)
 
 				// No supplier is seeded, so that a list has nothing to show.
 				if resource == "suppliers" && allowed.create {
-					client.PostJSON(base+"/records", map[string]any{
-						"name": "Oakworks", "contact_email": "hello@example.com", "country": "SE", "active": "true",
-					}).AssertStatus(http.StatusCreated)
+					panel.Create(wheelhousetest.Values{
+						"name": "Oakworks", "contact_email": "hello@example.com", "country": "SE", "active": true,
+					}).AssertCreated()
 				}
 
-				got := client.GetJSON(base + "/records/1")
-
+				got := panel.Record(1)
 				if !allowed.view {
-					got.AssertStatus(http.StatusForbidden)
+					got.AssertForbidden()
 
 					return
 				}
 				got.AssertOK()
-				seen := answer[record](t, client, "/resources/"+resource+"/records/1")
+				seen := read[record](t, got)
 				if seen.CanUpdate != allowed.update || seen.CanDelete != allowed.remove {
 					t.Errorf("got update %v and delete %v", seen.CanUpdate, seen.CanDelete)
 				}
-				if got := answer[page](t, client, "/resources/"+resource).CanCreate; got != allowed.create {
+				if got := answer[page](t, as(t, who+"@example.com"), "/resources/"+resource).CanCreate; got != allowed.create {
 					t.Errorf("got create %v", got)
 				}
 				if !allowed.update {
-					client.PutJSON(base+"/records/1", map[string]any{"name": "Changed", "_version": seen.Version}).
-						AssertStatus(http.StatusForbidden)
+					panel.Update(1, wheelhousetest.Values{"name": "Changed"}).AssertForbidden()
 				}
 				if !allowed.remove {
-					client.DeleteJSON(base + "/records/1").AssertStatus(http.StatusForbidden)
+					panel.Delete(1).AssertForbidden()
 				}
 				if !allowed.create {
-					client.PostJSON(base+"/records", map[string]any{}).AssertStatus(http.StatusForbidden)
+					panel.Create(wheelhousetest.Values{}).AssertForbidden()
 				}
 			})
 		}
@@ -85,21 +83,13 @@ func TestWhatEachRoleMayDo(t *testing.T) {
 func TestSupportOnlyReachesItsRegionsCustomers(t *testing.T) {
 	t.Parallel()
 
-	client := as(t, "support@example.com")
-	path := "/admin/api/v1/resources/customers/records/"
-	abroad := customerIn(t, client, "us")
+	client := tests.New(t, nil)
+	customers := tests.As(t, client, "support@example.com").Resource("customers")
+	abroad, own := customerIn(t, client, "us"), customerIn(t, client, "eu")
 
-	client.GetJSON(path + abroad).AssertNotFound()
-	client.DeleteJSON(path + abroad).AssertNotFound()
-
-	own := customerIn(t, client, "eu")
-	seen := answer[record](t, client, "/resources/customers/records/"+own)
-	body := map[string]any{"_version": seen.Version}
-	for name, v := range seen.Values {
-		body[name] = v.Value
-	}
-	body["region"] = "us"
-	client.PutJSON(path+own, body).AssertForbidden()
+	customers.AssertSees(own).AssertDoesNotSee(abroad)
+	// Nor can one be moved out of sight.
+	customers.Update(own, wheelhousetest.Values{"region": "us"}).AssertForbidden()
 }
 
 func customerIn(t *testing.T, client *laraveltest.Client, region string) string {
