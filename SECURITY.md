@@ -70,6 +70,10 @@ Every secure default is listed here with the test that proves it.
 | A resource with `NoDrafts` keeps nothing in the browser | `ui/e2e/drafts.spec.ts`, "a resource without drafts stores nothing" |
 | A session that ends while editing covers the form | `ui/e2e/record.spec.ts`, "another user signing in doesn’t see the form" |
 | A tab left open reloads when someone else has signed in since | `ui/e2e/inflight.spec.ts`, "another user signing in replaces the page on focus", "a user who may not open the panel replaces the page too" |
+| After installing, nobody is an admin, and the flag that makes one is in no screen or response | `TestInstalling`, `TestTheFlagThatLetsUsersInIsInNoResponse` |
+| A policy written by `wheelhouse:make-resource` refuses everyone | `TestAResourceWithoutAllowAllGetsAPolicy` |
+| Writing out a trimmed resource brings back no column | `TestATrimmedResourceStaysTrimmed` |
+| The installer never prints a value of `.env` | `TestTheInstallerNeverPrintsEnvValues` |
 
 ## What the application has to keep true
 
