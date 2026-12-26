@@ -1,10 +1,13 @@
 import { CircleCheckIcon, InfoIcon, XIcon } from 'lucide-react'
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { m } from '../messages'
+import { moved, useLast } from '../ui/motion'
 import { samePath } from './path'
 
 interface Notice {
+  /** Which one it is, so that each new one moves in. */
+  id: number
   text: string
   at: string
   /** It asks the reader to do something, so it waits to be closed. */
@@ -24,11 +27,12 @@ export function Notices({ lasts, children }: { lasts: number; children: ReactNod
   // Renders again when the page changes.
   useLocation()
   const [notice, setNotice] = useState<Notice>()
+  const said = useRef(0)
   // Called after moving to the page the notice belongs to.
-  const say = useCallback<Say>(
-    (text, options) => setNotice(text === undefined ? undefined : { text, at: window.location.pathname, asks: options?.asks ?? false }),
-    [],
-  )
+  const say = useCallback<Say>((text, options) => {
+    said.current += 1
+    setNotice(text === undefined ? undefined : { id: said.current, text, at: window.location.pathname, asks: options?.asks ?? false })
+  }, [])
 
   if (notice && !samePath(notice.at, window.location.pathname)) {
     setNotice(undefined)
@@ -41,45 +45,74 @@ export function Notices({ lasts, children }: { lasts: number; children: ReactNod
   )
 }
 
-// In the page's flow, so that it covers nothing until the reader scrolls.
+// Floats under the top bar, so that the page doesn't move for it.
 export function NoticeArea() {
   const { notice, lasts, close } = useContext(Said)
+  // The one that was closed stays to be drawn as it leaves.
+  const last = useLast(notice)
+  const [gone, setGone] = useState<number>()
 
   return (
     // Always there, so that what appears in it is read out.
-    <output className="pointer-events-none sticky top-2 z-10 flex justify-end">
-      {notice && <Toast notice={notice} lasts={lasts} close={close} />}
+    <output className="pointer-events-none fixed inset-x-4 top-16 z-40 flex justify-end">
+      {last && last.id !== gone && (
+        <Toast key={last.id} notice={last} leaving={!notice} lasts={lasts} close={close} onGone={() => setGone(last.id)} />
+      )}
     </output>
   )
 }
 
-function Toast({ notice, lasts, close }: { notice: Notice; lasts: number; close: () => void }) {
+interface ToastProps {
+  notice: Notice
+  leaving: boolean
+  lasts: number
+  close: () => void
+  onGone: () => void
+}
+
+function Toast({ notice, leaving, lasts, close, onGone }: ToastProps) {
+  const card = useRef<HTMLDivElement>(null)
   const [pointed, setPointed] = useState(false)
   const [focused, setFocused] = useState(false)
   const leave = useEffectEvent(close)
+  const goneNow = useEffectEvent(onGone)
   // The time runs only while nobody is reading or using it.
-  const stays = notice.asks || lasts === 0 || pointed || focused
+  const stays = leaving || notice.asks || lasts === 0 || pointed || focused
   const Drawn = notice.asks ? InfoIcon : CircleCheckIcon
 
   useEffect(() => {
-    // Each new notice has the whole time.
-    if (stays || !notice) {
+    if (stays) {
       return
     }
     const timer = setTimeout(leave, lasts)
 
     return () => clearTimeout(timer)
-  }, [notice, lasts, stays])
+  }, [lasts, stays])
+
+  useEffect(() => {
+    if (!leaving || !card.current) {
+      return
+    }
+    let replaced = false
+    void moved(card.current).then(() => replaced || goneNow())
+
+    return () => {
+      replaced = true
+    }
+  }, [leaving])
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- these only hold the time back
     <div
+      ref={card}
       data-notice
+      data-leaving={leaving ? '' : undefined}
+      inert={leaving}
       onPointerEnter={() => setPointed(true)}
       onPointerLeave={() => setPointed(false)}
       onFocus={() => setFocused(true)}
       onBlur={(event) => setFocused(event.currentTarget.contains(event.relatedTarget))}
-      className="card appear pointer-events-auto mb-3 flex max-w-sm items-center gap-2 py-1.5 ps-3 pe-1.5 shadow-pop"
+      className="card toast pointer-events-auto flex max-w-sm items-center gap-2 py-1.5 ps-3 pe-1.5 shadow-pop"
     >
       <Drawn aria-hidden="true" className={`size-4 shrink-0 ${notice.asks ? 'text-mark' : 'text-positive'}`} />
       <p className="min-w-0 grow wrap-anywhere">{notice.text}</p>
