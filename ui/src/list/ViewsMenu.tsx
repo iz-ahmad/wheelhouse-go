@@ -27,7 +27,8 @@ export interface ViewsMenuProps {
   defaultOpen: boolean
 }
 
-type Asked = { what: 'save' } | { what: 'rename' | 'delete'; view: View }
+// `open` turns false while the dialog moves out.
+type Asked = { open: boolean } & ({ what: 'save' } | { what: 'rename' | 'delete'; view: View })
 
 export default function ViewsMenu(props: ViewsMenuProps) {
   const { slug, views, failed, selected, left, query, onOpen, onSaved, trigger, face, triggerRef, defaultOpen } = props
@@ -42,8 +43,14 @@ export default function ViewsMenu(props: ViewsMenuProps) {
 
     return typeof triggerRef === 'function' ? triggerRef(element) : undefined
   }
-  const done = (text: string) => {
+  // A frame later: WebKit skips the fade when a dialog closes during its Escape.
+  const close = () => requestAnimationFrame(() => setAsked((now) => now && { ...now, open: false }))
+  const closed = () => {
+    remove.reset()
     setAsked(undefined)
+  }
+  const done = (text: string) => {
+    close()
     notice(text)
   }
 
@@ -95,17 +102,17 @@ export default function ViewsMenu(props: ViewsMenuProps) {
                   )}
                   {selected && (
                     <>
-                      <Menu.Item className="menu-item" onClick={() => setAsked({ what: 'rename', view: selected })}>
+                      <Menu.Item className="menu-item" onClick={() => setAsked({ open: true, what: 'rename', view: selected })}>
                         <PencilIcon aria-hidden="true" className="size-4" />
                         {m('renameView')}
                       </Menu.Item>
-                      <Menu.Item className="menu-item" onClick={() => setAsked({ what: 'delete', view: selected })}>
+                      <Menu.Item className="menu-item" onClick={() => setAsked({ open: true, what: 'delete', view: selected })}>
                         <Trash2Icon aria-hidden="true" className="size-4" />
                         {m('delete')}
                       </Menu.Item>
                     </>
                   )}
-                  <Menu.Item className="menu-item" onClick={() => setAsked({ what: 'save' })}>
+                  <Menu.Item className="menu-item" onClick={() => setAsked({ open: true, what: 'save' })}>
                     <PlusIcon aria-hidden="true" className="size-4" />
                     {m('saveView')}
                   </Menu.Item>
@@ -117,10 +124,12 @@ export default function ViewsMenu(props: ViewsMenuProps) {
       </Menu.Root>
       {(asked?.what === 'save' || asked?.what === 'rename') && (
         <ViewDialog
+          open={asked.open}
           title={m(asked.what === 'save' ? 'saveViewTitle' : 'renameViewTitle')}
           name={asked.what === 'rename' ? asked.view.name : ''}
           returnTo={button}
-          onClose={() => setAsked(undefined)}
+          onClose={close}
+          onClosed={closed}
           onSave={async (name) => {
             if (asked.what === 'save') {
               onSaved(await add.mutateAsync({ name, query }))
@@ -135,7 +144,7 @@ export default function ViewsMenu(props: ViewsMenuProps) {
       )}
       {asked?.what === 'delete' && (
         <Confirm
-          open
+          open={asked.open}
           title={m('deleteViewTitle', { name: asked.view.name })}
           hint={m('deleteViewHint')}
           cancel={m('cancel')}
@@ -143,11 +152,9 @@ export default function ViewsMenu(props: ViewsMenuProps) {
           danger
           busy={remove.isPending}
           failure={remove.error?.message}
-          onCancel={() => {
-            remove.reset()
-            setAsked(undefined)
-          }}
-          onConfirm={() => !remove.isPending && remove.mutate(asked.view.id, { onSuccess: () => done(m('viewDeleted')) })}
+          onCancel={close}
+          onClosed={closed}
+          onConfirm={() => asked.open && !remove.isPending && remove.mutate(asked.view.id, { onSuccess: () => done(m('viewDeleted')) })}
         />
       )}
     </>

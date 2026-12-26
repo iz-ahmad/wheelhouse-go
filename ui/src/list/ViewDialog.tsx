@@ -7,16 +7,19 @@ import { backdropClass, popupClass } from '../ui/Confirm'
 import { useArrived } from '../ui/motion'
 
 interface Props {
+  open: boolean
   title: string
   /** What the input starts with. */
   name: string
   returnTo: RefObject<HTMLButtonElement | null>
   onClose: () => void
+  /** Called once it has moved out. */
+  onClosed: () => void
   onSave: (name: string) => Promise<void>
 }
 
 /** Asks for a view's name, and says on the input what the server refuses. */
-export default function ViewDialog({ title, name, returnTo, onClose, onSave }: Props) {
+export default function ViewDialog({ open, title, name, returnTo, onClose, onClosed, onSave }: Props) {
   const [draft, setDraft] = useState(name)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Error>()
@@ -36,7 +39,7 @@ export default function ViewDialog({ title, name, returnTo, onClose, onSave }: P
   }
 
   return (
-    <Dialog.Root open={arrived} onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open={arrived && open} onOpenChange={(next) => !next && onClose()} onOpenChangeComplete={(next) => !next && onClosed()}>
       <Dialog.Portal>
         <Dialog.Backdrop className={backdropClass} />
         <Dialog.Popup initialFocus={input} finalFocus={returnTo} className={popupClass}>
