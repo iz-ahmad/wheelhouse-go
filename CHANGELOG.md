@@ -7,6 +7,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Added
 
 - An installable package: `wheelhouse.New[U]()`.
+- `wheelhouse:make-user`, which creates a user for the panel or lets an existing one in through the new `Config.Grant`.
+- `wheelhouse:doctor`, which reports missing tables and columns, a closed panel, unsafe production settings and what each derived screen shows. See `docs/commands.md`.
 - Settings from `WHEELHOUSE_PATH` and `WHEELHOUSE_BRAND` or a configure function, checked at startup with every problem in one error.
 - Resources (`resource.Resource`), checked against their models at startup.
 - A panel closed by default: `Config.CanAccess` says who may open it.
@@ -41,10 +43,12 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Changed
 
 - `resource.Resource` no longer asks for `Meta`: every method but the model is optional.
+- "Records can't be created" is logged on the first request to the panel, not by every command of the application.
 
 ### Security
 
 - A resource without a policy stops startup unless `Config.AllowAll` is set.
+- A sign-in login holding a control character is refused.
 - Sign-in attempts are limited per login and network, and per network.
 - Columns named like secrets, and encrypted ones, are never on a screen.
 - Requires `golang.org/x/net` 0.64.0 or later, which fixes GO-2026-7051.
