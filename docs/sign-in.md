@@ -16,6 +16,12 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 
 The panel only signs in someone this ability allows. A right password without access is refused on the form, and the person stays a guest.
 
+`Grant` is the other half: it makes a user one whom `CanAccess` lets in. Only [`wheelhouse:make-user`](commands.md#wheelhousemake-user) calls it.
+
+```go
+cfg.Grant = func(user *models.User) { user.IsAdmin = true }
+```
+
 ## Which page a guest sees
 
 - If your application has a route named `login`, guests go there. After signing in, `auth.RedirectIntended` brings them back to the page they asked for.
