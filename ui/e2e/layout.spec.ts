@@ -67,6 +67,15 @@ const states: State[] = [
       await expect(page.getByRole('dialog', { name: 'Columns' })).toBeVisible()
     },
   },
+  {
+    name: 'open palette',
+    path: '/products',
+    reach: async (page) => {
+      await page.getByRole('banner').getByRole('button', { name: 'Search' }).click()
+      await page.getByRole('combobox', { name: 'Search' }).fill('a')
+      await expect(page.getByRole('option', { name: 'See all in Products' })).toBeVisible()
+    },
+  },
   { name: 'open drawer', path: '/products', widths: narrow, reach: (page) => button(page, 'Open menu').click() },
   { name: 'open user menu', path: '/products', reach: (page) => page.getByRole('button', { name: /Ada Admin|AA/ }).click() },
   { name: 'create', path: '/products/new' },
