@@ -25,9 +25,9 @@ The third. A check that can't fail startup fails closed: every panel route answe
 | The web group has `EncryptCookies`, `StartSession`, `ValidateCSRFToken` | web route function | panel routes answer 500; the log names the middleware and `bootstrap/app.go` |
 | `ValidateCSRFToken.Except` doesn't match a panel write | each write request | 500; the log names the patterns |
 | `CanAccess` is set | each request, signing in and out included | 403 notice page; with `APP_DEBUG` it says to set `Config.CanAccess` |
-| Session driver, cache store, production settings | `doctor` command (later milestone) | a report |
+| Session driver, cache store, production settings | `wheelhouse:doctor` | a report, and exit status 1 for a problem |
 
 ## Consequences
 
-- A wrong middleware setup is found on the first panel request, not at startup. A `doctor` command should run the same checks.
+- A wrong middleware setup is found on the first panel request, not at startup. `wheelhouse:doctor` runs the same checks.
 - Without `StartSession` the framework's CSRF middleware already fails every web request, before the panel's own message.
