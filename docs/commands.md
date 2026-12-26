@@ -24,11 +24,11 @@ The password needs what your application's password rule asks for, 8 characters 
 
 ### Who the new user is
 
-The command fills in the login, the name, the email and the password, and then calls `Config.Grant`, which you write to match `CanAccess`. See [signing in](sign-in.md#who-gets-in). Without `Grant` the user is created, and the command says if they still can't open the panel.
+The command fills in the login, the name, the email and the password, and then calls `Config.Grant`, which you write to match `CanAccess`. See [signing in](sign-in.md#who-gets-in). Only the user's own columns are saved, so a relationship that `Grant` fills, such as a list of roles, isn't. Without `Grant` the user is created. Either way the command reads the user back and says if they still can't open the panel.
 
 ### An account that exists
 
-For a login that already has an account, the command asks whether to let them in, and changes only what `Grant` changes. Their password and name stay as they are.
+For a login that already has an account, the command asks whether to let them in, and saves only the user's own columns that `Grant` changes. Their password and name stay as they are.
 
 ### Without a terminal
 
@@ -38,7 +38,9 @@ In a script or a deployment, pass everything and pipe the password from your sec
 printf '%s' "$ADMIN_PASSWORD" | ./app wheelhouse:make-user -n --name Ana --login ana@example.com --password-stdin
 ```
 
-`-n` asks nothing: a missing value is an error, and an existing account is changed only with `--grant`.
+`-n` asks nothing: a missing value is an error, and an existing account is changed only with `--grant`. At the prompt, spaces at either end of a password are dropped; `--password-stdin` keeps them.
+
+The command exits 0 when it has done what it can, including when it says the user can't open the panel yet, so read its messages. It exits 1 when it couldn't, and 2 when it was called wrongly.
 
 A user model without a column for the login or the password, or with fields the database requires that the command doesn't know, has to be created by your own code.
 
