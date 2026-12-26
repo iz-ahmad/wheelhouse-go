@@ -80,6 +80,38 @@ func TestWhatEachRoleMayDo(t *testing.T) {
 	}
 }
 
+// The whole life of a record: of a resource with a relationship, of a derived
+// one and of one with a policy of its own.
+func TestARecordCanBeMadeReadChangedAndDeleted(t *testing.T) {
+	t.Parallel()
+
+	for resource, values := range map[string]wheelhousetest.Values{
+		"products":   {"name": "Ash stool", "category": 1},
+		"categories": {"name": "Attic", "slug": "attic"},
+		"customers":  {"name": "Ines Novak", "email": "ines@example.com", "region": "eu", "orders": 1, "joined_on": "2026-05-01"},
+	} {
+		t.Run(resource, func(t *testing.T) {
+			t.Parallel()
+
+			client := tests.New(t, nil)
+			records := tests.As(t, client, "admin@example.com").Resource(resource)
+			before := records.Keys()
+
+			records.Create(values).AssertCreated()
+
+			made := slices.DeleteFunc(records.Keys(), func(key string) bool { return slices.Contains(before, key) })
+			if len(made) != 1 {
+				t.Fatalf("got new records %v", made)
+			}
+			records.Record(made[0]).AssertOK()
+			records.Update(made[0], wheelhousetest.Values{"name": "Renamed"}).AssertOK()
+			client.AssertDatabaseHas(resource, map[string]any{"id": made[0], "name": "Renamed"})
+			records.Delete(made[0]).AssertNoContent()
+			client.AssertDatabaseMissing(resource, map[string]any{"id": made[0]})
+		})
+	}
+}
+
 func TestSupportOnlyReachesItsRegionsCustomers(t *testing.T) {
 	t.Parallel()
 
