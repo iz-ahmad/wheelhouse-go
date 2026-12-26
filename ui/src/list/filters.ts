@@ -1,10 +1,13 @@
 import type { components } from '../api/schema'
+import { m } from '../messages'
+import { formatDate, formatNumber } from './format'
 import { chosen, type FilterState } from './listState'
 
 export type ApiFilter = components['schemas']['ApiFilter']
 
-const presets = ['today', '7d', '30d', 'month'] as const
+export const presets = ['today', '7d', '30d', 'month'] as const
 export type Preset = (typeof presets)[number]
+export const presetNames = { today: 'today', '7d': 'last7', '30d': 'last30', month: 'thisMonth' } as const
 /** Days or numbers, '' for an open end. */
 export type Range = { from: string; to: string }
 
@@ -35,6 +38,47 @@ export function forApi(filters: FilterState, offered: ApiFilter[], now: Date): s
       return sent === undefined ? [] : [`${filter.name}:${sent}`]
     }),
   )
+}
+
+/** What a chip says: the values the server used, as the reader set them. */
+export function chipText(
+  filter: ApiFilter,
+  applied: components['schemas']['ApiAppliedFilter'],
+  values: readonly string[],
+  locale: string,
+  now: Date,
+): string {
+  return `${filter.label}: ${chipValue(filter, applied, values, locale, now)}`
+}
+
+function chipValue(filter: ApiFilter, applied: components['schemas']['ApiAppliedFilter'], values: readonly string[], locale: string, now: Date): string {
+  if (filter.kind !== 'date_range' && filter.kind !== 'number_range') {
+    return applied.choices.map((choice) => choice.label).join(', ')
+  }
+  // Of several ranges the server uses one, and says which.
+  const sent = `${filter.name}:${applied.choices[0]?.value}`
+  const used = values.findLast((value) => forApi({ [filter.name]: [value] }, [filter], now)[0] === sent) ?? values.at(-1) ?? ''
+  const range = readRange(used)
+  if (range === undefined) {
+    return used
+  }
+  if (typeof range === 'string') {
+    return m(presetNames[range])
+  }
+  const dated = filter.kind === 'date_range'
+  const write = (text: string) => (dated ? formatDate(text, locale) : formatNumber(text, locale, filter.currency))
+  const { from, to } = range
+  if (from === to) {
+    return write(from)
+  }
+  if (from === '') {
+    return m(dated ? 'rangeUntil' : 'amountUntil', { to: write(to) })
+  }
+  if (to === '') {
+    return m(dated ? 'rangeFrom' : 'amountFrom', { from: write(from) })
+  }
+
+  return m('between', { from: write(from), to: write(to) })
 }
 
 // A range of days as the server takes it: days as they are, or for a column of
