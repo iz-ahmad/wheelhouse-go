@@ -232,8 +232,9 @@ test.describe('where the clocks are ahead', () => {
 test('a category is picked by name and named after a reload', async ({ page }) => {
   await open(page)
   await show(page)
+  // A click on what is still being placed would scroll the page.
+  await settled(page)
   await group(page, 'Category').getByRole('combobox', { name: 'Choose Category' }).click()
-  // Clicked while it is still being placed, the option would be scrolled to.
   await settled(page)
   await page.getByRole('option', { name: 'Kitchen' }).click()
 
