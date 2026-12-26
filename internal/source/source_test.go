@@ -273,3 +273,50 @@ func TestAppendingAndDroppingAnImport(t *testing.T) {
 		}
 	}
 }
+
+func TestReadingAnApplication(t *testing.T) {
+	t.Parallel()
+
+	fields, err := source.Fields([]byte("package models\n\ntype User struct {\n\tmodel.Model\n\tID      int64\n\tIsAdmin, Old bool\n\tRole    *Role\n}\n"), "User")
+	if want := map[string]string{"ID": "int64", "IsAdmin": "bool", "Old": "bool", "Role": "*Role"}; err != nil || !maps.Equal(fields, want) {
+		t.Errorf("got %v, %v", fields, err)
+	}
+
+	const module = "github.com/iz-ahmad/wheelhouse-go"
+	for src, want := range map[string]bool{
+		"package b\n\nimport \"" + module + "\"\n\nvar x = wheelhouse.New(c)\n":            true,
+		"package b\n\nimport wheelhouse \"" + module + "\"\n\nvar x = wheelhouse.New(c)\n": true,
+		"package b\n\nimport w \"" + module + "\"\n\nvar x = w.New[User](c)\n":             true,
+		"package b\n\nimport \"other\"\n\nvar x = wheelhouse.New(c)\n":                     false,
+	} {
+		if got := source.Refers("b.go", []byte(src), module, "wheelhouse", "New"); got != want {
+			t.Errorf("%q: %t", src, got)
+		}
+	}
+
+	for gomod, want := range map[string]string{
+		"module app\n\nrequire go.laravel.com v0.5.0\n":                            "app",
+		"module \"my.dev/app\" // here\n\nrequire (\n\tgo.laravel.com v0.5.0\n)\n": "my.dev/app",
+	} {
+		if got := source.ModulePath([]byte(gomod)); got != want || !source.Requires([]byte(gomod), "go.laravel.com") {
+			t.Errorf("%q: %q", gomod, got)
+		}
+	}
+	if source.Requires([]byte("module app\n\n// go.laravel.com v0.5.0\nrequire go.laravel.community v1.0.0\n"), "go.laravel.com") {
+		t.Error("another module was taken for the framework")
+	}
+}
+
+func TestSwappingTheDriver(t *testing.T) {
+	t.Parallel()
+
+	const src = "package b\n\nimport (\n\t\"go.laravel.com/db\"\n\t\"go.laravel.com/db/postgres\"\n)\n\nvar d = []db.Driver{postgres.Driver}\n"
+	got, ok, err := source.SwapDriver("b.go", []byte(src), "app", "go.laravel.com/db/postgres", "go.laravel.com/db/sqlite")
+	want := "package b\n\nimport (\n\t\"go.laravel.com/db\"\n\t\"go.laravel.com/db/sqlite\"\n)\n\nvar d = []db.Driver{sqlite.Driver}\n"
+	if err != nil || !ok || string(got) != want {
+		t.Errorf("got %q, %t, %v", got, ok, err)
+	}
+	if _, ok, err := source.SwapDriver("b.go", got, "app", "go.laravel.com/db/postgres", "go.laravel.com/db/sqlite"); ok || err != nil {
+		t.Errorf("again: %t, %v", ok, err)
+	}
+}
