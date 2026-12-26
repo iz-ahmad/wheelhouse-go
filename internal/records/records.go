@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -84,25 +85,25 @@ func (source[T]) ModelType() reflect.Type {
 
 // Every read starts here. A scope's conditions are kept in parentheses, and
 // its order is dropped so that sorting stays the panel's.
-func (s source[T]) query(scope Scope) (*model.Builder[T], error) {
+func (s source[T]) query(ctx context.Context, scope Scope) (*model.Builder[T], error) {
 	if scope == nil {
 		return nil, fmt.Errorf("wheelhouse: no scope for %s: a list needs a policy's Scope or AllRecords", s.ModelType())
 	}
 
-	return s.apply(model.Query[T](), scope, "policy for %s: Scope returned nil")
+	return s.apply(ctx, model.Query[T](), scope, "policy for %s: Scope returned nil")
 }
 
 // narrowed is query with a tab applied, which can't widen what the scope allows.
-func (s source[T]) narrowed(scope, narrow Scope) (*model.Builder[T], error) {
-	q, err := s.query(scope)
+func (s source[T]) narrowed(ctx context.Context, scope, narrow Scope) (*model.Builder[T], error) {
+	q, err := s.query(ctx, scope)
 	if err != nil || narrow == nil {
 		return q, err
 	}
 
-	return s.apply(q, narrow, "tab for %s: its query returned nil")
+	return s.apply(ctx, q, narrow, "tab for %s: its query returned nil")
 }
 
-func (s source[T]) apply(q *model.Builder[T], change Scope, failed string) (*model.Builder[T], error) {
+func (s source[T]) apply(ctx context.Context, q *model.Builder[T], change Scope, failed string) (*model.Builder[T], error) {
 	var failure error
 	changed := q.Scope(func(q *model.Builder[T]) *model.Builder[T] {
 		narrowed, ok := change(q).(*model.Builder[T])
@@ -118,15 +119,37 @@ func (s source[T]) apply(q *model.Builder[T], change Scope, failed string) (*mod
 		return nil, failure
 	}
 
-	return changed.Reorder(), nil
+	return s.enclose(ctx, q, changed.Reorder())
+}
+
+// Conditions added to a union reach only its first query, so the records of one
+// are taken by key.
+func (s source[T]) enclose(ctx context.Context, base, changed *model.Builder[T]) (*model.Builder[T], error) {
+	statement, _, err := changed.ToSQL(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wheelhouse: reading the query of %s: %w", s.ModelType(), err)
+	}
+	if !strings.Contains(statement, " union ") {
+		return changed, nil
+	}
+	described, err := meta.Of(s.ModelType())
+	if err != nil {
+		return nil, err
+	}
+
+	return base.WhereIn(described.Key.Name, changed.Select(described.Key.Name)), nil
 }
 
 func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
-	b, err := s.narrowed(q.Scope, q.Narrow)
+	b, err := s.narrowed(ctx, q.Scope, q.Narrow)
 	if err != nil {
 		return Page{}, err
 	}
-	b = matching(ctx, b, q.Matches)
+	described, err := meta.Of(s.ModelType())
+	if err != nil {
+		return Page{}, err
+	}
+	b = matching(ctx, b, described.Table, q.Matches)
 	if q.Search != "" && len(q.SearchIn) > 0 {
 		b = b.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
 			for _, column := range q.SearchIn {
@@ -138,19 +161,15 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 			return group
 		})
 	}
-	described, err := meta.Of(s.ModelType())
-	if err != nil {
-		return Page{}, err
-	}
 	dialect := db.From(ctx).Dialect()
 	for _, column := range distinct([]string{q.Sort, q.Key}) {
 		// PostgreSQL alone sorts an empty value as the largest.
 		c, _ := described.Column(column)
 		switch {
 		case dialect == db.Postgres && c.Nullable && q.Desc:
-			b = b.OrderByRaw(dialect.Quote(column) + " desc nulls last")
+			b = b.OrderByRaw(dialect.Quote(described.Table+"."+column) + " desc nulls last")
 		case dialect == db.Postgres && c.Nullable:
-			b = b.OrderByRaw(dialect.Quote(column) + " asc nulls first")
+			b = b.OrderByRaw(dialect.Quote(described.Table+"."+column) + " asc nulls first")
 		case q.Desc:
 			b = b.OrderByDesc(column)
 		default:
@@ -178,7 +197,7 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 }
 
 func (s source[T]) ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error) {
-	q, err := s.query(scope)
+	q, err := s.query(ctx, scope)
 	if err != nil || len(keys) == 0 {
 		return nil, err
 	}
@@ -238,7 +257,7 @@ func distinct(columns []string) []string {
 }
 
 func (s source[T]) Count(ctx context.Context, scope, narrow Scope) (int, error) {
-	q, err := s.narrowed(scope, narrow)
+	q, err := s.narrowed(ctx, scope, narrow)
 	if err != nil {
 		return 0, err
 	}

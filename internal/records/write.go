@@ -13,7 +13,7 @@ func (source[T]) New() any {
 }
 
 func (s source[T]) Find(ctx context.Context, scope Scope, key string, lock bool) (any, error) {
-	q, err := s.query(scope)
+	q, err := s.query(ctx, scope)
 	if err != nil {
 		return nil, err
 	}

@@ -18,16 +18,18 @@ type Match struct {
 	From, To, Before any
 }
 
-func matching[T any](ctx context.Context, b *model.Builder[T], matches []Match) *model.Builder[T] {
+// Raw conditions name the table, which a scope may have joined to others.
+func matching[T any](ctx context.Context, b *model.Builder[T], table string, matches []Match) *model.Builder[T] {
 	dialect := db.From(ctx).Dialect()
 	for _, m := range matches {
+		column := dialect.Quote(table + "." + m.Column)
 		switch {
 		case m.In == nil:
 		// PostgreSQL refuses a number outside a smaller column's type, and
 		// still uses the index when it is compared as a bigint.
 		case dialect == db.Postgres && whole(m.In...):
 			marks := strings.Repeat(", cast(? as bigint)", len(m.In))[2:]
-			b = b.WhereRaw(dialect.Quote(m.Column)+" in ("+marks+")", m.In...)
+			b = b.WhereRaw(column+" in ("+marks+")", m.In...)
 		default:
 			b = b.WhereIn(m.Column, m.In)
 		}
@@ -39,7 +41,7 @@ func matching[T any](ctx context.Context, b *model.Builder[T], matches []Match) 
 				continue
 			}
 			if dialect == db.Postgres && whole(bound.value) {
-				b = b.WhereRaw(dialect.Quote(m.Column)+" "+bound.operator+" cast(? as bigint)", bound.value)
+				b = b.WhereRaw(column+" "+bound.operator+" cast(? as bigint)", bound.value)
 
 				continue
 			}
