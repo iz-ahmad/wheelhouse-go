@@ -3,8 +3,10 @@ import { type ReactNode, useRef } from 'react'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
 import { backdropClass, popupClass } from '../ui/Confirm'
+import { useArrived } from '../ui/motion'
 
 export interface ConflictProps {
+  open: boolean
   rows: { name: string; label: string; mine: ReactNode; theirs: ReactNode }[]
   onMine: () => void
   onTheirs: () => void
@@ -12,12 +14,13 @@ export interface ConflictProps {
 }
 
 /** Asks which values stay where two people changed the same field. */
-export default function Conflict({ rows, onMine, onTheirs, onCancel }: ConflictProps) {
+export default function Conflict({ open, rows, onMine, onTheirs, onCancel }: ConflictProps) {
   // Enter, pressed again after Save, must not choose.
   const way = useRef<HTMLButtonElement>(null)
+  const arrived = useArrived()
 
   return (
-    <AlertDialog.Root open onOpenChange={(next) => !next && onCancel()}>
+    <AlertDialog.Root open={arrived && open} onOpenChange={(next) => !next && onCancel()}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdropClass} />
         <AlertDialog.Popup initialFocus={way} className={popupClass}>

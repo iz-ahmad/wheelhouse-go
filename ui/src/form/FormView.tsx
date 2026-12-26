@@ -9,6 +9,7 @@ import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
 import { useUnsaved } from '../shell/unsaved'
 import { buttonClass } from '../ui/Button'
+import { useLast } from '../ui/motion'
 import { visible } from './conditions'
 import { DraftOffer } from './DraftOffer'
 import { Field } from './Field'
@@ -327,14 +328,16 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
       setClash(undefined)
     }
   }
-  const clashes = clash
+  // Kept while the question moves out.
+  const asked = useLast(clash)
+  const clashes = asked
     ? form.fields
-        .filter((field) => inputNames(field).some((name) => clash.names.includes(name)))
+        .filter((field) => inputNames(field).some((name) => asked.names.includes(name)))
         .map((field) => ({
           name: field.name,
           label: field.label,
-          mine: <ReadValue field={field} values={clash.values.mine} locale={locale} />,
-          theirs: <ReadValue field={field} values={clash.values.theirs} locale={locale} />,
+          mine: <ReadValue field={field} values={asked.values.mine} locale={locale} />,
+          theirs: <ReadValue field={field} values={asked.values.theirs} locale={locale} />,
         }))
     : []
 
@@ -406,12 +409,13 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
           {draft.saved && <span className="appear ms-auto text-[0.8125rem] text-muted">{m('draftSaved')}</span>}
         </div>
       </div>
-      {clash && Conflict && (
+      {asked && Conflict && (
         <Conflict
+          open={clash !== undefined}
           rows={clashes}
-          onMine={() => settle(clash.mine)}
+          onMine={() => settle(asked.mine)}
           onTheirs={() =>
-            settle({ ...clash.mine, ...Object.fromEntries(clash.names.map((name) => [name, clash.theirs.values[name] ?? null])) })
+            settle({ ...asked.mine, ...Object.fromEntries(asked.names.map((name) => [name, asked.theirs.values[name] ?? null])) })
           }
           onCancel={() => setClash(undefined)}
         />
