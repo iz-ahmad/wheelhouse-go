@@ -748,6 +748,75 @@
         ],
         "type": "object"
       },
+      "ApiSearchGroup": {
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/ApiSearchHit"
+            },
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          },
+          "more": {
+            "description": "Whether the resource's list has more matches.",
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "hits",
+          "more"
+        ],
+        "type": "object"
+      },
+      "ApiSearchHit": {
+        "properties": {
+          "detail": {
+            "description": "More about the record, or empty.",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "ApiSearchResults": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ApiSearchGroup"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "description": "The resources that couldn't be searched.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups",
+          "missing"
+        ],
+        "type": "object"
+      },
       "ApiTab": {
         "properties": {
           "count": {
@@ -2167,6 +2236,74 @@
           }
         },
         "summary": "Rename or replace a view."
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "search",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiSearchResults"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Search the records of every resource."
       }
     }
   },
