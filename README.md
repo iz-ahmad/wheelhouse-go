@@ -4,7 +4,7 @@ An admin panel for [Laravel Go](https://go.laravel.com) applications.
 
 **Not ready for use.** wheelhouse-go is in early development: there is no release, and anything may change.
 
-So far it lists, creates, edits and deletes your models' records, within your own policies. See [resources](docs/resources.md), [signing in](docs/sign-in.md) and the [commands](docs/commands.md).
+So far it lists, creates, edits and deletes your models' records, within your own policies. See [installing](docs/installation.md), [resources](docs/resources.md), [signing in](docs/sign-in.md) and the [commands](docs/commands.md).
 
 ## Requirements
 
@@ -13,6 +13,14 @@ So far it lists, creates, edits and deletes your models' records, within your ow
 - SQLite, PostgreSQL, MySQL or MariaDB
 
 Applications that install wheelhouse-go don't need Node.
+
+## Install
+
+In a Laravel Go application's root:
+
+```sh
+go run github.com/iz-ahmad/wheelhouse-go/cmd/install@latest
+```
 
 ## Try the sample
 
