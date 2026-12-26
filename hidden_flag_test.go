@@ -1,6 +1,7 @@
 package wheelhouse_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,7 +32,7 @@ func TestTheFlagThatLetsUsersInIsInNoResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, path := range []string{"", "/records", "/form", "/records/2"} {
+	for _, path := range []string{"", "/records", "/form", "/records/" + strconv.FormatInt(record.ID, 10)} {
 		res := client.GetJSON("/admin/api/v1/resources/operators" + path).AssertOK()
 		if strings.Contains(strings.ToLower(res.Body), "is_admin") || strings.Contains(res.Body, "IsAdmin") {
 			t.Errorf("%s: %s", path, res.Body)
