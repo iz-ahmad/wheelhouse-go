@@ -74,6 +74,8 @@ laravel search:index
 laravel search:import Article
 ```
 
+Run both again after you add a `Searchable` column or a search tag. Until then the service doesn't know the column: Meilisearch refuses every search, and Typesense finds nothing.
+
 `laravel wheelhouse:doctor` says if the model isn't listed, if the service doesn't answer, or if the index is empty.
 
 A missing tag stops the application, whatever `SEARCH_ENGINE` says, so it doesn't first show in production. With `SEARCH_ENGINE` set to `database`, or unset, the list searches the database as before. Another engine, such as `turbopuffer`, stops startup.
@@ -81,7 +83,8 @@ A missing tag stops the application, whatever `SEARCH_ENGINE` says, so it doesn'
 ## What is searched
 
 - Only the `Searchable` columns, even when the model tags more fields.
-- Every word has to match. An engine matches whole words and the start of words, not any run of letters: `onara` finds "Carbonara" in the database, and not in an engine.
+- Every word has to match. An engine matches whole words and the start of words, not any run of letters. When it finds nothing at all, the database's text match is used, so `onara` still finds "Carbonara".
+- An engine may not return every match when very many different words start the same way.
 - The engine is only asked which keys match. Your policy's `Scope`, the tab and the filters then decide what is shown and counted, as for any list. Nothing else the engine holds reaches the panel.
 - The best match comes first until someone sorts by a column.
 - An engine answers with at most 1,000 keys. When a search matches that many, the list keeps its own order and also finds what the database's text match finds, so a record the user may see isn't lost behind records they may not.
@@ -105,7 +108,7 @@ func retitle(ctx context.Context, author int64, title string) error {
 }
 ```
 
-A record that was deleted and is still in the index is never shown or counted.
+A record that was deleted and is still in the index is never shown or counted. A change that isn't synced yet is found under its old text, and under its new text only when the engine finds nothing else.
 
 ## When the engine is down
 
