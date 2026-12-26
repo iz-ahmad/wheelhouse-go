@@ -13,7 +13,7 @@ ls "$(go list -m -f '{{.Dir}}' github.com/iz-ahmad/wheelhouse-go)/docs"
 
 | For | Read |
 | --- | --- |
-| Lists, forms, columns, fields, layouts, policies, brand and translation | `resources.md` |
+| Lists, columns, filters, tabs, forms, fields, layouts, policies, brand and translation | `resources.md` |
 | Who may open the panel, and signing in | `sign-in.md` |
 | `wheelhouse:make-user`, `wheelhouse:make-resource`, `wheelhouse:doctor` | `commands.md` |
 | What the installer changed, and doing it by hand | `installation.md` |
@@ -46,11 +46,14 @@ func (Posts) Policy() policy.Policy {
 }
 ```
 
+A list filters by its main columns without any code. `Filters` chooses the filters instead, and `Tabs` splits the list.
+
 ## Rules
 
 - The panel is closed until `Config.CanAccess` allows someone. Don't widen it to make an error go away.
 - `Config.AllowAll` lets everyone who may open the panel do everything with a resource that has no policy. Write a policy for each resource before anyone but admins gets in.
 - An ability left nil refuses everyone.
+- A tab, a filter or a hidden column is not a permission. Keep records from people with `Scope`, and leave a column they mustn't see out of `Table`.
 - Columns, fields and relationships are named by strings and checked at startup. Fix what the startup error names.
 - Never show a password, token or other secret. Tag such a field `json:"-"`.
 - After a change, run `wheelhouse:doctor` and the application's tests.
