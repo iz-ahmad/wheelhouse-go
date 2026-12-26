@@ -55,7 +55,13 @@ func (b builder) screen() *Screen {
 	_, s.Written.Table = b.resource.(tabled)
 	_, s.Written.Form = b.resource.(formed)
 	s.Sort = b.sort(s.Sort)
-	s.Columns = b.columns()
+	var listed []column.Column
+	s.Columns, listed = b.columns()
+	if !s.Written.Table {
+		for _, c := range listed {
+			s.derivedTable = append(s.derivedTable, c.Spec())
+		}
+	}
 
 	return s
 }
@@ -86,7 +92,7 @@ func (b builder) sort(written string) string {
 	return written
 }
 
-func (b builder) columns() []Column {
+func (b builder) columns() ([]Column, []column.Column) {
 	source := "Table"
 	var listed []column.Column
 	if t, ok := b.resource.(tabled); ok {
@@ -94,7 +100,7 @@ func (b builder) columns() []Column {
 		if len(listed) == 0 {
 			b.add("Table: it returns no columns.", "Add one, or remove the method.")
 
-			return nil
+			return nil, nil
 		}
 	} else {
 		listed = derived(b.model)
@@ -125,7 +131,7 @@ func (b builder) columns() []Column {
 		}
 	}
 
-	return columns
+	return columns, listed
 }
 
 // tie finds what a column names and checks that its options fit it.
