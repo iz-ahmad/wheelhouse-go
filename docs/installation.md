@@ -30,11 +30,13 @@ Open <http://localhost:8000/admin>. Without the `laravel` command, use `go run .
 
 | File | Change |
 | --- | --- |
-| `models/user.go` | An `IsAdmin` field, hidden from every response. A model with a boolean `IsAdmin` or `Admin` keeps its own |
+| `models/user.go` | An `IsAdmin` field, hidden from every response. A model with a boolean `IsAdmin` or `Admin` keeps its own, and everyone it is true for gets in |
 | `database/migrations/` | A migration adding `is_admin`, `false` for everyone |
 | `panel/panel.go` | Who may open the panel, and a resource for each model you picked |
 | `bootstrap/app.go` | The panel in `Packages` |
 | `.agents/skills/wheelhouse/SKILL.md`, `AGENTS.md` | The skill file, which tells coding agents how to work on the panel |
+
+If a file can't be written, the ones already written are put back.
 
 A file that exists is added to only where this table says, and `panel/panel.go` and the skill file are never changed once they exist. If one file can't be edited safely, nothing is written and the installer shows the lines to add yourself. Run it again afterwards. Running it twice changes nothing.
 
