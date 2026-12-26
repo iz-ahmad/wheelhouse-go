@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ListState, narrowed, nextSort, readState, writeState } from './listState'
+import { type ListState, narrowed, nextSort, readState, withFilter, writeState } from './listState'
 
 const read = (query: string) => readState(new URLSearchParams(query))
 const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {} }
@@ -108,5 +108,16 @@ describe('nextSort', () => {
     ['name', '-name', 'name', ''],
   ])('%s from "%s" with default %s asks for "%s"', (column, sort, fallback, want) => {
     expect(nextSort(column, sort, fallback)).toBe(want)
+  })
+})
+
+describe('withFilter', () => {
+  it('replaces a filter’s values, and drops a filter with none', () => {
+    const filters = { status: ['live'], stock: ['1..'] }
+
+    expect(withFilter(filters, 'status', ['draft', 'live'])).toEqual({ status: ['draft', 'live'], stock: ['1..'] })
+    expect(withFilter(filters, 'status', [])).toEqual({ stock: ['1..'] })
+    expect(withFilter({}, 'constructor', ['a'])).toEqual({ constructor: ['a'] })
+    expect(filters).toEqual({ status: ['live'], stock: ['1..'] })
   })
 })
