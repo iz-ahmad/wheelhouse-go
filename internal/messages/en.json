@@ -1,5 +1,6 @@
 {
   "actions": "Actions",
+  "actionsFor": "Actions for {name}",
   "amountFrom": "at least {from}",
   "amountUntil": "at most {to}",
   "any": "Any",
@@ -77,6 +78,7 @@
   "noOptions": "No matches",
   "noSettings": "The page has no panel settings. Reload it.",
   "nothingFound": "Nothing found",
+  "nothingToDo": "Nothing to do here",
   "noViews": "No saved views yet.",
   "noneOnTab": "Nothing in {name} under “{tab}”",
   "noneYet": "Nothing in {name} yet",
