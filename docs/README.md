@@ -5,10 +5,11 @@ Start with the tutorial. The rest is in the order you're likely to need it.
 1. [Your first resource](first-resource.md): from a new application to a tested panel.
 2. [Installing](installation.md): what the installer changes, and doing it by hand.
 3. [Resources](resources.md): lists, forms, policies and the panel's name and color.
-4. [Search](search.md): searching lists with Meilisearch or Typesense.
-5. [Signing in](sign-in.md): who gets in, and how.
-6. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
-7. [Testing your panel](testing.md): what each user sees and may change.
+4. [Actions](actions.md): what people do with records besides editing them.
+5. [Search](search.md): searching lists with Meilisearch or Typesense.
+6. [Signing in](sign-in.md): who gets in, and how.
+7. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
+8. [Testing your panel](testing.md): what each user sees and may change.
 
 ## Why it works this way
 
@@ -28,6 +29,7 @@ Decision records, one for each choice that was hard to make:
 - [012. Setting up an application](adr/012-setup.md)
 - [013. Filters, tabs, saved views and columns](adr/013-filters-and-views.md)
 - [014. Searching with a search engine](adr/014-search.md)
+- [015. Actions](adr/015-actions.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved
