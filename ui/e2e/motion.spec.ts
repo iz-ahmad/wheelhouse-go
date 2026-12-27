@@ -371,6 +371,19 @@ test('a row’s menu and an action’s dialog move in and out', async ({ page })
   )
 })
 
+test('a selection’s dialog moves in and out', async ({ page }) => {
+  await watchRuns(page)
+  await signIn(page, 'admin', openServer())
+  await page.goto(`${openServer()}/admin/products`)
+  await page.getByRole('checkbox', { name: 'Select Jute rug' }).check()
+  await page.getByRole('region', { name: 'Selection' }).getByRole('button', { name: 'Actions' }).click()
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+
+  await movesInAndOut(page, 'alertdialog opacity', page.getByRole('alertdialog'), () =>
+    page.getByRole('button', { name: 'Cancel' }).click(),
+  )
+})
+
 test('the question before leaving moves in the first time', async ({ page }) => {
   await openProduct(page, openServer())
   await page.getByRole('textbox', { name: /^Name/ }).fill('Not saved')
