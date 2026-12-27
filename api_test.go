@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -227,12 +228,14 @@ func TestMetaNamesTheUserAndTheMenu(t *testing.T) {
 	client := store(t)
 	got := get[api.Meta](t, client, "/meta")
 
+	// None of the three can create: a column has no value, or the policy has no Create.
+	none := []api.Action{}
 	want := []api.NavigationItem{
-		{Slug: "products", Label: "Products", Icon: "package", Group: "Shop", Count: true},
-		{Slug: "categories", Label: "Categories", Icon: "folder", Count: true},
-		{Slug: "users", Label: "Users", Icon: "users"},
+		{Slug: "products", Label: "Products", Icon: "package", Group: "Shop", Count: true, Singular: "Product", Actions: none},
+		{Slug: "categories", Label: "Categories", Icon: "folder", Count: true, Singular: "Category", Actions: none},
+		{Slug: "users", Label: "Users", Icon: "users", Singular: "User", Actions: none},
 	}
-	if !slices.Equal(got.Navigation, want) {
+	if !reflect.DeepEqual(got.Navigation, want) {
 		t.Errorf("got menu %+v", got.Navigation)
 	}
 	if got.User != (api.User{ID: signedInKey(t, client), Name: "Ana", Email: "ana@example.com"}) {
@@ -366,7 +369,8 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 
 	for _, op := range api.Operations() {
 		// TestNoRecordResponseHoldsASecret asks about one record.
-		if op.Method != http.MethodGet || strings.Contains(op.Path, "{key}") || strings.Contains(op.Path, "{field}") || strings.Contains(op.Path, "{filter}") {
+		// TestNoActionAnswerHoldsASecret asks about actions.
+		if op.Method != http.MethodGet || strings.Contains(op.Path, "{key}") || strings.Contains(op.Path, "{field}") || strings.Contains(op.Path, "{filter}") || strings.Contains(op.Path, "{action}") {
 			continue
 		}
 		for _, slug := range []string{"products", "users"} {

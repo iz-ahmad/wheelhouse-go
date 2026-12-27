@@ -230,6 +230,12 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"delete":      p.remove,
 		"options":     p.options,
 
+		"actionForm":    p.actionForm,
+		"actionOptions": p.actionOptions,
+		"runAction":     p.runAction,
+		"startAction":   p.startAction,
+		"runSelection":  p.runSelection,
+
 		"tabCounts":     p.tabCounts,
 		"filterOptions": p.filterOptions,
 
