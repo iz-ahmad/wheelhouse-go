@@ -39,8 +39,9 @@ interface Props {
 
 const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
 // The first column stays in sight while the others scroll, after the checkboxes.
-const pinned = 'first:sticky first:start-0 first:z-1 first:bg-inherit'
-const beside = '[&:nth-child(2)]:sticky [&:nth-child(2)]:start-11 [&:nth-child(2)]:z-1 [&:nth-child(2)]:bg-inherit'
+// A phone is too narrow to hold it there as well as them and the menu.
+const pinned = 'sm:first:sticky first:start-0 first:z-1 first:bg-inherit'
+const beside = 'sm:[&:nth-child(2)]:sticky [&:nth-child(2)]:start-11 [&:nth-child(2)]:z-1 [&:nth-child(2)]:bg-inherit'
 const atStart = 'sticky start-0 z-1 w-11 min-w-11 bg-inherit border-b border-line p-0 select-none'
 // And the menu's, at the other end.
 const atEnd = 'sticky end-0 z-1 w-px bg-inherit border-b border-line'
