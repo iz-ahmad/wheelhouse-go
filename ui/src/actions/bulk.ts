@@ -64,8 +64,10 @@ export async function runParts(
       }
       if (first) throw error
       queue.unshift(...(keys ?? []))
+      // The panel says that a session ended, over everything.
+      const session = error instanceof ApiError && (error.status === 401 || error.status === 419)
 
-      return ended('stopped', error instanceof Error ? error.message : String(error))
+      return ended('stopped', session ? undefined : error instanceof Error ? error.message : String(error))
     }
     // A stopped run says no rest: what it didn't deal with is what follows.
     queue.unshift(...(result.stopped ? (keys?.slice(result.handled) ?? []) : result.rest))
