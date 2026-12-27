@@ -12,7 +12,7 @@ type Props = Omit<ViewsMenuProps, 'trigger' | 'face' | 'triggerRef' | 'defaultOp
 /** The Views button, which stands in for the menu until its script is here. */
 export function Views(menu: Props) {
   const [wanted, setWanted] = useState(false)
-  const [Menu, fetch] = useOnDemand(load)
+  const [Menu, fetch, ask] = useOnDemand(load)
   const keep = useKeptFocus()
   const selected = menu.selected?.name
   const trigger: ComponentProps<'button'> & { 'data-views': string } = {
@@ -33,7 +33,7 @@ export function Views(menu: Props) {
   }
   const open = () => {
     setWanted(true)
-    void fetch().then((arrived) => arrived || setWanted(false))
+    void ask().then((arrived) => arrived || setWanted(false))
   }
 
   return (
