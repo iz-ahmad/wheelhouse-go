@@ -3,6 +3,7 @@ package screens_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	laravel "go.laravel.com"
@@ -18,6 +20,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/lang"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
@@ -28,6 +31,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/cond"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
+	sources "github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
@@ -77,7 +81,12 @@ func serveActions(t *testing.T, resources []resource.Resource, with ...func(*lar
 	signedIn := func(handle web.Handler) web.Handler {
 		return func(r *web.Request) *web.Response {
 			// Requests sent at once share the test's transaction.
-			return handle(r.WithContext(db.Concurrent(auth.WithUser(r, &testapp.User{ID: 1}))))
+			ctx := db.Concurrent(auth.WithUser(r, &testapp.User{ID: 1}))
+			if locale := r.Header.Get("Accept-Language"); locale != "" {
+				ctx = lang.WithLocale(ctx, locale)
+			}
+
+			return handle(r.WithContext(ctx))
 		}
 	}
 	answered := func(value any, err error) *web.Response {
@@ -304,6 +313,109 @@ func TestTwoRunsAtOnceDoItOnce(t *testing.T) {
 	}
 	if got := found[testapp.Product](t, s.writes, key).Stock; got != 1 || ran.Load() != 1 {
 		t.Errorf("stock %d after %d runs", got, ran.Load())
+	}
+}
+
+// locks notes which of the records it read were locked.
+type locks struct {
+	sources.Source
+	mu     sync.Mutex
+	locked map[any]bool
+}
+
+func (l *locks) Find(ctx context.Context, scope sources.Scope, key string, lock bool) (any, error) {
+	record, err := l.Source.Find(ctx, scope, key, lock)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.locked[record] = lock
+
+	return record, err
+}
+
+// Tests share one transaction, so two runs never wait for each other's lock.
+func TestAnActionRunsOnALockedRecord(t *testing.T) {
+	t.Parallel()
+
+	spy := &locks{locked: map[any]bool{}}
+	var locked atomic.Bool
+	look := counting(&atomic.Int64{}, "look", func(_ context.Context, p *testapp.Product, _ action.Input) (action.Result, error) {
+		spy.mu.Lock()
+		defer spy.mu.Unlock()
+		locked.Store(spy.locked[p])
+
+		return action.Result{}, nil
+	})
+	s := serveActions(t, []resource.Resource{stocked{actions: []action.Action{look}}})
+	spy.Source, s.screen.Source = s.screen.Source, spy
+	key := stored(t, s.form, kept("p"))
+
+	expect(t, s, "look", key, nil, http.StatusOK, "")
+	if !locked.Load() {
+		t.Error("the record it ran on wasn't locked")
+	}
+}
+
+func TestSomeoneRefusedLearnsNothingFromTheForm(t *testing.T) {
+	t.Parallel()
+
+	refused := func(*testapp.Product) auth.Ability[testapp.User] {
+		return func(context.Context, *testapp.User) error { return auth.Deny("Not you.") }
+	}
+	ran := &atomic.Int64{}
+	ask := counting(ran, "ask", nil).Can(refused).Form(field.Text("note").Required())
+	s := serveActions(t, []resource.Resource{stocked{actions: []action.Action{ask}}})
+	key := stored(t, s.form, kept("p"))
+
+	status, body := s.run("ask", key, map[string]any{})
+	if status != http.StatusForbidden || strings.Contains(body, "note") {
+		t.Errorf("got %d %s", status, body)
+	}
+}
+
+type purged struct {
+	resource.Base[testapp.Category]
+}
+
+func (purged) Actions() []action.Action {
+	return []action.Action{action.Each("purge", func(ctx context.Context, c *testapp.Category, _ action.Input) (action.Result, error) {
+		return action.Result{}, model.Delete(ctx, c)
+	}).Can(func(*testapp.Category) auth.Ability[testapp.User] {
+		return func(context.Context, *testapp.User) error { return nil }
+	})}
+}
+
+func TestAnActionThatDeletesARecordInUseSaysSo(t *testing.T) {
+	t.Parallel()
+
+	s := serveActions(t, []resource.Resource{purged{}})
+	used := &testapp.Category{Name: "Lamps"}
+	categories(t, s.writes, used)
+	stored(t, s.form, &testapp.Part{CategoryID: used.ID, Name: "p", Qty: 1})
+
+	expect(t, s, "purge", strconvKey(used.ID), nil, http.StatusUnprocessableEntity,
+		"This would break a link between records, so the database refused it.")
+}
+
+func TestARefusalIsSaidInThePersonsLanguage(t *testing.T) {
+	t.Parallel()
+
+	held := func(name string) action.Action {
+		return counting(&atomic.Int64{}, name, func(context.Context, *testapp.Product, action.Input) (action.Result, error) {
+			return action.Result{}, fmt.Errorf("publishing: %w", action.Refuse("It is held back."))
+		})
+	}
+	page := action.Page("all", func(context.Context, action.Input) (action.Result, error) {
+		return action.Result{}, action.Refuse("It is held back.")
+	}).Can(anyone)
+	s := serveActions(t, []resource.Resource{stocked{actions: []action.Action{held("one"), page}}},
+		func(o *laravel.Options) {
+			o.Translations = fstest.MapFS{"es.json": {Data: []byte(`{"It is held back.":"Está retenido."}`)}}
+		})
+	key := stored(t, s.form, kept("p"))
+
+	s.client = s.client.WithHeader("Accept-Language", "es")
+	for _, run := range [][2]string{{"one", key}, {"all", ""}} {
+		expect(t, s, run[0], run[1], nil, http.StatusUnprocessableEntity, `"Está retenido."`)
 	}
 }
 
