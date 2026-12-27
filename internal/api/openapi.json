@@ -881,6 +881,10 @@
           "can_create": {
             "type": "boolean"
           },
+          "can_delete": {
+            "description": "Whether records may be deleted; the record says which.",
+            "type": "boolean"
+          },
           "can_view": {
             "description": "Whether a title may link to its record.",
             "type": "boolean"
@@ -950,6 +954,7 @@
           "tabs",
           "actions",
           "page_actions",
+          "can_delete",
           "bulk_delete"
         ],
         "type": "object"

@@ -97,7 +97,8 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 	if out.PageActions, err = pageActions(r, s); err != nil {
 		return web.Fail(err)
 	}
-	out.Actions, out.BulkDelete = recordActions(r, s), !s.NoBulkDelete && (s.Policy == nil || s.Policy.Has("delete"))
+	out.Actions, out.CanDelete = recordActions(r, s), s.Policy == nil || s.Policy.Has("delete")
+	out.BulkDelete = out.CanDelete && !s.NoBulkDelete
 	for _, c := range s.Columns {
 		out.Searchable = out.Searchable || c.Searchable
 		column := api.Column{
