@@ -74,6 +74,10 @@ func (r *Resource) ActOn(name string, keys []any, values Values) *Outcome {
 	p := r.panel
 	p.t.Helper()
 	out, inputs := r.selecting(name, values)
+	// Nothing sent would prove nothing, such as that the user may not.
+	if len(keys) == 0 {
+		p.t.Fatalf("%s: no records were given", out.what)
+	}
 	left := make([]string, len(keys))
 	for i, key := range keys {
 		left[i] = p.key(key)
