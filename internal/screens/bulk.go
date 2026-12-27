@@ -11,6 +11,7 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
@@ -117,7 +118,9 @@ func (s *Screen) over(ctx context.Context, name string, sel Selection, each func
 			break
 		}
 		if !report.add(key, title, err) {
-			laravel.Report(ctx, fmt.Errorf("wheelhouse: %s's action %q on %s: %w", s.Slug, name, key, err))
+			// As a 500: the framework leaves a 404 unreported, and here it is a fault.
+			laravel.Report(ctx, &web.Error{Status: http.StatusInternalServerError,
+				Err: fmt.Errorf("wheelhouse: %s's action %q on %s: %w", s.Slug, name, key, err)})
 			report.Stopped = true
 
 			return report, nil
@@ -142,6 +145,7 @@ func (r *Report) add(key, title string, err error) bool {
 		error
 		StatusCode() int
 	}
+	var denied *auth.Denial
 	switch {
 	case err == nil:
 		r.Done++
@@ -149,12 +153,14 @@ func (r *Report) add(key, title string, err error) bool {
 		r.NotApplicable++
 	case !errors.As(err, &said) || said.StatusCode() < 400 || said.StatusCode() >= 500:
 		return false
-	case said.StatusCode() == http.StatusNotFound:
-		// Not found after the record was: the action's own reading failed.
-		if title != "" {
-			return false
-		}
+	case said.StatusCode() == http.StatusNotFound && title == "":
 		r.Gone++
+	// An ability may hide its refusal: that is about this record alone.
+	case said.StatusCode() == http.StatusNotFound && errors.As(err, &denied):
+		r.Failures = append(r.Failures, Failure{Key: key, Title: title, Message: "This action is unauthorized."})
+	// Not found after the record was: the action's own reading failed.
+	case said.StatusCode() == http.StatusNotFound:
+		return false
 	default:
 		r.Failures = append(r.Failures, Failure{Key: key, Title: title, Message: said.Error()})
 	}
