@@ -10,6 +10,7 @@ import { Button } from '../ui/Button'
 import ActionDialog from './ActionDialog'
 import { type ApiMatching, runParts, type Sum } from './bulk'
 import { count, type Selection } from './selection'
+import { said, sessionEnded } from './useAction'
 
 // More refusals than this are counted, not listed.
 const listed = 100
@@ -48,6 +49,23 @@ export default function BulkDialog(props: Props) {
   const notice = useNotice()
   const number = (value: number) => new Intl.NumberFormat(locale).format(value)
   useUnsaved(running, undefined, { title: m('leaveRunningTitle'), hint: m('leaveRunningHint') })
+  const here = useRef(true)
+
+  const tally = (of: Sum) =>
+    [
+      // A lost run's ending says how many were done.
+      of.end !== 'lost' && of.done > 0 && m('doneCount', { count: number(of.done) }),
+      of.notApplicable > 0 && m('skippedNotApplicable', { count: number(of.notApplicable) }),
+      of.gone > 0 && m('skippedGone', { count: number(of.gone) }),
+    ].filter((line) => line !== false)
+  const refusals = (of: Sum) => (of.failures.length > 0 ? m('refusedCount', { count: number(of.failures.length) }) : '')
+  const ending = (of: Sum) =>
+    of.end === 'lost'
+      ? m('runLost', { done: number(of.done), unsure: number(of.unsure) })
+      : (of.why ?? (of.end === 'stopped' ? m('runStopped') : of.end === 'cancelled' ? m('runCancelled') : ''))
+  const inWords = (lines: string[]) => lines.filter(Boolean).join(' ')
+  // The list it ran on was left, so nothing else is going to say it.
+  const elsewhere = (message: string) => notice(m('actionFailed', { action: action.label, message }), { asks: true })
 
   const run = async (values: Values) => {
     stop.current = new AbortController()
@@ -65,10 +83,17 @@ export default function BulkDialog(props: Props) {
         },
       )
       settle()
-      onRan(result)
-      if (result.end === 'finished' && result.failures.length + result.notApplicable + result.gone === 0) {
+      const clean = result.end === 'finished' && result.failures.length + result.notApplicable + result.gone === 0
+      // The list now on screen keeps its own picks and dialog.
+      if (here.current) onRan(result)
+      if (clean) {
         notice(m('doneMany', { action: action.label, count: number(result.done) }))
-        onClose()
+        if (here.current) onClose()
+
+        return
+      }
+      if (!here.current) {
+        elsewhere(inWords([...tally(result), refusals(result), ending(result)]))
 
         return
       }
@@ -82,7 +107,8 @@ export default function BulkDialog(props: Props) {
         settle()
         throw new Error(m('countChanged', { count: number(now) }), { cause: error })
       }
-      throw error
+      if (here.current) throw error
+      if (!sessionEnded(error)) elsewhere(said(error))
     } finally {
       setRunning(false)
     }
@@ -97,12 +123,11 @@ export default function BulkDialog(props: Props) {
     begin.current({}).catch((error: unknown) => {
       const pending = selection.all ? [] : [...selection.keys.keys()]
       setPart(true)
-      setSum({ ...empty, end: 'stopped', pending, why: error instanceof Error ? error.message : String(error) })
+      setSum({ ...empty, end: 'stopped', pending, ...(!sessionEnded(error) && { why: said(error) }) })
     })
   }, [asks, selection])
 
-  // A run whose page is left stops after the part in hand.
-  const here = useRef(true)
+  // A run whose list is left stops after the part in hand.
   useEffect(() => {
     here.current = true
 
@@ -128,16 +153,8 @@ export default function BulkDialog(props: Props) {
       <progress aria-label={action.label} className="meter" value={handled} max={total} />
     </div>
   )
-  const skipped = sum && [
-    sum.done > 0 && m('doneCount', { count: number(sum.done) }),
-    sum.notApplicable > 0 && m('skippedNotApplicable', { count: number(sum.notApplicable) }),
-    sum.gone > 0 && m('skippedGone', { count: number(sum.gone) }),
-  ]
-  const ending =
-    sum?.end === 'lost'
-      ? m('runLost', { done: number(sum.done), unsure: number(sum.unsure) })
-      : sum?.why ?? (sum?.end === 'stopped' ? m('runStopped') : sum?.end === 'cancelled' ? m('runCancelled') : '')
-
+  const over = !running && sum !== undefined
+  const notTried = over && sum.pending.length > 0 ? m('notTried', { count: number(sum.pending.length) }) : ''
   return (
     <ActionDialog
       slug={slug}
@@ -148,6 +165,8 @@ export default function BulkDialog(props: Props) {
       returnTo={returnTo}
       locked={running}
       progress={progress}
+      // Filled when the run is over, so that its parts aren't read out.
+      said={over && report ? inWords([...tally(sum), refusals(sum), ending(sum), notTried]) : ''}
       onStop={stopping ? undefined : halt}
       onSubmit={run}
       onClose={onClose}
@@ -156,16 +175,16 @@ export default function BulkDialog(props: Props) {
         report ? (
           <>
             {running && progress}
-            {/* Filled when the run is over, so that its parts aren't read out. */}
-            <output className="flex flex-col gap-2">
-              {!running && (
-                <>
-                  {skipped?.map((line) => line && <span key={line}>{line}</span>)}
-                  {sum.failures.length > 0 && <span className="font-medium">{m('refusedCount', { count: number(sum.failures.length) })}</span>}
-                  {ending !== '' && <span className={sum.end === 'cancelled' ? '' : 'text-danger'}>{ending}</span>}
-                </>
-              )}
-            </output>
+            {!running && (
+              <div className="flex flex-col gap-2">
+                {tally(sum).map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+                {sum.failures.length > 0 && <span className="font-medium">{refusals(sum)}</span>}
+                {ending(sum) !== '' && <span className={sum.end === 'cancelled' ? '' : 'text-danger'}>{ending(sum)}</span>}
+                {notTried !== '' && <span>{notTried}</span>}
+              </div>
+            )}
             {!running && sum.failures.length > 0 && (
               // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a list that scrolls has to take the keyboard
               <ul tabIndex={0} className="max-h-48 overflow-y-auto wrap-anywhere">
