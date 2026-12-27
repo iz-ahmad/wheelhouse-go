@@ -125,7 +125,7 @@
   "retry": "Retry",
   "rowsPerPage": "Rows per page",
   "runCancelled": "Stopped. The rest weren’t changed.",
-  "runLost": "{done} are done. Up to {unsure} more may be.",
+  "runLost": "Done: {done}. Up to {unsure} more may be.",
   "runStopped": "Stopped after an error. The rest weren’t changed.",
   "save": "Save",
   "saveFailed": "The changes weren’t saved.",
