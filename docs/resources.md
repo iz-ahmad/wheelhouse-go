@@ -2,7 +2,7 @@
 
 A resource is one of your models that the panel manages.
 
-wheelhouse-go is in development: a resource has a list, and pages to create, edit and delete its records. For who may open the panel and how they sign in, see [sign-in.md](sign-in.md).
+wheelhouse-go is in development: a resource has a list, and pages to create, edit and delete its records. For what people can do besides that, see [actions.md](actions.md). For who may open the panel and how they sign in, see [sign-in.md](sign-in.md).
 
 ## A model is enough
 
