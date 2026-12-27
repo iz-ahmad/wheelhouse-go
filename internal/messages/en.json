@@ -1,4 +1,5 @@
 {
+  "actions": "Actions",
   "amountFrom": "at least {from}",
   "amountUntil": "at most {to}",
   "any": "Any",
