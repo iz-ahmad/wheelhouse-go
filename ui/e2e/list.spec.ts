@@ -265,7 +265,8 @@ test('the list works from the keyboard', async ({ page, browserName }) => {
   await expect(rows(page)).toHaveCount(25)
   const focused = page.locator(':focus')
   const tabTo = async (target: ReturnType<Page['getByRole']>) => {
-    for (let i = 0; i < 60; i++) {
+    // Each row is two stops: its link and its menu.
+    for (let i = 0; i < 90; i++) {
       if (await target.evaluate((element) => element === document.activeElement)) {
         break
       }
