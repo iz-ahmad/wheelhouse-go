@@ -17,7 +17,7 @@ type Props = Omit<FilterPanelProps, 'trigger' | 'face' | 'triggerRef' | 'default
 export function Filters({ ref, used, ...panel }: Props) {
   const [wanted, setWanted] = useState(false)
   const button = useRef<HTMLButtonElement | null>(null)
-  const [Panel, fetch] = useOnDemand(load)
+  const [Panel, fetch, ask] = useOnDemand(load)
   const keep = useKeptFocus()
   const take = useCallback(
     (trigger: HTMLButtonElement | null) => {
@@ -53,7 +53,7 @@ export function Filters({ ref, used, ...panel }: Props) {
   }
   const open = () => {
     setWanted(true)
-    void fetch().then((arrived) => arrived || setWanted(false))
+    void ask().then((arrived) => arrived || setWanted(false))
   }
 
   return (
