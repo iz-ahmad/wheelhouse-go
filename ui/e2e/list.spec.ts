@@ -485,6 +485,23 @@ test('right-to-left text reads its own way inside a left-to-right list', async (
   expect(inner!.x - outer!.x).toBeLessThan(20)
 })
 
+test('on the narrowest screen, the other columns can be scrolled into view', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await open(page)
+
+  for (const name of ['Category', 'Price']) {
+    const cell = page.getByRole('columnheader', { name })
+    // Nothing that stays beside the others lies over it.
+    const shown = await cell.evaluate((el) => {
+      el.scrollIntoView({ block: 'center', inline: 'center' })
+      const { x, y, width, height } = el.getBoundingClientRect()
+
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    })
+    expect(shown, name).toBe(true)
+  }
+})
+
 test('a session that ends while listing replaces the page', async ({ page, problems }) => {
   problems.allowConsole(/status of 401/)
   await open(page)
