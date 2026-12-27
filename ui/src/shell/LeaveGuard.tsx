@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react'
 import { m } from '../messages'
 import { useOnDemand } from './onDemand'
-import { onLeaving } from './unsaved'
+import { onLeaving, type Why } from './unsaved'
 
 const load = () => import('../ui/Confirm')
 
 export function LeaveGuard() {
   const [Confirm, fetch] = useOnDemand(load)
-  const [pending, setPending] = useState<{ leave: () => void; kept: boolean; open: boolean }>()
+  const [pending, setPending] = useState<{ leave: () => void; kept: boolean; why: Why | undefined; open: boolean }>()
 
   useEffect(() => {
-    onLeaving((leave, kept) => {
+    onLeaving((leave, kept, why) => {
       void fetch().then((arrived) => {
         if (arrived) {
-          setPending({ leave, kept, open: true })
-        } else if (window.confirm(m('leaveTitle'))) {
+          setPending({ leave, kept, why, open: true })
+        } else if (window.confirm(why?.title ?? m('leaveTitle'))) {
           leave()
         }
       })
@@ -31,8 +31,8 @@ export function LeaveGuard() {
   return (
     <Confirm
       open={pending.open}
-      title={m('leaveTitle')}
-      hint={m(pending.kept ? 'leaveKept' : 'leaveHint')}
+      title={pending.why?.title ?? m('leaveTitle')}
+      hint={pending.why?.hint ?? m(pending.kept ? 'leaveKept' : 'leaveHint')}
       cancel={m('stay')}
       confirm={m('leave')}
       onCancel={close}
