@@ -313,7 +313,7 @@ func (s *Screen) Checked(r *web.Request, current any) (db.Values, error) {
 		sub.current = s.Values(record)
 		sub.key = fieldOf(record, s.Model.Key.Index).Interface()
 	}
-	hidden := s.hidden(input, sub)
+	hidden := s.Form.hidden(input, sub)
 	sub.untouched = s.untouched(input, sub, hidden)
 	r = r.WithContext(context.WithValue(r, submissionKey{}, sub))
 
@@ -363,9 +363,9 @@ func sent(given any) *string {
 	}
 }
 
-func (s *Screen) conditions() map[string]*spec.Condition {
+func (form *Form) conditions() map[string]*spec.Condition {
 	when := map[string]*spec.Condition{}
-	for _, f := range s.Form.Fields {
+	for _, f := range form.Fields {
 		if f.VisibleWhen != nil {
 			when[f.Name] = f.VisibleWhen
 		}
@@ -376,9 +376,9 @@ func (s *Screen) conditions() map[string]*spec.Condition {
 
 // The inputs whose conditions don't hold. A condition reads what was sent, or
 // what the record has for a field that can't be edited here.
-func (s *Screen) hidden(input map[string]any, sub submission) []string {
+func (form *Form) hidden(input map[string]any, sub submission) []string {
 	read := map[string]*string{}
-	for _, f := range s.Form.Fields {
+	for _, f := range form.Fields {
 		if editable(f, sub.creating) {
 			read[f.Name] = sent(input[f.Name])
 		} else {
@@ -387,13 +387,13 @@ func (s *Screen) hidden(input map[string]any, sub submission) []string {
 	}
 
 	var hidden []string
-	for name, shown := range conditions.Visible(s.conditions(), read) {
+	for name, shown := range conditions.Visible(form.conditions(), read) {
 		if shown {
 			continue
 		}
 		hidden = append(hidden, name)
-		at := slices.IndexFunc(s.Form.Fields, func(f Field) bool { return f.Name == name })
-		if f := s.Form.Fields[at]; f.Currency != nil {
+		at := slices.IndexFunc(form.Fields, func(f Field) bool { return f.Name == name })
+		if f := form.Fields[at]; f.Currency != nil {
 			hidden = append(hidden, currencyName(f))
 		}
 	}
@@ -411,7 +411,7 @@ func (s *Screen) untouched(input map[string]any, sub submission, hidden []string
 	for _, f := range s.Form.Fields {
 		read[f.Name] = sub.current[f.Name].Value
 	}
-	before := conditions.Visible(s.conditions(), read)
+	before := conditions.Visible(s.Form.conditions(), read)
 
 	for _, f := range s.Form.Fields {
 		if shown, conditional := before[f.Name]; conditional && !shown || slices.Contains(hidden, f.Name) {
