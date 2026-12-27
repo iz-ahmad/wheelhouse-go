@@ -63,6 +63,8 @@ test('a dangerous action asks first, and Cancel runs nothing', async ({ page, ow
   await expect(dialog(page)).toContainText('Archive')
   await expect(dialog(page)).toContainText('Jute rug')
   await expect(dialog(page)).toContainText('Archived products are no longer for sale.')
+  // The question names the record for those who only hear it.
+  await expect(dialog(page)).toHaveAccessibleDescription(/Jute rug.*Archived products/)
   await expect(confirm(page, 'Cancel')).toBeFocused()
   await expectAccessible(page)
   await shot(page, 'actions', 'question')
@@ -421,4 +423,167 @@ test('New product from the palette', async ({ page, ownServer }) => {
   await summon(page, 'sold out')
   await expect(paletteDialog(page).getByRole('status')).toContainText('Nothing found')
   await expect(option(page, /^Archive sold out/)).toHaveCount(0)
+})
+
+// Makes the action take the record away, as one that deletes or moves it would.
+async function removes(page: Page, server: string, action: string, answer = { message: 'Gone.', to: '' }) {
+  await page.route(`**/records/4/actions/${action}`, async (route) => {
+    const deleted = await page.request.delete(`${server}/admin/api/v1/resources/products/records/4`, {
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    })
+    expect(deleted.status()).toBe(204)
+    await route.fulfill({ json: answer })
+  })
+}
+
+// A promise to hold an answer back with.
+function gate() {
+  let release = () => {}
+  const opened = new Promise<void>((resolve) => (release = resolve))
+
+  return { opened, release: () => release() }
+}
+
+for (const [action, asks] of [
+  ['Publish', false],
+  ['Archive', true],
+] as const) {
+  test(`${action} taking its record away goes back to the list and says so`, async ({ page, ownServer, problems }) => {
+    problems.allowConsole(/status of 404/)
+    await open(page, ownServer)
+    await removes(page, ownServer, action.toLowerCase())
+
+    await act(page, action)
+    if (asks) await confirm(page, action).click()
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeFocused()
+    await expect(notice(page, 'Gone.')).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\/products$/)
+  })
+}
+
+test('an action that takes its record away still leads where it says', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 404/)
+  await open(page, ownServer)
+  await removes(page, ownServer, 'archive', { message: 'Moved.', to: 'categories' })
+
+  await act(page, 'Archive')
+  await confirm(page, 'Archive').click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Categories' })).toBeFocused()
+  await expect(notice(page, 'Moved.')).toBeVisible()
+})
+
+test('what was typed stays when an action takes the record away', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 404/)
+  await open(page, ownServer)
+  await name(page).fill('Round jute rug')
+  await removes(page, ownServer, 'publish')
+
+  await act(page, 'Publish')
+
+  await expect(notice(page, 'Gone. Your unsaved changes can’t be saved.')).toBeVisible()
+  await expect(name(page)).toHaveValue('Round jute rug')
+})
+
+test('what was typed stays when an action locks the record', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  await name(page).fill('Round jute rug')
+  let locked = false
+  await page.route('**/products/records/4', async (route) => {
+    if (!locked) return route.continue()
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...((await response.json()) as object), can_update: false } })
+  })
+  await page.route('**/actions/publish', async (route) => {
+    locked = true
+    await route.continue()
+  })
+
+  await act(page, 'Publish')
+
+  await expect(notice(page, 'Publish: done. Your unsaved changes can’t be saved.')).toBeVisible()
+  await expect(name(page)).toHaveValue('Round jute rug')
+})
+
+test('pressing the dialog’s button again as it closes runs nothing', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  const made = requests(page)
+  await act(page, 'Restock')
+  await arrived(page).fill('5')
+  const answered = page.waitForResponse(/actions\/restock$/)
+
+  await confirm(page, 'Restock').click()
+  await answered
+  // The dialog is still moving out.
+  await confirm(page, 'Restock')
+    .evaluate((found: HTMLElement) => found.click(), undefined, { timeout: 500 })
+    .catch(() => {})
+
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(notice(page, 'Restock: done.')).toBeVisible()
+  expect(made).toHaveLength(1)
+})
+
+test('an action that fails after its page is left still says so', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await open(page, ownServer, '/products')
+  await page.getByRole('link', { name: 'Jute rug' }).click()
+  const answer = gate()
+  await page.route('**/actions/archive', async (route) => {
+    await answer.opened
+    await route.fulfill({ status: 422, json: { message: 'Not today.', errors: {} } })
+  })
+  await act(page, 'Archive')
+  await confirm(page, 'Archive').click()
+
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
+  answer.release()
+
+  await expect(notice(page, 'Archive: Not today.')).toBeVisible()
+})
+
+test('a slow action says it is working, and leaves the others usable', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products')
+  const answer = gate()
+  await page.route('**/records/4/actions/publish', async (route) => {
+    await answer.opened
+    await route.continue()
+  })
+  const made = requests(page)
+
+  await rowMenu(page, 'Jute rug').click()
+  await item(page, 'Publish').click()
+  await expect(notice(page, 'Publish: working…')).toBeVisible()
+  // The same again does nothing while it runs.
+  await rowMenu(page, 'Jute rug').click()
+  await item(page, 'Publish').click()
+  await rowMenu(page, 'Cast iron skillet').click()
+  await item(page, 'Restock').click()
+  await expect(arrived(page)).toBeFocused()
+  await confirm(page, 'Cancel').click()
+  answer.release()
+
+  await expect(notice(page, 'Publish: done.')).toBeVisible()
+  expect(made).toHaveLength(1)
+})
+
+test('a row’s menu shows nothing out of date while it looks again', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products')
+  await rowMenu(page, 'Jute rug').click()
+  await item(page, 'Publish').click()
+  await expect(notice(page, 'Publish: done.')).toBeVisible()
+  const answer = gate()
+  await page.route('**/products/records/4', async (route) => {
+    await answer.opened
+    await route.continue()
+  })
+
+  await rowMenu(page, 'Jute rug').click()
+
+  await expect(items(page)).toHaveText(['Loading…'])
+  answer.release()
+  await expect(item(page, 'Restock')).toBeVisible()
+  await expect(item(page, 'Publish')).toHaveCount(0)
 })
