@@ -105,8 +105,9 @@ func unpublish(ctx context.Context, p *models.Product, _ action.Input) (action.R
 
 - An empty `Message` says that the action is done, such as "Publish: done."
 - `To` is a page of the panel, such as `products/12`, or a path on this site, such as `/invoices/3`. Anything else is an error.
-- `action.Refuse` is an answer to the person, who reads it.
+- `action.Refuse` is an answer to the person, who reads it, translated when the application has the words.
 - What the database refuses, such as a name that is taken, is said in the panel's words.
+- An error that carries a 4xx status, as many of the framework's do, shows its message and isn't reported.
 - Any other error is reported, and the person sees nothing of it.
 
 An error of any kind rolls the record's transaction back. A page action has no transaction: open one with `db.Transaction` where its writes belong together.
