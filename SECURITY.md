@@ -18,6 +18,7 @@ Every secure default is listed here with the test that proves it.
 | `wheelhouse:make-user` never takes a password as an option, and never prints one or its hash | `TestAPasswordIsNeverAnOption`, `TestMakingAUserWhoCanSignIn` |
 | `wheelhouse:make-user` changes an existing account only when asked to, and never its password | `TestAnExistingUserIsLetIn` |
 | `wheelhouse:doctor` never prints the database's password | `TestTheDoctorNeverPrintsTheDatabasePassword` |
+| Signing in through the panel asks for the application's two-factor code | `TestAUserWithTwoFactorIsAskedForTheCode`, `TestTheCodeLeadsBackToThePanel`, `TestWithoutAChallengePageTwoFactorNeverSignsIn` |
 | Nobody the panel would refuse is signed in by its page | `TestSigningInWithoutAccessIsRefused`, `TestAnAbilityThatFailsNeverSignsIn` |
 | A wrong password and an unknown login get the same answer | `TestAWrongPasswordAndAnUnknownLoginLookTheSame` |
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
@@ -90,13 +91,13 @@ Every secure default is listed here with the test that proves it.
 
 Secrets are recognized only by their column and field names, and by `crypt.Encrypted`. Tag a secret with an unusual name `json:"-"`, and don't name it in `Table` or `Only`.
 
-The limits on signing in are counted in the application's cache. With more than one process, set `CACHE_STORE` to a shared store: `memory` counts in each process apart, and `discard` counts nothing. Behind a load balancer, list it in `Middleware.Proxies`, or every visitor shares one network's count, and one person's guessing locks everyone out.
+The limits on signing in are counted in the application's cache. With more than one process, set `CACHE_STORE` to a shared store: `memory` counts in each process apart, and `discard` counts nothing. Behind a load balancer, list it in `Middleware.TrustedProxies`, or every visitor shares one network's count, and one person's guessing locks everyone out.
 
 With `SESSION_DRIVER=cookie`, the framework's default when none is set, the session lives in the browser's cookie. Signing out clears it there, but can't recall a copy made earlier, which works until the session lapses or the password changes. Use the `database` or `redis` driver where that matters.
 
 Serve the panel over HTTPS. Passwords and session cookies cross the network, and sign-in's protection against forged requests relies on a header browsers send only to secure origins.
 
-The panel's sign-in page asks only for a password. If your own login asks for more, name its route `login` and leave `Config.OwnSignIn` off.
+The panel's sign-in page asks for a password, and for the framework's two-factor code. If your own login asks for more, name its route `login` and leave `Config.OwnSignIn` off.
 
 Drafts of unsaved forms stay in the browser's `localStorage`, unencrypted, until the record is saved or a week has passed, and signing out doesn't remove them. Set `Meta.NoDrafts` where a form holds what shouldn't stay on a device, such as on shared computers.
 

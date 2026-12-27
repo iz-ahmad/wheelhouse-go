@@ -49,6 +49,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Changed
 
+- Requires Laravel Go 0.6.0 or later. Read [its upgrade guide](https://github.com/laravel/go-framework/blob/v0.6.0/docs/upgrade.md) first: some default table names changed.
 - Upgrading needs `laravel migrate`, for the panel's first tables: `wheelhouse_views` and `wheelhouse_preferences`.
 - `resource.Resource` no longer asks for `Meta`: every method but the model is optional.
 - `{path}/login` and `{path}/logout` are the panel's: an application with its own route there no longer starts. Move that route, or the panel with `WHEELHOUSE_PATH`.
@@ -56,6 +57,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Security
 
+- The panel's sign-in page asks a user who has two-factor sign-in for their code, and shows the session's `status` message, such as why a lapsed challenge sent them back.
 - A resource without a policy stops startup unless `Config.AllowAll` is set.
 - A sign-in login holding a control character is refused.
 - Sign-in attempts are limited per login and network, and per network.

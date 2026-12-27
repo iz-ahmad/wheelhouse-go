@@ -93,6 +93,8 @@ func (p *Panel[U]) signInPage(r *web.Request) *web.Response {
 
 	view := p.frame().page(r)
 	view.Title = lang.Get(r, "Sign in") + " · " + p.cfg.Brand.Name
+	// Such as why a two-factor challenge sent the person back here.
+	view.Status, _ = r.Session().Value[string]("status")
 	view.SignIn = &signInFields{
 		Action: p.cfg.Path + "/login", Label: lang.Get(r, heading(p.gate.door.Username)),
 		Email: p.gate.door.Username == "email", Remember: p.gate.door.Remember,
@@ -138,6 +140,11 @@ func (p *Panel[U]) signIn(r *web.Request) *web.Response {
 
 	user, err := auth.Validate[U](r, login, form.Password)
 	if err != nil {
+		// The framework counts too, and has already announced it.
+		if limited, ok := errors.AsType[*web.Error](err); ok && limited.Status == http.StatusTooManyRequests {
+			return p.again(&web.InputError{Fields: validation.Errors{{Field: "login", Messages: []string{limited.Message}}}}, form.Login)
+		}
+
 		return web.Fail(err)
 	}
 	if user == nil {
@@ -156,12 +163,20 @@ func (p *Panel[U]) signIn(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Login(r, user, remember); err != nil {
+	err = auth.LoginWithTwoFactor(r, user, remember)
+	challenged := errors.Is(err, auth.ErrTwoFactorRequired)
+	if err != nil && !challenged {
 		return web.Fail(err)
 	}
-	// Signed in by now, so a cache that fails here is only reported.
+	// The password was right, so a cache that fails here is only reported.
 	if err := rate.Clear(r, limitKey(login, r.IPNetwork())); err != nil {
 		r.Report(err)
+	}
+	if challenged {
+		// The application's challenge page returns to the intended page.
+		r.Session().Put(meta.IntendedKey, p.returnTo(r))
+
+		return web.Fail(auth.ErrTwoFactorRequired)
 	}
 
 	return web.Redirect(p.returnTo(r))

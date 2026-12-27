@@ -2,11 +2,13 @@ package wheelhouse_test
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/model"
+	"go.laravel.com/web"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -27,6 +29,31 @@ func Example_signIn() {
 		m.Web.Append(auth.Session[testapp.User]{RememberFor: 30 * 24 * time.Hour})
 	}
 	_ = []laravel.UserProvider{laravel.Users[testapp.User](suspendedOut{})}
+}
+
+func challengeForm(r *web.Request) *web.Response {
+	user, err := auth.ChallengedUser[enrolled](r)
+	switch {
+	case err != nil:
+		return web.Fail(err)
+	case user == nil:
+		return web.RedirectRoute("wheelhouse.login")
+	}
+
+	// Your own page, with a field named "code".
+	return web.Text("a code for " + user.Email)
+}
+
+func challenge(r *web.Request) *web.Response {
+	err := auth.CompleteTwoFactorChallenge(r, r.PostFormValue("code"))
+	switch {
+	case errors.Is(err, auth.ErrUnauthenticated):
+		return web.RedirectRoute("wheelhouse.login")
+	case err != nil:
+		return web.Fail(err)
+	}
+
+	return auth.RedirectIntended("/")
 }
 
 type suspendedOut struct{ auth.ModelUsers[testapp.User] }

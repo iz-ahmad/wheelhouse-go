@@ -16,6 +16,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/crypt"
 	"go.laravel.com/eventtest"
 	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
@@ -746,4 +747,234 @@ func TestTheApplicationCanReplaceTheSignInPage(t *testing.T) {
 	}, theirs)
 
 	client.Get("/admin/login").AssertOK().AssertSeeHTML(`<form action="/admin/login">Acme Email true true</form>`)
+}
+
+// enrolled is a user type that can have two-factor sign-in.
+type enrolled struct {
+	model.Model
+	ID            int64
+	Name          string
+	Email         string
+	Password      string
+	RememberToken *string
+	IsAdmin       bool
+	TwoFactor     *crypt.Encrypted[auth.TwoFactorCredentials]
+}
+
+func (enrolled) TableName() string { return "users" }
+
+func (u enrolled) AuthIdentifier() string { return strconv.FormatInt(u.ID, 10) }
+
+func (u enrolled) AuthPassword() string { return u.Password }
+
+func (u enrolled) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+
+	return *u.RememberToken
+}
+
+func (u enrolled) TwoFactorAccount() string { return u.Email }
+
+func (u enrolled) TwoFactorCredentials() *auth.TwoFactorCredentials {
+	if u.TwoFactor == nil {
+		return nil
+	}
+
+	return &u.TwoFactor.Value
+}
+
+// challengePages is an application that asks for the two-factor code.
+var challengePages = laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+	options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+		signing := route.Middleware(auth.Session[enrolled]{})
+		signing.Get("/two-factor-challenge", func(r *web.Request) *web.Response {
+			user, err := auth.ChallengedUser[enrolled](r)
+			switch {
+			case err != nil:
+				return web.Fail(err)
+			case user == nil:
+				return web.Text("nobody to ask")
+			}
+
+			return web.Text("a code for " + user.Email)
+		}).Name("two-factor.challenge")
+		signing.Post("/two-factor-challenge", func(r *web.Request) *web.Response {
+			if err := auth.CompleteTwoFactorChallenge(r, r.PostFormValue("code")); err != nil {
+				return web.Fail(err)
+			}
+
+			return auth.RedirectIntended("/elsewhere")
+		})
+	}
+})
+
+func serveEnrolled(t *testing.T, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
+	panel := wheelhouse.New(func(cfg *wheelhouse.Config[enrolled]) {
+		cfg.CanAccess = func(_ context.Context, user *enrolled) error { return auth.Allow(user.IsAdmin) }
+	})
+
+	return testapp.New(t, panel, with...)
+}
+
+// enrol creates a user who has confirmed two-factor sign-in.
+func enrol(t *testing.T, client *laraveltest.Client, email string, admin bool) enrolled {
+	t.Helper()
+
+	credentials, err := auth.GenerateTwoFactorCredentials(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := crypt.NewEncrypted(credentials)
+	user := enrolled{Name: "Ana", Email: email, Password: hashed(t, client), IsAdmin: admin, TwoFactor: &secret}
+	if err := model.Create(client.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+
+	return user
+}
+
+func answer(client *laraveltest.Client, code string) *webtest.Response {
+	return client.WithoutRedirects().WithHeader("Sec-Fetch-Site", "same-origin").Post("/two-factor-challenge", url.Values{"code": {code}})
+}
+
+func TestAUserWithTwoFactorIsAskedForTheCode(t *testing.T) {
+	t.Parallel()
+
+	client := serveEnrolled(t, challengePages)
+	enrol(t, client, "ana@example.com", true)
+
+	enter(client, "ana@example.com", password).AssertRedirect("/two-factor-challenge").AssertGuest()
+
+	client.Get("/two-factor-challenge").AssertSee("a code for ana@example.com")
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login").AssertGuest()
+}
+
+func TestTheCodeLeadsBackToThePanel(t *testing.T) {
+	t.Parallel()
+
+	client := serveEnrolled(t, challengePages)
+	user := enrol(t, client, "ana@example.com", true)
+	client.Freeze().WithoutRedirects().Get("/admin/posts?page=2").AssertRedirect("/admin/login")
+	enter(client, "ana@example.com", password).AssertRedirect("/two-factor-challenge")
+
+	got := answer(client, user.TwoFactor.Value.CurrentCode(client.Context()))
+
+	got.AssertRedirect("/admin/posts?page=2").AssertAuthenticated()
+}
+
+func TestAUserWithoutTwoFactorSignsInAsBefore(t *testing.T) {
+	t.Parallel()
+
+	client := serveEnrolled(t, challengePages)
+	user := enrolled{Name: "Bo", Email: "bo@example.com", Password: hashed(t, client), IsAdmin: true}
+	if err := model.Create(client.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+
+	enter(client, "bo@example.com", password).AssertRedirect("/admin").AssertAuthenticated()
+}
+
+func TestARefusedUserIsNeverChallenged(t *testing.T) {
+	t.Parallel()
+
+	client := serveEnrolled(t, challengePages)
+	enrol(t, client, "ana@example.com", false)
+
+	enter(client, "ana@example.com", password).AssertRedirect("/admin/login").AssertGuest()
+
+	client.Get("/admin/login").AssertSee(noAccess)
+	client.Get("/two-factor-challenge").AssertSee("nobody to ask")
+}
+
+func TestWithoutAChallengePageTwoFactorNeverSignsIn(t *testing.T) {
+	t.Parallel()
+
+	client := serveEnrolled(t)
+	enrol(t, client, "ana@example.com", true)
+
+	enter(client, "ana@example.com", password).AssertStatus(http.StatusUnauthorized).AssertGuest()
+
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
+}
+
+// guidePages are the challenge handlers as docs/sign-in.md has them, for an
+// application whose only sign-in page is the panel's.
+var guidePages = laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+	options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+		signing := route.Middleware(auth.Session[enrolled]{})
+		signing.Get("/two-factor-challenge", challengeForm).Name("two-factor.challenge")
+		signing.Post("/two-factor-challenge", challenge)
+	}
+})
+
+func TestALapsedChallengeSaysToSignInAgain(t *testing.T) {
+	t.Parallel()
+
+	for name, returns := range map[string]func(*laraveltest.Client, string) *webtest.Response{
+		"coming back to the page": func(client *laraveltest.Client, _ string) *webtest.Response {
+			return client.WithoutRedirects().Get("/two-factor-challenge")
+		},
+		"sending a code": answer,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := serveEnrolled(t, guidePages)
+			user := enrol(t, client, "ana@example.com", true)
+			client.Freeze()
+			enter(client, "ana@example.com", password).AssertRedirect("/two-factor-challenge")
+			client.Travel(11 * time.Minute)
+
+			got := returns(client, user.TwoFactor.Value.CurrentCode(client.Context()))
+
+			got.AssertRedirect("/admin/login").AssertGuest()
+			client.Get("/admin/login").AssertSee("Your login has expired. Please log in again.")
+		})
+	}
+}
+
+func TestKeepMeSignedInWaitsForTheCode(t *testing.T) {
+	t.Parallel()
+
+	client := serveEnrolled(t, challengePages)
+	user := enrol(t, client, "ana@example.com", true)
+	client.Freeze()
+
+	enter(client, "ana@example.com", password, "remember", "1").AssertCookieMissing("remember_web")
+
+	answer(client, user.TwoFactor.Value.CurrentCode(client.Context())).AssertCookiePresent("remember_web")
+}
+
+func TestTheFrameworksLimitReadsLikeOurs(t *testing.T) {
+	t.Parallel()
+
+	elsewhere := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+			route.Middleware(auth.Session[testapp.User]{}).Post("/host/check", func(r *web.Request) *web.Response {
+				if _, err := auth.Validate[testapp.User](r, "ana@example.com", "wrong"); err != nil {
+					return web.Fail(err)
+				}
+
+				return web.Text("checked")
+			})
+		}
+	})
+	client := serve(t, open, elsewhere)
+	account(t, client, "ana@example.com", true)
+	client.Freeze().Get("/admin/login")
+	for range 5 {
+		client.WithHeader("Sec-Fetch-Site", "same-origin").Post("/host/check", nil).AssertSee("checked")
+	}
+	events := eventtest.New(client)
+
+	enter(client, "ana@example.com", password).AssertRedirect("/admin/login").AssertGuest()
+
+	client.Get("/admin/login").AssertSee("Too many login attempts.")
+	if got := events.Dispatched[auth.LoginThrottled](); len(got) != 1 {
+		t.Errorf("got %d throttle events, want 1", len(got))
+	}
 }

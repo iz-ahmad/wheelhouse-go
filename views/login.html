@@ -21,6 +21,7 @@
 			</div>
 			<form method="POST" action="{{.SignIn.Action}}" class="flex flex-col gap-4">
 				{{csrfField}}
+				{{with .Status}}<p role="status" class="rounded-lg bg-tint px-3 py-2.5 wrap-anywhere">{{.}}</p>{{end}}
 				{{with $error}}<p id="sign-in-error" role="alert" class="rounded-lg bg-danger/10 px-3 py-2.5 text-danger wrap-anywhere">{{.}}</p>{{end}}
 				<div class="flex flex-col gap-1.5">
 					<label for="login" class="font-medium">{{.SignIn.Label}}</label>

@@ -9,9 +9,15 @@ import (
 	"strings"
 	"testing"
 
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/routing"
 	"go.laravel.com/schema"
+	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -185,4 +191,20 @@ func TestTheFrameworkLoadsEveryRelation(t *testing.T) {
 
 	loadsEveryRelation[testapp.Post](t, ctx)
 	loadsEveryRelation[testapp.User](t, ctx)
+}
+
+func TestTheFrameworkReturnsToThePageUnderOurKey(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, nil, laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Routes.Web = func(route *routing.Router, _ *config.Config) {
+			route.Get("/kept", func(r *web.Request) *web.Response {
+				r.Session().Put(meta.IntendedKey, "/there")
+
+				return auth.RedirectIntended("/elsewhere")
+			})
+		}
+	}))
+
+	client.WithoutRedirects().Get("/kept").AssertRedirect("/there")
 }

@@ -2,7 +2,7 @@
 
 ## Constraints
 
-- Go 1.27 or later and Laravel Go 0.5.0 or later. Follow the framework docs that ship inside the module: `$(go list -m -f '{{.Dir}}' go.laravel.com)/docs/`.
+- Go 1.27 or later and Laravel Go 0.6.0 or later. Follow the framework docs that ship inside the module: `$(go list -m -f '{{.Dir}}' go.laravel.com)/docs/`.
 - The product is `wheelhouse-go`. Code identifiers are `wheelhouse`: the Go package, `WHEELHOUSE_*`, route names `wheelhouse.*`, the `wheelhouse::` view namespace. Import the package with that explicit name.
 - The default panel path is `/admin`, with assets at `{path}/assets/`. Never use the bare word `admin` as an env, table or command prefix.
 - Never name a Go package `middleware`. No package-level mutable state: tests run applications in parallel. `Register` must be idempotent: assign, never append to what an earlier call left.

@@ -9,7 +9,7 @@ So far it lists, filters, creates, edits and deletes your models' records, withi
 ## Requirements
 
 - Go 1.27 or later
-- Laravel Go 0.5.0 or later
+- Laravel Go 0.6.0 or later
 - SQLite, PostgreSQL, MySQL or MariaDB
 
 Applications that install wheelhouse-go don't need Node.
