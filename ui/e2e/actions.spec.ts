@@ -10,6 +10,8 @@ const name = (page: Page) => page.getByRole('textbox', { name: /^Name/ })
 const status = (page: Page) => page.getByRole('combobox', { name: /^Status/ })
 const arrived = (page: Page) => dialog(page).getByRole('textbox', { name: /^How many arrived/ })
 const ended = (page: Page) => page.getByRole('dialog', { name: 'Your session ended' })
+const rowMenu = (page: Page, record: string) => button(page, `Actions for ${record}`)
+const items = (page: Page) => page.getByRole('menu').getByRole('menuitem')
 const running = (request: Request) => request.method() === 'POST' && request.url().includes('/actions/')
 
 // Product 4, the Jute rug, is a draft with 39 in stock. Product 1 is sold out.
@@ -275,4 +277,148 @@ test('a menu asked for before its script arrives starts on its first item', asyn
   await page.keyboard.press('Enter')
 
   await expect(item(page, 'Publish')).toBeFocused()
+})
+
+test('a row’s menu offers what this person may do', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products')
+
+  await rowMenu(page, 'Jute rug').click()
+
+  await expect(items(page)).toHaveText(['Publish', 'Move to category', 'Restock', 'Archive', 'Delete'])
+  await expectAccessible(page)
+  await shot(page, 'actions', 'row')
+
+  await open(page, ownServer, '/products', 'support')
+  await rowMenu(page, 'Jute rug').click()
+  await expect(items(page)).toHaveText(['Publish', 'Move to category', 'Restock', 'Delete'])
+
+  await page.goto(`${ownServer}/admin/users`)
+  await rowMenu(page, 'Ada Admin').click()
+  await expect(items(page)).toHaveText(['Nothing to do here'])
+  await expect(items(page)).toBeDisabled()
+})
+
+test('a click on the menu doesn’t open the record', async ({ page, ownServer }) => {
+  await page.route('**/api/v1/resources/products/records/4', async (route) => {
+    await new Promise((done) => setTimeout(done, 800))
+    await route.continue()
+  })
+  await open(page, ownServer, '/products')
+
+  await rowMenu(page, 'Jute rug').click()
+  await expect(items(page)).toHaveText(['Loading…'])
+  await item(page, 'Publish').click()
+
+  await expect(notice(page, 'Publish: done.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/admin/products')
+  await expect(page.getByRole('row').filter({ hasText: 'Jute rug' })).toContainText('Live')
+  await expect(rowMenu(page, 'Jute rug')).toBeFocused()
+})
+
+test('a row’s action asks about its record', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products')
+
+  await rowMenu(page, 'Jute rug').click()
+  await item(page, 'Restock').click()
+  await expect(dialog(page)).toContainText('Jute rug')
+  await arrived(page).fill('2')
+  await arrived(page).press('Enter')
+
+  await expect(notice(page, 'Restock: done.')).toBeVisible()
+  expect((await values(page, ownServer)).stock?.value).toBe('41')
+  await expect(rowMenu(page, 'Jute rug')).toBeFocused()
+})
+
+test('a row deletes its record after a question', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products')
+
+  await rowMenu(page, 'Jute rug').click()
+  await item(page, 'Delete').click()
+  await expect(dialog(page)).toContainText('Jute rug')
+  await confirm(page, 'Cancel').click()
+  await expect(rowMenu(page, 'Jute rug')).toBeFocused()
+
+  await rowMenu(page, 'Jute rug').click()
+  await item(page, 'Delete').click()
+  await confirm(page, 'Delete').click()
+
+  await expect(notice(page, 'Product deleted')).toBeVisible()
+  await expect(rowMenu(page, 'Jute rug')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Products' })).toBeFocused()
+})
+
+test('no actions shows no column', async ({ page, ownServer }) => {
+  await page.route('**/api/v1/resources/categories', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...((await response.json()) as object), actions: [], can_delete: false } })
+  })
+  await open(page, ownServer, '/categories')
+
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Actions for / })).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: 'Actions' })).toHaveCount(0)
+})
+
+const paletteDialog = (page: Page) => page.getByRole('dialog', { name: 'Search pages and records' })
+const option = (page: Page, label: RegExp) => paletteDialog(page).getByRole('option', { name: label })
+
+async function summon(page: Page, text: string) {
+  await page.keyboard.press('Control+k')
+  await paletteDialog(page).getByRole('combobox', { name: 'Search' }).fill(text)
+}
+
+test('a page action from the palette asks on its list', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/customers')
+
+  await summon(page, 'sold out')
+  await expect(paletteDialog(page).getByRole('group', { name: 'Actions' })).toBeVisible()
+  await shot(page, 'actions', 'palette')
+  await option(page, /^Archive sold out/).click()
+
+  await expect(dialog(page)).toContainText('Every product with none in stock will be archived.')
+  await expect(confirm(page, 'Cancel')).toBeFocused()
+  expect(new URL(page.url()).pathname).toBe('/admin/products')
+  await confirm(page, 'Cancel').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeFocused()
+
+  // On its own list too.
+  await summon(page, 'sold out')
+  await option(page, /^Archive sold out/).click()
+  await confirm(page, 'Archive sold out').click()
+  await expect(notice(page, '1 sold-out product archived.')).toBeVisible()
+})
+
+test('reload and Back don’t start it again', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/customers')
+  const made = requests(page)
+  await summon(page, 'sold out')
+  await option(page, /^Archive sold out/).click()
+  await expect(dialog(page)).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('table')).toBeVisible()
+  await expect(dialog(page)).toHaveCount(0)
+  await page.getByRole('link', { name: 'Jute rug' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Jute rug' })).toBeVisible()
+  await page.goBack()
+
+  await expect(page.getByRole('table')).toBeVisible()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(made).toHaveLength(0)
+})
+
+test('New product from the palette', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/customers')
+
+  await summon(page, 'new prod')
+  await option(page, /^New product/).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'New product' })).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/admin/products/new')
+
+  await open(page, ownServer, '/customers', 'support')
+  await summon(page, 'sold out')
+  await expect(paletteDialog(page).getByRole('status')).toContainText('Nothing found')
+  await expect(option(page, /^Archive sold out/)).toHaveCount(0)
 })
