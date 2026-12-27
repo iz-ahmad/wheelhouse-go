@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NavigationItem } from '../api/queries'
-import { inMenuOrder, matchingPages } from './pages'
+import { inMenuOrder, matchingActions, matchingPages } from './pages'
 
 const page = (label: string, group = ''): NavigationItem => ({
   slug: label.toLowerCase(),
@@ -39,5 +39,34 @@ describe('the pages that match', () => {
 
   it('puts the labels that start with the text first', () => {
     expect(labels(matchingPages(items, 'c'))).toEqual(['Categories', 'Cafés', 'Customers', 'Products'])
+  })
+})
+
+describe('the actions that match', () => {
+  const action = (name: string, label: string) => ({ name, label, icon: '', confirm: '', danger: false, form: false, bulk: false })
+  const shop: NavigationItem[] = [
+    { ...page('Products'), singular: 'Product', can_create: true, actions: [action('sync', 'Sync stock')] },
+    { ...page('Cafés'), singular: 'Café', can_create: true },
+    page('Orders'),
+  ]
+  const create = (item: NavigationItem) => `New ${item.singular.toLowerCase()}`
+  const found = (text: string) => matchingActions(shop, text, create).map((one) => one.label)
+
+  it('offers none for a blank text, and in the menu’s order otherwise', () => {
+    expect(found(' ')).toEqual([])
+    expect(found('n')).toEqual(['New product', 'New café', 'Sync stock'])
+  })
+
+  it('matches a label or its resource, ignoring case and accents', () => {
+    expect(found('CAFE')).toEqual(['New café'])
+    expect(found('product')).toEqual(['New product', 'Sync stock'])
+    expect(found('sync')).toEqual(['Sync stock'])
+    expect(found('orders')).toEqual([])
+  })
+
+  it('says which resource and which action each is', () => {
+    expect(matchingActions(shop, 'sync', create)).toEqual([
+      { slug: 'products', label: 'Sync stock', resource: 'Products', icon: 'table', action: 'sync' },
+    ])
   })
 })
