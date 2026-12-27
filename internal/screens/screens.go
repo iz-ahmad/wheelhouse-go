@@ -27,6 +27,7 @@ import (
 type Screen struct {
 	Slug, Label, Icon, Group string
 	Count, SkipTotal         bool
+	NoBulkDelete             bool
 	// Sort is a column's name, with "-" in front for descending.
 	Sort    string
 	Columns []Column
