@@ -412,6 +412,53 @@ func TestAnUnexpectedErrorStopsTheRun(t *testing.T) {
 	}
 }
 
+func TestANotFoundFromAnActionsOwnReadingIsReported(t *testing.T) {
+	t.Parallel()
+
+	ran := &atomic.Int64{}
+	sell := selling(ran, func(_ context.Context, p *testapp.Product) error {
+		if p.Name == "second" {
+			return &db.NotFoundError{Table: "suppliers"}
+		}
+
+		return nil
+	})
+	r := bulkOf(t, []resource.Resource{stocked{actions: []action.Action{sell}}})
+	k := r.named(t, "first", "second", "third")
+
+	sameReport(t, r.over(t, "sell", keys(k...)), screens.Report{Done: 1, Handled: 1, Stopped: true})
+	reports := r.reported()
+	var missing *db.NotFoundError
+	if len(reports) != 1 || !errors.As(reports[0], &missing) || missing.Table != "suppliers" {
+		t.Errorf("reported %v", reports)
+	}
+}
+
+func TestAnAbilityThatAnswersNotFoundFailsItsRecordOnly(t *testing.T) {
+	t.Parallel()
+
+	sell := action.Each("sell", func(ctx context.Context, p *testapp.Product, _ action.Input) (action.Result, error) {
+		return action.Result{}, model.Update(ctx, p, db.Values{"description": "sold"})
+	}).Can(func(p *testapp.Product) auth.Ability[testapp.User] {
+		return func(context.Context, *testapp.User) error {
+			if p.Name == "second" {
+				return auth.DenyAsNotFound()
+			}
+
+			return nil
+		}
+	})
+	r := bulkOf(t, []resource.Resource{stocked{actions: []action.Action{sell}}})
+	k := r.named(t, "first", "second", "third")
+
+	sameReport(t, r.over(t, "sell", keys(k...)), screens.Report{Done: 2, Handled: 3, Failures: []screens.Failure{
+		{Key: k[1], Title: "second", Message: "This action is unauthorized."},
+	}})
+	if got := r.reported(); len(got) != 0 {
+		t.Errorf("reported %v", got)
+	}
+}
+
 func TestASlowActionHandsBackTheRest(t *testing.T) {
 	t.Parallel()
 
