@@ -258,10 +258,24 @@ func (s *Screen) mayEdit(ctx context.Context, record any) error {
 
 // Delete removes a record the user may delete.
 func (s *Screen) Delete(ctx context.Context, key string) error {
-	err := db.TransactionWithAttempts(ctx, writeAttempts, func(ctx context.Context) error {
+	_, err := s.delete(ctx, key)
+
+	return err
+}
+
+// delete is Delete, naming the record for a report when the user may view it.
+func (s *Screen) delete(ctx context.Context, key string) (title string, err error) {
+	err = db.TransactionWithAttempts(ctx, writeAttempts, func(ctx context.Context) error {
 		record, err := s.Source.Find(ctx, s.Visible(ctx), key, true)
 		if err != nil {
 			return err
+		}
+		view, err := allowed(s.MayView(ctx, record))
+		if err != nil {
+			return err
+		}
+		if view {
+			title = s.titleOf(record)
 		}
 		if err := s.MayDelete(ctx, record); err != nil {
 			return err
@@ -270,10 +284,10 @@ func (s *Screen) Delete(ctx context.Context, key string) error {
 		return s.Source.Delete(ctx, record)
 	})
 	if err != nil {
-		return refusal(ctx, err, true, nil)
+		return title, refusal(ctx, err, true, nil)
 	}
 
-	return nil
+	return title, nil
 }
 
 // unchanged is nil while the record is still at the version.
