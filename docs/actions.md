@@ -2,7 +2,7 @@
 
 An action is something people do with a resource's records besides editing them: publish a product, refund an order, import prices.
 
-wheelhouse-go is in development: actions run over the panel's API and from `wheelhousetest`. The panel's buttons for them aren't built yet.
+wheelhouse-go is in development: selecting rows in a list, to run an action on many at once, isn't built into the panel yet. The API and `wheelhousetest` do it already.
 
 ## Write one
 
@@ -34,6 +34,15 @@ There are two kinds:
 `Single` keeps an `Each` action off selections. Both kinds take `Label`, `Icon`, `Form`, `Danger`, which marks what can't be taken back, and `Confirm`, which sets the question to ask first. A name is lowercase words with dashes, and `delete` is the panel's own. A resource has at most 20 actions.
 
 Use the `ctx` your function is given for every call. It carries the user and the record's transaction.
+
+## Where people find it
+
+| Kind | In the panel |
+| --- | --- |
+| `Each` | On the record's page and in its row's menu in the list |
+| `Page` | In the list's header, and in the command palette under Actions |
+
+A page with one action shows it as a button, and with more as an "Actions" menu. An action with a form, a `Confirm` text or `Danger` asks in a dialog first; any other runs as soon as it is chosen. The dialog shows the form's errors, or why the action refused, and keeps what was typed. A row's menu also deletes, for someone who may.
 
 ## Who may run it
 
