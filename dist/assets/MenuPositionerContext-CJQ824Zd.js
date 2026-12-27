@@ -1,0 +1,1 @@
+import{at as e}from"./inertValue-CL4u8pe0.js";import{Wt as t,qt as n}from"./main-hubXqld5.js";var r=n(t(),1),i=r.createContext(void 0);function a(){let t=r.useContext(i);if(t===void 0)throw Error(e(33));return t}export{a as n,i as t};
