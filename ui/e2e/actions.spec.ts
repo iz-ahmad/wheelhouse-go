@@ -588,3 +588,15 @@ test('a row’s menu shows nothing out of date while it looks again', async ({ p
   await expect(item(page, 'Restock')).toBeVisible()
   await expect(item(page, 'Publish')).toHaveCount(0)
 })
+
+test('after deleting the only record found, focus is on the page', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/products?search=Jute')
+
+  await rowMenu(page, 'Jute rug').click()
+  await item(page, 'Delete').click()
+  await confirm(page, 'Delete').click()
+
+  await expect(page.getByRole('table').locator('tbody').getByRole('row')).toHaveCount(0)
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeFocused()
+})
