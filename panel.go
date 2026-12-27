@@ -66,9 +66,18 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	}
 	p.links = linksTo(cfg.Path, files.Entry())
 
-	catalog := &screens.Catalog{}
+	catalog := &screens.Catalog{Actions: map[string]screens.ActionNames{}}
 	for _, s := range p.screens {
 		catalog.Slugs = append(catalog.Slugs, s.Slug)
+		var names screens.ActionNames
+		for _, a := range s.Actions {
+			if a.Page {
+				names.Pages = append(names.Pages, a.Name)
+			} else {
+				names.Records = append(names.Records, a.Name)
+			}
+		}
+		catalog.Actions[s.Slug] = names
 		if s.Global() {
 			catalog.Searched = append(catalog.Searched, s.Slug)
 		}

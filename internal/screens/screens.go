@@ -66,7 +66,12 @@ type Screen struct {
 type Catalog struct {
 	// Slugs are every resource's, and Searched those the palette looks in.
 	Slugs, Searched []string
+	// Actions are by resource slug.
+	Actions map[string]ActionNames
 }
+
+// ActionNames are a resource's actions, by what they run on.
+type ActionNames struct{ Records, Pages []string }
 
 // Column is a column of a list, tied to the model's fields.
 type Column struct {
