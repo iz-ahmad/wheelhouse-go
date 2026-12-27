@@ -46,6 +46,12 @@ type Source interface {
 	Indexed(ctx context.Context, engine string, columns []string) (bool, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
+	// Keys reads the next records a query matches, at most limit of them, in
+	// key order after the key after, which is nil at the start. Only their
+	// keys are read. It fails with [ErrSearchDown] when the engine does.
+	Keys(ctx context.Context, q Query, after any, limit int) ([]any, error)
+	// Matching counts them, by the same rule.
+	Matching(ctx context.Context, q Query) (int, error)
 }
 
 // Query is one page of a list. Every column name in it is the model's own,
@@ -151,53 +157,63 @@ func (s source[T]) enclose(ctx context.Context, base, changed *model.Builder[T])
 	return base.WhereIn(described.Key.Name, changed.Select(described.Key.Name)), nil
 }
 
-func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
-	b, err := s.narrowed(ctx, q.Scope, q.Narrow)
-	if err != nil {
-		return Page{}, err
+// filtered is every record a query matches, in no order. It is what a list
+// pages through and what a run over everything that matches walks. found is
+// set when the engine named them all, best first.
+func (s source[T]) filtered(ctx context.Context, q Query) (b *model.Builder[T], described *meta.Model, found []any, fallback bool, err error) {
+	if b, err = s.narrowed(ctx, q.Scope, q.Narrow); err != nil {
+		return nil, nil, nil, false, err
 	}
-	described, err := meta.Of(s.ModelType())
-	if err != nil {
-		return Page{}, err
+	if described, err = meta.Of(s.ModelType()); err != nil {
+		return nil, nil, nil, false, err
 	}
 	b = matching(ctx, b, described.Table, q.Matches)
-	fallback := false
-	if q.Search != "" && len(q.SearchIn) > 0 {
-		text := func(group *model.Builder[T]) *model.Builder[T] {
-			for _, column := range q.SearchIn {
-				group = group.OrWhereGroup(func(match *model.Builder[T]) *model.Builder[T] {
-					return match.WhereContains(column, q.Search)
-				})
-			}
-
-			return group
-		}
-		var keys []any
-		if q.Engine != "" {
-			keys, err = s.candidates(ctx, q.Engine, q.Search, q.SearchIn)
-		}
-		switch {
-		case q.Engine == "":
-			b = b.WhereGroup(text)
-		case err != nil && ctx.Err() != nil:
-			return Page{}, fmt.Errorf("wheelhouse: searching %s: %w", s.ModelType(), ctx.Err())
-		case err != nil:
-			laravel.Report(ctx, fmt.Errorf("wheelhouse: the search engine didn't answer for %s, so the database did: %w", s.ModelType(), err))
-			fallback, b = true, b.WhereGroup(text)
-		// Not the last word: an engine limits how many words the start of a
-		// word can mean, and an index can be behind.
-		case len(keys) == 0:
-			b = b.WhereGroup(text)
-		case len(keys) < mostCandidates:
-			b = b.WhereIn(described.Key.Name, keys)
-			if q.ByRank {
-				return ranked(ctx, b, q, described.Key, keys)
-			}
-		default:
-			b = b.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
-				return group.WhereIn(described.Key.Name, keys).OrWhereGroup(text)
+	if q.Search == "" || len(q.SearchIn) == 0 {
+		return b, described, nil, false, nil
+	}
+	text := func(group *model.Builder[T]) *model.Builder[T] {
+		for _, column := range q.SearchIn {
+			group = group.OrWhereGroup(func(match *model.Builder[T]) *model.Builder[T] {
+				return match.WhereContains(column, q.Search)
 			})
 		}
+
+		return group
+	}
+	var keys []any
+	if q.Engine != "" {
+		keys, err = s.candidates(ctx, q.Engine, q.Search, q.SearchIn)
+	}
+	switch {
+	case q.Engine == "":
+		b = b.WhereGroup(text)
+	case err != nil && ctx.Err() != nil:
+		return nil, nil, nil, false, fmt.Errorf("wheelhouse: searching %s: %w", s.ModelType(), ctx.Err())
+	case err != nil:
+		laravel.Report(ctx, fmt.Errorf("wheelhouse: the search engine didn't answer for %s, so the database did: %w", s.ModelType(), err))
+		fallback, b = true, b.WhereGroup(text)
+	// Not the last word: an engine limits how many words the start of a
+	// word can mean, and an index can be behind.
+	case len(keys) == 0:
+		b = b.WhereGroup(text)
+	case len(keys) < mostCandidates:
+		b, found = b.WhereIn(described.Key.Name, keys), keys
+	default:
+		b = b.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+			return group.WhereIn(described.Key.Name, keys).OrWhereGroup(text)
+		})
+	}
+
+	return b, described, found, fallback, nil
+}
+
+func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
+	b, described, found, fallback, err := s.filtered(ctx, q)
+	if err != nil {
+		return Page{}, err
+	}
+	if found != nil && q.ByRank {
+		return ranked(ctx, b, q, described.Key, found)
 	}
 	dialect := db.From(ctx).Dialect()
 	for _, column := range distinct([]string{q.Sort, q.Key}) {
