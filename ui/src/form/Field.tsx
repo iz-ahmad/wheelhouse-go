@@ -1,4 +1,5 @@
 import { CircleAlertIcon } from 'lucide-react'
+import type { OptionSource } from '../api/queries'
 import { m } from '../messages'
 import { BelongsTo, type Option, type Related } from './fields/BelongsTo'
 import type { ControlProps } from './fields/control'
@@ -16,6 +17,8 @@ type Props = ControlProps & {
   /** What is known of the record a relationship points at. */
   related: Related | undefined
   onPick: (option: Option | null) => void
+  /** Where a picker's records come from. */
+  source?: OptionSource | undefined
 }
 
 function Control(props: Props) {
