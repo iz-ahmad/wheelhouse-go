@@ -2,6 +2,8 @@ import { PlusIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
+import { ActionButtons } from '../actions/ActionButtons'
+import { useAction } from '../actions/useAction'
 import { ApiError } from '../api/client'
 import { type NavigationItem, useColumnChoice, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
@@ -43,6 +45,7 @@ export default function List({ slug, items, locale }: Props) {
   const tabs = resource.data?.tabs ?? []
   const counts = useTabCounts(slug, tabs.some((tab) => tab.count))
   const views = useViews(slug)
+  const actions = useAction(slug, { kind: 'page' })
   const notice = useNotice()
   const [choice, choose] = useColumnChoice(slug, views.data?.columns, () => notice(m('columnsNotSaved'), { asks: true }))
   // The view last opened, which the list may since have moved on from.
@@ -150,7 +153,10 @@ export default function List({ slug, items, locale }: Props) {
           <h1 ref={heading} tabIndex={-1} className="title grow">
             {label}
           </h1>
-          {create}
+          <div className={`flex flex-wrap items-center gap-3 ${resource.data?.page_actions.length ? 'max-sm:basis-full' : ''}`}>
+            <ActionButtons actions={resource.data?.page_actions ?? []} busy={actions.busy} onPick={actions.start} />
+            {create}
+          </div>
         </div>
       )}
       <div className="card overflow-clip">
@@ -290,6 +296,7 @@ export default function List({ slug, items, locale }: Props) {
           </>
         )}
       </div>
+      {actions.dialog}
       {/* Always there, so that what changes in it is read out. */}
       <output className="sr-only">{announcement}</output>
     </div>
