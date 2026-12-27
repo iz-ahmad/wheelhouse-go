@@ -90,6 +90,32 @@ const states: State[] = [
   { name: 'record with a long name', path: '/products/17' },
   { name: 'second tab', path: '/products/1', reach: (page) => page.getByRole('tab', { name: 'Stock' }).click() },
   { name: 'open picker', path: '/products/1', reach: (page) => page.getByRole('combobox', { name: /^Category/ }).click() },
+  {
+    name: 'open row menu',
+    path: '/products',
+    reach: async (page) => {
+      await button(page, 'Actions for Jute rug').click()
+      await expect(page.getByRole('menuitem', { name: 'Publish' })).toBeVisible()
+    },
+  },
+  {
+    name: 'action question',
+    path: '/products/4',
+    reach: async (page) => {
+      await button(page, 'Actions').click()
+      await page.getByRole('menuitem', { name: 'Archive' }).click()
+      await expect(page.getByRole('alertdialog')).toBeVisible()
+    },
+  },
+  {
+    name: 'action form',
+    path: '/products/4',
+    reach: async (page) => {
+      await button(page, 'Actions').click()
+      await page.getByRole('menuitem', { name: 'Move to category' }).click()
+      await expect(page.getByRole('alertdialog').getByRole('combobox', { name: /^Category/ })).toBeVisible()
+    },
+  },
   { name: 'read-only', path: '/users/1', who: 'support' },
   { name: 'can’t create', path: '/users/new' },
   { name: 'refused', path: '/products', who: 'member' },
