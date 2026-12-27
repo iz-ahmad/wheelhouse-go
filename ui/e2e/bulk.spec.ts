@@ -415,7 +415,7 @@ test('what a lost run never sent stays selected', async ({ page, bigServer, prob
   // Picked by hand and with no question of its own, it starts at once.
   await act(page, 'Publish')
 
-  await expect(dialog(page)).toContainText('100 are done. Up to 100 more may be.')
+  await expect(dialog(page)).toContainText('Done: 100. Up to 100 more may be.')
   await expect(dialog(page)).toContainText('Not tried and still selected: 100.')
   await inDialog(page, 'Close').click()
   await expect(bar(page)).toContainText('100 selected')
@@ -470,7 +470,7 @@ test('a lost connection never sends a part twice', async ({ page, bigServer, pro
   await act(page, 'Publish')
   await inDialog(page, 'Publish').click()
 
-  await expect(dialog(page)).toContainText('100 are done. Up to 100 more may be.')
+  await expect(dialog(page)).toContainText('Done: 100. Up to 100 more may be.')
   await shot(page, 'bulk', 'lost')
   await expectAccessible(page)
   expect(made).toHaveLength(2)
