@@ -128,7 +128,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                     <span className="skeleton wait my-1 h-3 w-24 max-w-full" />
                   </td>
                 ))}
-                {menu && <td className="border-b border-line" />}
+                {menu && <td aria-hidden="true" className="border-b border-line" />}
               </tr>
             ))}
           </tbody>
