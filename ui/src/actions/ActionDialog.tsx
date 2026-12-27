@@ -24,6 +24,8 @@ interface Props {
   title?: string
   /** What a run tells, in place of the question. */
   report?: ReactNode
+  /** Read out when it changes. Given from the start, so that the first words are too. */
+  said?: string
   /** How far a run is, under the question it was asked from. */
   progress?: ReactNode
   /** Given when running can be stopped, which Cancel then does. */
@@ -41,7 +43,7 @@ interface Props {
 
 /** What is asked before an action runs: its question, and its form. */
 export default function ActionDialog(props: Props) {
-  const { slug, action, about, title, report, locked, open, returnTo, onClose, onClosed } = props
+  const { slug, action, about, title, report, said, locked, open, returnTo, onClose, onClosed } = props
   const arrived = useArrived()
   const form = useActionForm(slug, action.name, action.form)
   const way = useRef<HTMLButtonElement>(null)
@@ -95,6 +97,7 @@ export default function ActionDialog(props: Props) {
           ) : (
             <Question {...props} schema={form.data} runningRef={runningRef} way={way} onClose={close} />
           )}
+          {said !== undefined && <output className="sr-only">{said}</output>}
         </AlertDialog.Popup>
       </AlertDialog.Portal>
     </AlertDialog.Root>
