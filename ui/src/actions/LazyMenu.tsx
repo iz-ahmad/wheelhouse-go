@@ -14,7 +14,7 @@ interface Props {
 
 /** A menu whose button stands in for it until its script is here. */
 export function LazyMenu({ entries, trigger, face, onWanted }: Props) {
-  const [Menu, fetch] = useOnDemand(loadMenu)
+  const [Menu, fetch, ask] = useOnDemand(loadMenu)
   const [asked, setAsked] = useState(false)
   const keep = useKeptFocus()
   const button = useRef<HTMLButtonElement | null>(null)
@@ -47,7 +47,7 @@ export function LazyMenu({ entries, trigger, face, onWanted }: Props) {
       onClick={() => {
         onWanted?.(true)
         setAsked(true)
-        void fetch().then((arrived) => arrived || setAsked(false))
+        void ask().then((arrived) => arrived || setAsked(false))
       }}
     >
       {face}
