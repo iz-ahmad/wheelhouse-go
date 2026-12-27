@@ -20,7 +20,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -46,14 +45,7 @@ type Result struct {
 
 // Refuse is an action's answer when it won't do what was asked, such as "It has
 // already shipped." The person reads the message.
-func Refuse(message string) error { return refusal(message) }
-
-type refusal string
-
-func (r refusal) Error() string { return string(r) }
-
-// StatusCode is 422 Unprocessable Content.
-func (refusal) StatusCode() int { return http.StatusUnprocessableEntity }
+func Refuse(message string) error { return spec.Refusal(message) }
 
 // EachAction runs on one record of T.
 type EachAction[T any] struct{ spec spec.Action }

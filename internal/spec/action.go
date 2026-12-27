@@ -2,6 +2,7 @@ package spec
 
 import (
 	"context"
+	"net/http"
 	"reflect"
 )
 
@@ -18,3 +19,11 @@ type Action struct {
 	Applies func(record any) bool
 	Run     func(ctx context.Context, record any, values map[string]any) (message, to string, err error)
 }
+
+// Refusal is an action's own answer that it won't do what was asked.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
+// StatusCode is 422 Unprocessable Content.
+func (Refusal) StatusCode() int { return http.StatusUnprocessableEntity }
