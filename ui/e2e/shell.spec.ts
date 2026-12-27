@@ -585,3 +585,16 @@ for (const [script, path, press] of [
     }
   })
 }
+
+test('a part that never arrives behind a dialog is read out too', async ({ page, problems }) => {
+  problems.allowConsole(brokenScript)
+  await page.route('**/assets/Picker-*.js', (route) => route.abort())
+  await open(page, '/admin/products/4')
+  await page.getByRole('button', { name: 'Actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Move to category', exact: true }).click()
+
+  await page.getByRole('alertdialog').getByRole('combobox', { name: /^Category/ }).click()
+
+  // A query by role leaves out what a screen reader can't reach.
+  await expect(page.getByRole('status').filter({ hasText: 'Part of the panel didn’t load.' })).toBeVisible()
+})
