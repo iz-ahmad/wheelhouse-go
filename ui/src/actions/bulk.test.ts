@@ -101,6 +101,13 @@ describe('runParts over picked keys', () => {
     }
   })
 
+  it('gives no words of the server’s for a session that ended partway', async () => {
+    const { sum } = await run(picked(250), (part, call) => (call === 2 ? new ApiError(401, 'Unauthenticated.') : done(part)))
+    expect(sum).toMatchObject({ done: 100, unsure: 0, end: 'stopped' })
+    expect(sum.why).toBeUndefined()
+    expect(sum.pending).toHaveLength(150)
+  })
+
   it('ends, saying why, when a later part is refused', async () => {
     const { sum } = await run(picked(250), (part, call) => (call === 2 ? new ApiError(429, 'Slow down.') : done(part)))
     expect(sum).toMatchObject({ done: 100, unsure: 0, end: 'stopped', why: 'Slow down.' })
