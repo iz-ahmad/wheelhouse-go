@@ -212,11 +212,15 @@ test('a refused record is named and stays selected', async ({ page, ownServer })
   await inBar(page, 'Delete').click()
   await expect(title(page, 'Delete: 2 categories')).toBeVisible()
   await expect(dialog(page)).toContainText('This can’t be undone.')
+  // There, empty, before there is anything to say, so that it is read out when filled.
+  const said = dialog(page).getByRole('status')
+  await expect(said).toHaveText('')
   await inDialog(page, 'Delete').click()
 
   await expect(dialog(page)).toContainText('1 done.')
   await expect(dialog(page)).toContainText('1 refused')
   // The server's own words.
+  await expect(said).toContainText('1 refused')
   await expect(dialog(page)).toContainText('Kitchen: Other records use this one, so it can\'t be deleted.')
   await expectAccessible(page)
   await shot(page, 'bulk', 'report')
@@ -287,8 +291,145 @@ test('leaving while it runs asks first, and stops after the part in hand', async
   await expect(page.getByRole('heading', { level: 1, name: 'Categories' })).toBeVisible()
   release()
   await expect(dialog(page)).toHaveCount(0)
+  await expect(notice(page, 'Publish: 100 done. Stopped. The rest weren’t changed.')).toBeVisible()
   await expect.poll(() => total(page, bigServer, 'search=Sample+print&tab=drafts')).toBe(1100)
   expect(made).toHaveLength(1)
+})
+
+test('Back while the question is up closes it, and runs nothing', async ({ page, ownServer }) => {
+  // Ten to a page, so that there is more to all of them than what is ticked.
+  await open(page, ownServer, '/products?per_page=10')
+  await page.getByRole('link', { name: /^Drafts/ }).click()
+  await expect(page).toHaveURL(/tab=drafts/)
+  await expect(rows(page)).toContainText(['Jute rug'])
+  await selectAll(page, '12')
+  const made = requests(page)
+  await inBar(page, 'Delete').click()
+  await expect(title(page, 'Delete: 12 products')).toBeVisible()
+
+  await page.goBack()
+
+  await expect(page).not.toHaveURL(/tab=drafts/)
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(bar(page)).toHaveCount(0)
+  expect(made).toHaveLength(0)
+})
+
+test('leaving a tab by Back stops the run made there', async ({ page, bigServer }) => {
+  await open(page, bigServer, '/products?search=Sample+print')
+  await page.getByRole('link', { name: /^Drafts/ }).click()
+  await expect(page).toHaveURL(/tab=drafts/)
+  await selectAll(page, '1,200')
+  const release = await hold(page, 2)
+  const made = requests(page)
+  await act(page, 'Publish')
+  await inDialog(page, 'Publish').click()
+  await expect(dialog(page)).toContainText('100 of 1,200')
+
+  await page.evaluate(() => window.history.back())
+  await expect(title(page, 'Leave while it runs?')).toBeVisible()
+  await button(page, 'Leave').click()
+
+  await expect(page).not.toHaveURL(/tab=drafts/)
+  await expect(dialog(page)).toHaveCount(0)
+  release()
+  await expect(notice(page, 'Publish: 200 done. Stopped. The rest weren’t changed.')).toBeVisible()
+  expect(made).toHaveLength(2)
+  expect(await total(page, bigServer, 'search=Sample+print&tab=drafts')).toBe(1000)
+})
+
+test('rows left from another list can’t be picked', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/records?*tab=drafts*', async (route) => {
+    await gate
+    await route.continue()
+  })
+
+  await page.getByRole('link', { name: /^Drafts/ }).click()
+
+  await expect(pageBox(page)).toBeDisabled()
+  await expect(box(page, 'Cast iron skillet')).toBeDisabled()
+  release()
+  await expect(rows(page)).toHaveCount(12)
+  await expect(pageBox(page)).toBeEnabled()
+})
+
+test('a session that ends during a run is said, and nothing is lost', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of (401|403|419)/)
+  await open(page, ownServer)
+  await box(page, 'Jute rug').check()
+  await act(page, 'Archive')
+  await expect(title(page, 'Archive: 1 product')).toBeVisible()
+  await page.context().clearCookies()
+
+  await inDialog(page, 'Archive').click()
+
+  const ended = page.getByRole('dialog', { name: 'Your session ended' })
+  await expect(ended).toBeVisible()
+  await signIn(page, 'admin', ownServer)
+  await ended.getByRole('button', { name: 'Continue' }).click()
+  await inDialog(page, 'Archive').click()
+  await expect(notice(page, 'Archive: 1 done.')).toBeVisible()
+})
+
+test('what a lost run never sent stays selected', async ({ page, bigServer, problems }) => {
+  problems.allowConsole(/\/selection/)
+  await open(page, bigServer, '/products?search=Sample+print&per_page=100')
+  for (const picked of [100, 200, 300]) {
+    if (picked > 100) await button(page, 'Next').click()
+    await expect(rows(page).first()).toContainText(`Sample print ${String(picked - 99).padStart(4, '0')}`)
+    await pageBox(page).check()
+    await expect(bar(page)).toContainText(`${picked} selected`)
+  }
+  let part = 0
+  await page.route('**/selection', async (route) => {
+    if (++part < 2) return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+
+  // Picked by hand and with no question of its own, it starts at once.
+  await act(page, 'Publish')
+
+  await expect(dialog(page)).toContainText('100 are done. Up to 100 more may be.')
+  await expect(dialog(page)).toContainText('Not tried: 100. They stay selected.')
+  await inDialog(page, 'Close').click()
+  await expect(bar(page)).toContainText('100 selected')
+})
+
+test('a run over before its dialog opens leaves nothing behind', async ({ page, ownServer }) => {
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window)
+    let held: FrameRequestCallback[] | undefined
+    window.requestAnimationFrame = (callback) => (held ? held.push(callback) : real(callback))
+    Object.assign(window, {
+      holdFrames: () => (held = []),
+      releaseFrames: () => {
+        const waiting = held ?? []
+        held = undefined
+        waiting.forEach(real)
+      },
+    })
+  })
+  await open(page, ownServer)
+  await box(page, 'Jute rug').check()
+  await inBar(page, 'Actions').click()
+  await expect(page.getByRole('menuitem', { name: 'Publish' })).toBeVisible()
+  const answered = page.waitForResponse('**/publish/selection')
+  await page.evaluate(() => (window as unknown as { holdFrames: () => void }).holdFrames())
+  await page.getByRole('menuitem', { name: 'Publish' }).click()
+  await answered
+  await page.evaluate(() => (window as unknown as { releaseFrames: () => void }).releaseFrames())
+  await expect(notice(page, 'Publish: 1 done.')).toBeVisible()
+  await expect(dialog(page)).toHaveCount(0)
+
+  await box(page, 'Cast iron skillet').check()
+  await inBar(page, 'Delete').click()
+
+  await expect(title(page, 'Delete: 1 product')).toBeVisible()
+  await expect(inDialog(page, 'Delete')).toBeVisible()
 })
 
 test('a lost connection never sends a part twice', async ({ page, bigServer, problems }) => {
