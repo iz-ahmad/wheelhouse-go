@@ -333,12 +333,15 @@ test('a page action keeps the list’s search and tab', async ({ page, ownServer
   await open(page, ownServer, '/admin/products?tab=drafts&search=Jute')
   const rows = page.getByRole('table').locator('tbody').getByRole('row')
   await expect(rows).toHaveCount(1)
+  const entries = await page.evaluate(() => window.history.length)
 
   await pageAction(page, 'Archive sold out')
 
   const question = page.getByRole('alertdialog')
   await expect(question).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/products\?tab=drafts&search=Jute$/)
+  // The same address isn't added again, so Back takes one press.
+  expect(await page.evaluate(() => window.history.length)).toBe(entries)
   await shot(page, 'palette', 'page_action')
   await question.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(rows).toHaveCount(1)
