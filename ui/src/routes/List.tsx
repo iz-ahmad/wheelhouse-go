@@ -4,7 +4,7 @@ import { Link, useLocation } from 'wouter'
 import { useHistoryState, useSearch } from 'wouter/use-browser-location'
 import { ActionButtons } from '../actions/ActionButtons'
 import { RowActions } from '../actions/RowActions'
-import type { Sum } from '../actions/bulk'
+import type { ApiMatching, Sum } from '../actions/bulk'
 import { count, none as nothingPicked, type Row, type Selection, toggle, togglePage } from '../actions/selection'
 import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
@@ -40,6 +40,16 @@ interface Props {
 const loadBar = () => import('../actions/SelectionBar')
 const loadBulk = () => import('../actions/BulkDialog')
 
+/** A run over picked records. `open` turns false while its dialog moves out. */
+interface Running {
+  id: number
+  action: ApiAction
+  selection: Selection
+  matching: ApiMatching
+  open: boolean
+  from: HTMLElement | null
+}
+
 export default function List({ slug, items, locale }: Props) {
   const [, navigate] = useLocation()
   const state = readState(new URLSearchParams(useSearch()))
@@ -67,15 +77,18 @@ export default function List({ slug, items, locale }: Props) {
   // sorting, and ends when the tab, search or filters change.
   const narrowedTo = JSON.stringify([state.tab, state.search, state.filters])
   const [picked, setPicked] = useState<{ on: string; selection: Selection; last?: string }>({ on: narrowedTo, selection: nothingPicked })
+  const [running, setRunning] = useState<Running>()
   if (picked.on !== narrowedTo) {
     setPicked({ on: narrowedTo, selection: nothingPicked })
+    // A question or a run is about the list it was started on.
+    setRunning(undefined)
   }
   const selection = picked.on === narrowedTo ? picked.selection : nothingPicked
   const select = (next: Selection, ticked?: string) =>
     setPicked({ on: narrowedTo, selection: next, ...(ticked !== undefined && { last: ticked }) })
   const [Bar] = useOnDemand(loadBar)
   const [Bulk, fetchBulk] = useOnDemand(loadBulk)
-  const [running, setRunning] = useState<{ action: ApiAction; selection: Selection; open: boolean; from: HTMLElement | null }>()
+  const runs = useRef(0)
 
   const failure = resource.error ?? records.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -210,6 +223,8 @@ export default function List({ slug, items, locale }: Props) {
           selection,
           onToggle: (rows: Row[], key: string, shift: boolean) => select(toggle(selection, rows, key, shift, picked.last), key),
           onPage: (rows: Row[]) => select(togglePage(selection, rows)),
+          // Rows of the list before this one stay up while it loads.
+          disabled: records.isPlaceholderData,
         }
       : undefined
   const picks = count(selection)
@@ -221,7 +236,9 @@ export default function List({ slug, items, locale }: Props) {
       : undefined
   const runOn = (action: ApiAction, from: HTMLElement | null) => {
     notice(undefined)
-    setRunning({ action, selection, open: true, from })
+    // Each run has a dialog of its own, also after one that never got to open.
+    runs.current += 1
+    setRunning({ id: runs.current, action, selection, matching: { ...matched, count: 0, left: 0 }, open: true, from })
     void fetchBulk().then((arrived) => arrived || setRunning(undefined))
   }
   const deleting: ApiAction = { name: 'delete', label: m('delete'), icon: '', confirm: m('deleteHint'), danger: true, form: false, bulk: true }
@@ -229,9 +246,7 @@ export default function List({ slug, items, locale }: Props) {
   const ran = (sum: Sum) => {
     const titles = running && !running.selection.all ? running.selection.keys : undefined
     const left = new Map(sum.failures.map((one) => [one.key, one.title || one.key]))
-    if (sum.end !== 'lost') {
-      for (const key of sum.pending) left.set(key, titles?.get(key) ?? key)
-    }
+    for (const key of sum.pending) left.set(key, titles?.get(key) ?? key)
     select(left.size > 0 ? { all: false, keys: left } : nothingPicked)
   }
 
@@ -413,10 +428,11 @@ export default function List({ slug, items, locale }: Props) {
       )}
       {running && Bulk && resource.data && (
         <Bulk
+          key={running.id}
           slug={slug}
           action={running.action}
           selection={running.selection}
-          matching={{ ...matched, count: 0, left: 0 }}
+          matching={running.matching}
           singular={resource.data.singular}
           plural={resource.data.label}
           locale={locale}

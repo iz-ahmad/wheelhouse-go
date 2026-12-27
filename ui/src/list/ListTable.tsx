@@ -32,6 +32,7 @@ interface Props {
         selection: Selection
         onToggle: (rows: Row[], key: string, range: boolean) => void
         onPage: (rows: Row[]) => void
+        disabled: boolean
       }
     | undefined
   ref: Ref<HTMLElement>
@@ -74,7 +75,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                     ref={(input) => {
                       if (input) input.indeterminate = whole === 'some'
                     }}
-                    disabled={rows.length === 0}
+                    disabled={pick.disabled || rows.length === 0}
                     onChange={() => pick.onPage(rows)}
                   />
                 </label>
@@ -132,6 +133,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                         aria-label={m('selectRecord', { name: rows[at]?.title ?? record.key })}
                         className={box}
                         checked={has(pick.selection, record.key)}
+                        disabled={pick.disabled}
                         // A change tells the keys held, being a click underneath.
                         onChange={(event) => pick.onToggle(rows, record.key, (event.nativeEvent as globalThis.MouseEvent).shiftKey)}
                       />
