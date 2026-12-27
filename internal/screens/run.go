@@ -17,6 +17,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
 	"go.laravel.com/web"
+
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 )
 
 // Outcome is what an action that succeeded answers with.
@@ -141,7 +143,7 @@ func (s *Screen) RunPage(r *web.Request, a Action) (Outcome, error) {
 	}
 	message, to, err := a.Run(r, nil, values)
 	if err != nil {
-		return Outcome{}, refusal(r, err, false, nil)
+		return Outcome{}, unable(r, err)
 	}
 
 	return s.outcome(r, a, message, to)
@@ -171,10 +173,24 @@ func (s *Screen) act(ctx context.Context, a Action, key string, values map[strin
 		return err
 	})
 	if err != nil {
-		return title, Outcome{}, refusal(ctx, err, false, nil)
+		return title, Outcome{}, unable(ctx, err)
 	}
 
 	return title, out, nil
+}
+
+// unable says why an action failed, in the panel's words where it has them.
+func unable(ctx context.Context, err error) error {
+	var refused spec.Refusal
+	switch {
+	case errors.As(err, &refused):
+		return &Refused{Message: lang.Get(ctx, string(refused))}
+	// An action may delete or repoint, so a write's wording could be untrue.
+	case db.FailureOf(err) == db.ForeignKeyViolation:
+		return &Refused{Message: lang.Get(ctx, "This would break a link between records, so the database refused it.")}
+	}
+
+	return refusal(ctx, err, false, nil)
 }
 
 func (s *Screen) titleOf(record any) string {
