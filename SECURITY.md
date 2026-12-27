@@ -55,6 +55,15 @@ Every secure default is listed here with the test that proves it.
 | A model whose key is named like a secret stops startup | `TestASecretKeyStopsStartup` |
 | A method of a resource that Go would never call stops startup, so a policy can't be lost silently | `TestAMethodGoNeverCallsStopsStartup` |
 | A relationship can't read a resource's table through another struct, around its policy | `TestARelationshipToAnotherStructOfAResourcesTableStopsStartup` |
+| An action doesn't start the application unless it says who may run it, where the resource has a policy | `TestEveryMistakeInAnActionSaysHowToFixIt` |
+| An action runs only on a record within the scope that the user may view and may run it on, asked again on the locked record; a failing ability is an error | `TestAnActionOutsideTheScopeIsNotFound`, `TestAnActionNeedsViewAndCan`, `TestAnActionThatNoLongerApplies`, `TestAnAbilityThatFailsIsAnErrorNotAccess`, `TestTwoRunsAtOnceDoItOnce` |
+| Actions run only by POST with CSRF on, and only for those who may open the list | `TestAnActionNeedsPostAndCSRF`, `TestActionsNeedTheList`, `TestActionsAreRefusedLikeEverythingElse` |
+| A selection never leaves the scope, and a record that left it isn't named | `TestASelectionNeverLeavesTheScope`, `FuzzSelection` |
+| A run over all that match never exceeds what was confirmed, and one request takes at most 100 records | `TestAChangedCountAsksAgain`, `TestARunNeverExceedsWhatWasConfirmed`, `TestMatchingIsRefusedWhenItCannotBeTold`, `TestTheSelectionsShapeIsChecked` |
+| An action's result leads only to a page of the panel or a path on this site | `TestResultsOnlyLeadToThisSite` |
+| An action's error is never shown unless it was written for the person, and its record is left as it was | `TestAnUnexpectedErrorIsReportedAndNotShown`, `TestAnUnexpectedErrorStopsTheRun`, `TestOneFailureUndoesOneRecord` |
+| An action's picker offers and takes only what the related policy allows | `TestAPickedRecordMustBeVisible` |
+| Listing records runs no action's ability for each row | `TestTheListRunsNoAbilityForEachRow` |
 | Records are read through one query that applies the policy's scope, and no scope means no query | `TestCountingStaysInTheScope`, `TestNoScopeMeansNoRecords`, `TestOnlyThisPackageStartsAQuery` |
 | Records, counts and searches hold only what the policy's scope does | `TestRecordsOutsideTheScopeDontExist`, `TestSearchStaysInsideTheScope` |
 | Search, filters, tabs and lookups by key apply to every query of a `Scope` that uses `Union` | `TestEveryConditionAppliesToAScopeWithAUnion` |
