@@ -44,6 +44,8 @@ type Screen struct {
 	Form *Form
 	// Actions are what can be done with the records, as the resource lists them.
 	Actions []Action
+	// pages are every resource's slug.
+	pages []string
 	// CreateOff is why nothing can be created, or empty.
 	CreateOff string
 	// Written says which screens the resource wrote, rather than leaving them
@@ -209,6 +211,13 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		b.tabs(built[i])
 		b.form(built[i], built)
 		b.actions(built[i], opts, built)
+	}
+	pages := make([]string, len(built))
+	for i, s := range built {
+		pages[i] = s.Slug
+	}
+	for _, s := range built {
+		s.pages = pages
 	}
 
 	return built
