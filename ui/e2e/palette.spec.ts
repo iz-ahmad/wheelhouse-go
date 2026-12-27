@@ -322,3 +322,42 @@ test('Ctrl+K leaves another dialog alone', async ({ page, ownServer }) => {
   await expect(filters).toBeVisible()
   await expect(palette(page)).toHaveCount(0)
 })
+
+async function pageAction(page: Page, action: string) {
+  await summon(page)
+  await input(page).fill(action)
+  await option(page, new RegExp(`^${action}`)).click()
+}
+
+test('a page action keeps the list’s search and tab', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/admin/products?tab=drafts&search=Jute')
+  const rows = page.getByRole('table').locator('tbody').getByRole('row')
+  await expect(rows).toHaveCount(1)
+
+  await pageAction(page, 'Archive sold out')
+
+  const question = page.getByRole('alertdialog')
+  await expect(question).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/products\?tab=drafts&search=Jute$/)
+  await shot(page, 'palette', 'page_action')
+  await question.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(rows).toHaveCount(1)
+})
+
+test('after a page action that asks nothing, focus is on the page', async ({ page, ownServer }) => {
+  // The sample's one page action asks first, so it is made not to.
+  await page.route('**/api/v1/resources/products', async (route) => {
+    const response = await route.fetch()
+    const resource = (await response.json()) as { page_actions: { confirm: string; danger: boolean }[] }
+    for (const action of resource.page_actions) Object.assign(action, { confirm: '', danger: false })
+    await route.fulfill({ response, json: resource })
+  })
+  // On the list itself, where no new page takes the focus.
+  await open(page, ownServer)
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
+
+  await pageAction(page, 'Archive sold out')
+
+  await expect(page.getByRole('status').filter({ hasText: 'sold-out product' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeFocused()
+})
