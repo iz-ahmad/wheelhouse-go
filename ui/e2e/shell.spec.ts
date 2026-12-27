@@ -547,3 +547,41 @@ test('a folded menu keeps its width for the icons', async ({ page }) => {
   const bar = page.getByRole('navigation', { name: 'Resources' }).locator('xpath=ancestor::*[contains(@class,"sticky")][1]')
   await expect(bar).toHaveCSS('scrollbar-width', 'none')
 })
+
+// Each part is one the reader asks for, on a page served before a new build.
+for (const [script, path, press] of [
+  [
+    'ActionDialog',
+    '/products/4',
+    async (page: Page) => {
+      await page.getByRole('button', { name: 'Actions', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
+    },
+  ],
+  ['ActionMenu', '/products/4', (page: Page) => page.getByRole('button', { name: 'Actions', exact: true }).click()],
+  ['SelectionBar', '/products', (page: Page) => page.getByRole('checkbox', { name: 'Select Jute rug' }).check()],
+  [
+    'BulkDialog',
+    '/products?search=Jute',
+    async (page: Page) => {
+      await page.getByRole('checkbox', { name: 'Select Jute rug' }).check()
+      await page.getByRole('region', { name: 'Selection' }).getByRole('button', { name: 'Actions', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
+    },
+  ],
+  ['FilterPanel', '/products', (page: Page) => page.getByRole('button', { name: /^Filters/ }).click()],
+] as const) {
+  test(`a part that never arrives is said: ${script}`, async ({ page, problems }) => {
+    problems.allowConsole(brokenScript)
+    await page.route(`**/assets/${script}-*.js`, (route) => route.abort())
+    await open(page, `/admin${path}`)
+
+    await press(page)
+
+    await expect(page.getByRole('status').filter({ hasText: 'Part of the panel didn’t load. Reload the page to try again.' })).toBeVisible()
+    if (script === 'ActionDialog') {
+      await expectAccessible(page)
+      await shot(page, 'shell', 'part_missing')
+    }
+  })
+}
