@@ -19,12 +19,14 @@ export interface ConfirmProps {
   failure?: string | undefined
   onCancel: () => void
   onConfirm: () => void
+  /** Where the focus goes after, when not back to where it was. */
+  returnTo?: (() => HTMLElement | null) | undefined
   /** Called once it has moved out. */
   onClosed?: () => void
 }
 
 /** A question to answer before going on. Focus starts on the way out. */
-export default function Confirm({ open, title, hint, cancel, confirm, danger, busy, failure, onCancel, onConfirm, onClosed }: ConfirmProps) {
+export default function Confirm({ open, title, hint, cancel, confirm, danger, busy, failure, returnTo, onCancel, onConfirm, onClosed }: ConfirmProps) {
   const way = useRef<HTMLButtonElement>(null)
   const arrived = useArrived()
 
@@ -36,7 +38,7 @@ export default function Confirm({ open, title, hint, cancel, confirm, danger, bu
     >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdropClass} />
-        <AlertDialog.Popup initialFocus={way} className={popupClass}>
+        <AlertDialog.Popup initialFocus={way} finalFocus={returnTo && (() => returnTo() ?? true)} className={popupClass}>
           <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{title}</AlertDialog.Title>
           <AlertDialog.Description className="text-muted">{hint}</AlertDialog.Description>
           {failure !== undefined && (
