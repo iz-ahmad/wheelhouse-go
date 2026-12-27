@@ -13,11 +13,13 @@ import { LeaveGuard } from './LeaveGuard'
 import { NoticeArea, Notices } from './Notices'
 import { useOnDemand } from './onDemand'
 import { lastSegment, samePath } from './path'
+import { SearchButton } from './SearchButton'
 import { Brand, Menu } from './Sidebar'
 import { TopBar } from './TopBar'
 import { UserButton } from './UserButton'
 
 const loadDrawer = () => import('./Drawer')
+const loadPalette = () => import('./Palette')
 const List = lazy(() => import('../routes/List'))
 const CreatePage = lazy(() => import('../routes/Create'))
 const RecordPage = lazy(() => import('../routes/Record'))
@@ -35,6 +37,9 @@ export function Shell({ config, meta, retried }: Props) {
   const navigated = useRef(false)
   const menuButton = useRef<HTMLButtonElement>(null)
   const [Drawer, fetchDrawer] = useOnDemand(loadDrawer)
+  const [palette, setPalette] = useState(false)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const [Palette, fetchPalette] = useOnDemand(loadPalette)
   const [chosen, setChosen] = useState<Preferences>()
   const save = useSavePreferences()
   const preferences = chosen ?? meta.preferences
@@ -77,6 +82,10 @@ export function Shell({ config, meta, retried }: Props) {
     navigated.current = !samePath(to, location)
     setDrawer(false)
   }
+  const summon = () => {
+    setPalette(true)
+    void fetchPalette().then((arrived) => arrived || setPalette(false))
+  }
   const skip = (event: MouseEvent) => {
     event.preventDefault()
     const main = document.getElementById('main')
@@ -107,6 +116,7 @@ export function Shell({ config, meta, retried }: Props) {
               onCollapse={(to) => choose({ sidebar: to ? 'collapsed' : 'open' })}
               menu={{ open: drawer, button: menuButton, onOpen: open, onIntent: () => void fetchDrawer() }}
             >
+              <SearchButton ref={searchButton} open={palette} onOpen={summon} onIntent={() => void fetchPalette()} />
               <UserButton
                 user={meta.user}
                 theme={preferences.theme}
@@ -137,6 +147,7 @@ export function Shell({ config, meta, retried }: Props) {
             </main>
           </div>
         </div>
+        {Palette && <Palette open={palette} onClose={() => setPalette(false)} items={meta.navigation} />}
         {Drawer && (
           <Drawer
             open={drawer}

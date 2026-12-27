@@ -69,6 +69,9 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	catalog := &screens.Catalog{}
 	for _, s := range p.screens {
 		catalog.Slugs = append(catalog.Slugs, s.Slug)
+		if s.Global() {
+			catalog.Searched = append(catalog.Searched, s.Slug)
+		}
 	}
 	app.Services(catalog)
 	app.Migrations(saved.Migrations()...)

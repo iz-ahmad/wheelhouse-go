@@ -48,6 +48,16 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
       await expect(page.getByText('Check the form')).toBeVisible()
     },
   ],
+  [
+    'palette',
+    '/customers',
+    async (page) => {
+      await expect(page.getByRole('row').nth(1)).toBeVisible()
+      await page.keyboard.press('Control+k')
+      await page.getByRole('combobox', { name: 'Search' }).fill('an')
+      await expect(page.getByRole('option', { name: 'See all in Products' })).toBeVisible()
+    },
+  ],
   ['sign-in', '/login', async (page) => expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()],
 ]
 

@@ -40,6 +40,12 @@ func (Articles) Table() []column.Column {
 	}
 }
 
+type Archive struct{ resource.Base[Article] }
+
+func (Archive) Meta() resource.Meta {
+	return resource.Meta{NoGlobalSearch: true}
+}
+
 func searchable() laravel.Options {
 	return laravel.Options{
 		Searchable: []any{Article{}},

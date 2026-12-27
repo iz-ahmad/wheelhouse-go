@@ -142,6 +142,22 @@ export function useFormSchema(slug: string) {
   })
 }
 
+/**
+ * The records the palette finds. An answer is kept under its own text, so one
+ * for earlier text is never read as this one's.
+ */
+export function useSearch(search: string) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['search', search],
+    enabled: search !== '',
+    queryFn: ({ signal }) => api.get('/search', { query: { search }, signal }),
+    // The palette offers it, so that a failure shows at once.
+    retry: false,
+  })
+}
+
 /** frozen keeps what is on screen: an edited form doesn't refetch by itself. */
 export function useRecord(slug: string, key: string, frozen: boolean) {
   const api = useApi()
@@ -158,6 +174,12 @@ function changed(queries: QueryClient) {
   for (const name of ['records', 'counts', 'tabs', 'record', 'options']) {
     void queries.invalidateQueries({ queryKey: [name] })
   }
+  forgetFound(queries)
+}
+
+// An old answer of the palette's could show, and open, what is no longer there.
+function forgetFound(queries: QueryClient) {
+  queries.removeQueries({ queryKey: ['search'] })
 }
 
 export function useCreate(slug: string) {
@@ -200,6 +222,7 @@ export function useDelete(slug: string, key: string) {
       for (const name of ['records', 'counts', 'tabs', 'options']) {
         void queries.invalidateQueries({ queryKey: [name] })
       }
+      forgetFound(queries)
     },
   })
 }

@@ -218,6 +218,7 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 	endpoints := panel.Prefix(path + "/api/v1").JSON()
 	handlers := map[string]web.Handler{
 		"meta":        p.meta,
+		"search":      p.search,
 		"counts":      p.counts,
 		"resource":    p.resource,
 		"records":     p.records,

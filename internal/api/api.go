@@ -252,6 +252,31 @@ type RecordsRequest struct {
 	Filter []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
 }
 
+type SearchRequest struct {
+	Search string `query:"search" maxLength:"100"`
+}
+
+type SearchHit struct {
+	Key    string `json:"key" required:"true"`
+	Title  string `json:"title" required:"true"`
+	Detail string `json:"detail" required:"true" description:"More about the record, or empty."`
+}
+
+type SearchGroup struct {
+	Slug  string      `json:"slug" required:"true"`
+	Label string      `json:"label" required:"true"`
+	Hits  []SearchHit `json:"hits" required:"true" nullable:"false"`
+	More  bool        `json:"more" required:"true" description:"Whether the resource's list has more matches."`
+	// A list opens on its first tab, which may not show every match.
+	Tab     string `json:"tab,omitempty" description:"The tab on which the list shows every match."`
+	Partial bool   `json:"partial,omitempty" description:"The list has no tab that shows every match."`
+}
+
+type SearchResults struct {
+	Groups  []SearchGroup `json:"groups" required:"true" nullable:"false"`
+	Missing []string      `json:"missing" required:"true" nullable:"false" description:"The resources that couldn't be searched."`
+}
+
 // ErrorBody has the framework's error shape.
 type ErrorBody struct {
 	Message string              `json:"message" required:"true"`
@@ -284,6 +309,7 @@ func Operations() []Operation {
 
 	return []Operation{
 		{Method: http.MethodGet, Path: "/meta", ID: "meta", Summary: "Describe the panel, the user and the menu.", Status: ok, Response: Meta{}},
+		{Method: http.MethodGet, Path: "/search", ID: "search", Summary: "Search the records of every resource.", Request: SearchRequest{}, Status: ok, Response: SearchResults{}, Errors: []int{invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/counts", ID: "counts", Summary: "Count the records shown in the menu.", Status: ok, Response: Counts{}},
 		{Method: http.MethodGet, Path: "/resources/{resource}", ID: "resource", Summary: "Describe a resource's list.", Request: ResourceRequest{}, Status: ok, Response: Resource{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid}},

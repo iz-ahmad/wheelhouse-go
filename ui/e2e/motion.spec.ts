@@ -64,6 +64,25 @@ test('the filter panel moves in and out', async ({ page }) => {
   await expect.poll(times).toBeGreaterThan(before)
 })
 
+test('the palette moves in and out', async ({ page }) => {
+  await watch(page)
+  await signIn(page, 'admin')
+  await page.goto('/admin/products')
+  const button = page.getByRole('banner').getByRole('button', { name: 'Search' })
+  const palette = page.getByRole('dialog', { name: 'Search pages and records' })
+  await button.click()
+  // Closed before it has faded in at all, it would have nothing to fade out.
+  await expect(palette).toHaveCSS('opacity', '1')
+  const times = async () => (await moves(page)).filter((move) => move === 'dialog opacity').length
+  await expect.poll(times).toBeGreaterThan(0)
+  const before = await times()
+
+  await page.keyboard.press('Escape')
+
+  await expect.poll(times).toBeGreaterThan(before)
+  await expect(palette).toHaveCount(0)
+})
+
 test('the views menu and the column picker move in and out', async ({ page }) => {
   await watch(page)
   await signIn(page, 'admin')

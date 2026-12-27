@@ -58,7 +58,10 @@ type Screen struct {
 }
 
 // Catalog is what the test kit may ask an application's panel.
-type Catalog struct{ Slugs []string }
+type Catalog struct {
+	// Slugs are every resource's, and Searched those the palette looks in.
+	Slugs, Searched []string
+}
 
 // Column is a column of a list, tied to the model's fields.
 type Column struct {
