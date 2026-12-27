@@ -620,6 +620,7 @@ func TestRunningOnMany(t *testing.T) {
 			r.ActOn("restock", []any{held}, wheelhousetest.Values{"quantity": 1})
 		},
 		"stopped":          func(r *wheelhousetest.Resource) { r.Filter("status", "draft").ActOnAll("publish", nil) },
+		"no records were":  func(r *wheelhousetest.Resource) { r.ActOn("publish", nil, nil) },
 		`has no tab "no"`:  func(r *wheelhousetest.Resource) { r.Tab("no").ActOnAll("publish", nil) },
 		"left out the fil": func(r *wheelhousetest.Resource) { r.Filter("nope", "1").ActOnAll("publish", nil) },
 	} {
