@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useE
 import { useLocation } from 'wouter'
 import { m } from '../messages'
 import { moved, useLast } from '../ui/motion'
+import { partMissing } from './onDemand'
 import { samePath } from './path'
 
 interface Notice {
@@ -33,6 +34,13 @@ export function Notices({ lasts, children }: { lasts: number; children: ReactNod
     said.current += 1
     setNotice(text === undefined ? undefined : { id: said.current, text, at: window.location.pathname, asks: options?.asks ?? false })
   }, [])
+
+  useEffect(() => {
+    const tell = () => say(m('partMissing'), { asks: true })
+    addEventListener(partMissing, tell)
+
+    return () => removeEventListener(partMissing, tell)
+  }, [say])
 
   if (notice && !samePath(notice.at, window.location.pathname)) {
     setNotice(undefined)
