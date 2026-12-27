@@ -2,13 +2,21 @@
 
 @AGENTS.md
 
-`docs/plans/` is local only and ignored by git. `git clean -x` would delete the only copy.
+The design, plans, decisions and progress live in a private repository, `iz-ahmad/wheelhouse-go-workspace`, checked out as `docs/plans/`, which this repository ignores:
+
+```sh
+git clone https://github.com/iz-ahmad/wheelhouse-go-workspace.git docs/plans
+```
+
+Commit and push there after every change to them, with the same one-line messages. `git clean -x` here would delete whatever wasn't pushed.
 
 ## Documents
 
-- Design (the spec): `docs/plans/wheelhouse-go-design.md`
-- Plans, one per milestone or slice: `docs/plans/YYYY-MM-DD-<name>.md`
+- Design (the spec): `docs/plans/design/wheelhouse-go-design.md`
+- Plans, one per milestone or slice: `docs/plans/milestones/<milestone>/YYYY-MM-DD-<name>.md`
+- Decisions made while building, written down when a slice ends: `docs/plans/decisions/YYYY-MM-DD-<slice>.md`
 - Progress: `docs/plans/progress.md`
+- Drafts of issues and reports for other projects: `docs/plans/drafts/`
 
 ## Keep the progress doc in sync
 
