@@ -143,7 +143,7 @@ An `Each` action without `Single` runs on many records at once. People tick rows
 
 Each record gets its own transaction and the same checks, so one that refuses doesn't stop the rest. Who may run an action is asked record by record: the bar offers it, and the records someone may not run it on are listed as refused.
 
-A run over many records shows the number before it asks, then how far it is, with a button to stop it after the part in hand. When every record was done, a notice says how many. Otherwise a dialog says how many were done, didn't apply or were gone, and names each refusal with its reason. Refused records stay selected, so they can be put right.
+A run over many records shows the number before it asks, then how far it is, with a button to stop it after the part in hand. When every record was done, a notice says how many. Otherwise a dialog says how many were done, didn't apply or were gone, and names each refusal with its reason. Refused records stay selected, so they can be put right. A run over many records doesn't use the result's `Message` or `To`.
 
 A run goes in parts of at most 100 records, and a part starts no new record after 5 seconds. Nothing carries on once the page is closed, and leaving it asks first. What was done stays done, however a run ends:
 
