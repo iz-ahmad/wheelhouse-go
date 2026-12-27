@@ -1,4 +1,5 @@
 {
+  "actionFailed": "{action}: {message}",
   "actions": "Actions",
   "actionsFor": "Actions for {name}",
   "amountFrom": "at least {from}",
@@ -11,6 +12,7 @@
   "between": "{from} – {to}",
   "breadcrumb": "Breadcrumb",
   "cancel": "Cancel",
+  "cantSave": "Your unsaved changes can’t be saved.",
   "checkForm": "Check the form",
   "chooseFor": "Choose {name}",
   "clear": "Clear",
@@ -153,6 +155,7 @@
   "views": "Views",
   "viewsFailed": "Saved views couldn’t be loaded.",
   "viewsNamed": "Views: {name}",
+  "working": "{action}: working…",
   "writeNumber": "Write a number such as {example}.",
   "yes": "Yes",
   "yours": "Yours"
