@@ -1,6 +1,6 @@
 // Whether a form holds changes that leaving would lose. This module is loaded
 // before the router renders, so its Back listener runs before the router's.
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { AroundNavHandler } from 'wouter'
 import { samePath } from './path'
 
@@ -14,13 +14,18 @@ export const isUnsaved = () => holders.size > 0
 /** Lets the reader go: what was held is saved, deleted or given up. */
 export const release = () => holders.clear()
 
-/** draft stores what is held, and answers whether there now is a draft. */
-export function useUnsaved(dirty: boolean, draft?: () => boolean): void {
+/**
+ * draft stores what is held, and answers whether there now is a draft. The
+ * answer lets go at once, ahead of the next render.
+ */
+export function useUnsaved(dirty: boolean, draft?: () => boolean): () => void {
+  const held = useRef<{ keep: (() => boolean) | undefined }>(undefined)
   useEffect(() => {
     if (!dirty) {
       return
     }
     const mine = { keep: draft }
+    held.current = mine
     holders.add(mine)
     address = window.location.href
 
@@ -28,6 +33,10 @@ export function useUnsaved(dirty: boolean, draft?: () => boolean): void {
       holders.delete(mine)
     }
   }, [dirty, draft])
+
+  return useCallback(() => {
+    if (held.current) holders.delete(held.current)
+  }, [])
 }
 
 const keep = () => [...holders].map((one) => one.keep?.() ?? false).includes(true)
