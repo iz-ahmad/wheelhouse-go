@@ -1,0 +1,201 @@
+import { AlertDialog } from '@base-ui/react/alert-dialog'
+import { type FormEvent, type RefObject, useEffect, useReducer, useRef, useState } from 'react'
+import { ApiError } from '../api/client'
+import { type ApiAction, type FormSchema, useActionForm } from '../api/queries'
+import { visible } from '../form/conditions'
+import { Field } from '../form/Field'
+import type { Option } from '../form/fields/BelongsTo'
+import { Layout, tabsHolding } from '../form/Layout'
+import { inputNames, isDirty, payload, reduce, start, type Values } from '../form/state'
+import { initialValues } from '../form/values'
+import { m } from '../messages'
+import { useUnsaved } from '../shell/unsaved'
+import { Button, buttonClass } from '../ui/Button'
+import { backdropClass, popupClass } from '../ui/Confirm'
+import { useArrived } from '../ui/motion'
+import { sessionEnded } from './useAction'
+
+interface Props {
+  slug: string
+  action: ApiAction
+  /** What it is for, such as a record's title, or ''. */
+  about: string
+  open: boolean
+  returnTo: HTMLElement | null
+  /** Rejects with what kept it from running. */
+  onSubmit: (values: Values) => Promise<void>
+  onClose: () => void
+  /** Called once it has moved out. */
+  onClosed: () => void
+}
+
+/** What is asked before an action runs: its question, and its form. */
+export default function ActionDialog(props: Props) {
+  const { slug, action, about, open, returnTo, onClose, onClosed } = props
+  const arrived = useArrived()
+  const form = useActionForm(slug, action.name, action.form)
+  const way = useRef<HTMLButtonElement>(null)
+  const runningRef = useRef(false)
+  const close = () => {
+    if (!runningRef.current) onClose()
+  }
+
+  return (
+    <AlertDialog.Root
+      open={arrived && open}
+      onOpenChange={(next) => !next && close()}
+      onOpenChangeComplete={(next) => !next && onClosed()}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className={backdropClass} />
+        <AlertDialog.Popup
+          initialFocus={() => document.querySelector<HTMLElement>('[data-first] :is(input, select, textarea, button)') ?? way.current}
+          finalFocus={() => (returnTo?.isConnected ? returnTo : true)}
+          className={popupClass}
+        >
+          <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{action.label}</AlertDialog.Title>
+          {about !== '' && <p className="font-medium wrap-anywhere">{about}</p>}
+          {action.confirm !== '' && <AlertDialog.Description className="text-muted wrap-anywhere">{action.confirm}</AlertDialog.Description>}
+          {action.form && !form.data ? (
+            <>
+              {form.error ? (
+                <p role="alert" className="text-danger wrap-anywhere">
+                  {form.error.message}
+                </p>
+              ) : (
+                <output className="wait text-muted">{m('loading')}</output>
+              )}
+              <div className="mt-2 flex flex-wrap justify-end gap-2">
+                <button type="button" ref={way} className={buttonClass()} onClick={close}>
+                  {m('cancel')}
+                </button>
+                {form.error && <Button onClick={() => void form.refetch()}>{m('retry')}</Button>}
+              </div>
+            </>
+          ) : (
+            <Question {...props} schema={form.data} runningRef={runningRef} way={way} onClose={close} />
+          )}
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  )
+}
+
+type QuestionProps = Props & {
+  schema: FormSchema | undefined
+  runningRef: RefObject<boolean>
+  way: RefObject<HTMLButtonElement | null>
+}
+
+function Question({ slug, action, schema, runningRef, way, onSubmit, onClose }: QuestionProps) {
+  const fields = schema?.fields ?? []
+  const [state, dispatch] = useReducer(reduce, undefined, () => start(initialValues(fields), null))
+  const [picked, setPicked] = useState<Record<string, Option>>({})
+  const [open, setOpen] = useState<Record<string, number>>({})
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const [failure, setFailure] = useState<string>()
+  const [target, setTarget] = useState<{ id: string }>()
+  const form = useRef<HTMLFormElement>(null)
+  // What was typed outlasts an ended session, as a record's form does.
+  useUnsaved(!done && isDirty(state))
+
+  // The form may arrive after the dialog has taken the focus.
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('[data-first] :is(input, select, textarea, button)')?.focus()
+  }, [])
+  useEffect(() => {
+    if (target) document.getElementById(target.id)?.focus()
+  }, [target])
+
+  const shown = visible(fields, state.values)
+  const change = (name: string, value: string) => {
+    if (!runningRef.current) dispatch({ type: 'change', name, value })
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (runningRef.current) return
+    runningRef.current = true
+    setBusy(true)
+    setFailure(undefined)
+    try {
+      await onSubmit(payload(state, fields, 'create'))
+      setDone(true)
+    } catch (error) {
+      if (sessionEnded(error)) return
+      const errors = error instanceof ApiError && error.status === 422 ? error.errors : {}
+      const first = fields
+        .filter((field) => shown.has(field.name))
+        .flatMap(inputNames)
+        .find((name) => errors[name])
+      if (first && schema) {
+        dispatch({ type: 'errors', errors })
+        setOpen((now) => ({ ...now, ...tabsHolding(schema.layout, first) }))
+        setTarget({ id: `a-${first}` })
+      } else {
+        setFailure(error instanceof Error ? error.message : String(error))
+      }
+    } finally {
+      runningRef.current = false
+      setBusy(false)
+    }
+  }
+
+  const first = fields.find((field) => shown.has(field.name))?.name
+  const row = (name: string) => {
+    const field = fields.find((one) => one.name === name)
+
+    return (
+      field && (
+        <div key={name} data-first={name === first ? '' : undefined}>
+          <Field
+            field={field}
+            id={`a-${name}`}
+            values={state.values}
+            creating
+            slug={slug}
+            source={{ action: action.name }}
+            related={picked[name]}
+            onPick={(option) => {
+              if (option) setPicked((now) => ({ ...now, [name]: option }))
+              change(name, option?.value ?? '')
+            }}
+            errorOf={(input) => state.errors[input]}
+            onChange={change}
+            onLeave={() => {}}
+          />
+        </div>
+      )
+    )
+  }
+
+  return (
+    <form ref={form} noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+      {schema && (
+        <Layout
+          node={schema.layout}
+          carded
+          renderField={row}
+          shown={(name) => shown.has(name)}
+          wrong={(name) => fields.some((field) => field.name === name && inputNames(field).some((input) => state.errors[input]))}
+          open={open}
+          onOpen={(path, tab) => setOpen((now) => ({ ...now, [path]: tab }))}
+        />
+      )}
+      {failure !== undefined && (
+        <p role="alert" className="text-danger wrap-anywhere">
+          {failure}
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <button type="button" ref={way} aria-disabled={busy || undefined} className={buttonClass()} onClick={onClose}>
+          {m('cancel')}
+        </button>
+        <button type="submit" aria-disabled={busy || undefined} className={buttonClass(action.danger ? 'danger' : 'primary')}>
+          {action.label}
+        </button>
+      </div>
+    </form>
+  )
+}
