@@ -455,3 +455,33 @@ func TestTheListRunsNoAbilityForEachRow(t *testing.T) {
 		t.Errorf("%d queries for one row, %d for five, %d abilities asked", one, five, count.asked.Load())
 	}
 }
+
+type oneByOne struct{ resource.Base[testapp.Category] }
+
+func (oneByOne) Meta() resource.Meta { return resource.Meta{NoBulkDelete: true} }
+
+type readOnlyTags struct{ resource.Base[testapp.Tag] }
+
+func (readOnlyTags) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Tag]{ViewAny: everyone, AllRecords: true}
+}
+
+func TestDeletingIsDescribedApartFromSelections(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.AllowAll = true
+		cfg.Resources = []resource.Resource{oneByOne{}, readOnlyTags{}}
+	}))
+	user := testapp.User{Name: "Ana", Email: "ana@example.com", Password: "hashed-password-value"}
+	seed(t, client, &user)
+	client = client.ActingAs(&user)
+
+	if got := get[api.Resource](t, client, "/resources/categories"); !got.CanDelete || got.BulkDelete {
+		t.Errorf("one at a time: delete %v, bulk %v", got.CanDelete, got.BulkDelete)
+	}
+	if got := get[api.Resource](t, client, "/resources/tags"); got.CanDelete || got.BulkDelete {
+		t.Errorf("read only: delete %v, bulk %v", got.CanDelete, got.BulkDelete)
+	}
+}
