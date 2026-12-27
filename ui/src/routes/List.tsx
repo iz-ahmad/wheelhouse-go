@@ -174,8 +174,8 @@ export default function List({ slug, items, locale }: Props) {
           recordKey={key}
           name={record}
           actions={offers}
-          onPick={(action, title, from) => actions.start(action, { kind: 'record', key, title }, back(from))}
-          onDelete={(title, from) => remove.ask(key, title, back(from))}
+          onPick={(action, of, from) => actions.start(action, { kind: 'record', key, title: of }, back(from))}
+          onDelete={(of, from) => remove.ask(key, of, back(from))}
           onLost={toTable}
         />
       )
