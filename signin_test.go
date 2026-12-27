@@ -955,7 +955,12 @@ func TestTheFrameworksLimitReadsLikeOurs(t *testing.T) {
 	elsewhere := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
 		options.Routes.Web = func(route *routing.Router, _ *config.Config) {
 			route.Middleware(auth.Session[testapp.User]{}).Post("/host/check", func(r *web.Request) *web.Response {
-				if _, err := auth.Validate[testapp.User](r, "ana@example.com", "wrong"); err != nil {
+				_, err := auth.Validate[testapp.User](r, "ana@example.com", "wrong")
+				// Later releases answer a wrong password with an input error. The
+				// limit's own answer holds one too, inside a *web.Error.
+				_, limited := errors.AsType[*web.Error](err)
+				_, wrong := errors.AsType[*web.InputError](err)
+				if err != nil && (limited || !wrong) {
 					return web.Fail(err)
 				}
 
