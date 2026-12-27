@@ -1,5 +1,8 @@
 import { type ComponentType, useCallback, useEffect, useRef, useState } from 'react'
 
+/** Sent when a part the reader asked for didn't arrive. */
+export const partMissing = 'wheelhouse:part-missing'
+
 let pressed = false
 for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]] as const) {
   addEventListener(type, () => (pressed = down), true)
@@ -27,7 +30,8 @@ function released(): Promise<void> {
 
 /**
  * A part of the shell whose script is fetched ahead when there is time, and
- * again on request if that failed. fetch answers whether the part arrived.
+ * again on request if that failed. fetch and ask answer whether the part
+ * arrived. ask is for what the reader waits for, and says that it didn't.
  */
 export function useOnDemand<Props>(load: () => Promise<{ default: ComponentType<Props> }>) {
   const [Part, setPart] = useState<ComponentType<Props>>()
@@ -58,7 +62,17 @@ export function useOnDemand<Props>(load: () => Promise<{ default: ComponentType<
     return () => cancelIdleCallback(idle)
   }, [fetch])
 
-  return [Part, fetch] as const
+  const ask = useCallback(
+    () =>
+      fetch().then((arrived) => {
+        if (!arrived) dispatchEvent(new Event(partMissing))
+
+        return arrived
+      }),
+    [fetch],
+  )
+
+  return [Part, fetch, ask] as const
 }
 
 /**
