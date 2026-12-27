@@ -39,8 +39,9 @@ export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, o
   }, [])
 
   const offered = (): MenuEntry[] => {
-    const found = record.data
-    if (!found) return [{ label: record.error?.message ?? m('loading') }]
+    // What was read before may offer what no longer applies.
+    const found = record.isFetching ? undefined : record.data
+    if (!found) return [{ label: (!record.isFetching && record.error?.message) || m('loading') }]
     const allowed = actions
       .filter((action) => found.actions.includes(action.name))
       .map((action) => entry(action, (from) => onPick(action, found.title, from)))
@@ -60,7 +61,7 @@ export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, o
     <span ref={box}>
       <LazyMenu
         entries={offered()}
-        // A closed menu stops watching, so that a record since deleted isn't asked for.
+        // Closing stops watching, so that a record since deleted isn't asked for.
         onWanted={setWanted}
         trigger={{ type: 'button', className: buttonClass('quiet'), 'aria-label': m('actionsFor', { name }) }}
         face={<EllipsisVerticalIcon aria-hidden="true" className="size-4" />}
