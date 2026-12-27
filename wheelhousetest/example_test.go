@@ -35,8 +35,8 @@ func ExampleAs() {
 }
 
 func ExampleResource_Act() {
-	_ = func(t *testing.T, client *laraveltest.Client, admin testapp.User, draft, live testapp.Product) {
-		products := wheelhousetest.As(t, client, &admin).Resource("products")
+	_ = func(t *testing.T, client *laraveltest.Client, support testapp.User, draft, live testapp.Product) {
+		products := wheelhousetest.As(t, client, &support).Resource("products")
 
 		products.AssertActions(draft.ID, "publish", "restock")
 		products.Act("restock", draft.ID, wheelhousetest.Values{"quantity": 3}).AssertOK()
