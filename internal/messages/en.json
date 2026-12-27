@@ -86,6 +86,7 @@
   "noMatchFilters": "Nothing in {name} matches these filters",
   "noOptions": "No matches",
   "noSettings": "The page has no panel settings. Reload it.",
+  "notTried": "Not tried: {count}. They stay selected.",
   "nothingFound": "Nothing found",
   "nothingToDo": "Nothing to do here",
   "noViews": "No saved views yet.",
