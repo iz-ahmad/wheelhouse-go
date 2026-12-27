@@ -90,6 +90,23 @@ describe('a server that is too slow', () => {
     })
   })
 
+  it('isn’t an invitation to send a change again', async () => {
+    fetched.mockImplementationOnce(stalled)
+
+    await expect(createApi('/admin/api/v1', 10).post('/resources/{resource}/actions/{action}', {}, { params: { resource: 'products', action: 'publish' } })).rejects.toMatchObject({
+      status: 0,
+      message: 'The server is taking too long to answer. It may still finish, so check before you try again.',
+    })
+  })
+
+  it('is only a lost check when nothing would have been written', async () => {
+    fetched.mockImplementationOnce(stalled)
+
+    await expect(createApi('/admin/api/v1', 10).post('/resources/{resource}/records', {}, { params: { resource: 'products' }, validateOnly: 'name' })).rejects.toMatchObject({
+      message: 'The server is taking too long to answer. Check your connection and try again.',
+    })
+  })
+
   it('is said when the answer stops partway', async () => {
     fetched.mockImplementationOnce(async (_url, init) => {
       const body = new ReadableStream({
