@@ -456,7 +456,9 @@ func TestTheListRunsNoAbilityForEachRow(t *testing.T) {
 	}
 }
 
-type oneByOne struct{ resource.Base[testapp.Category] }
+type oneByOne struct {
+	resource.Base[testapp.Category]
+}
 
 func (oneByOne) Meta() resource.Meta { return resource.Meta{NoBulkDelete: true} }
 
