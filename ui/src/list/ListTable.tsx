@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from 'lucide-react'
 import { type MouseEvent, type ReactNode, type Ref, useId } from 'react'
 import { Link } from 'wouter'
+import { has, pageState, type Row, type Selection } from '../actions/selection'
 import type { components } from '../api/schema'
 import { m } from '../messages'
 import { Cell } from './Cell'
@@ -25,17 +26,31 @@ interface Props {
   onOpen: ((key: string) => void) | undefined
   /** A row's menu, when there is anything to offer. name is how the row names its record. */
   menu: ((key: string, name: string) => ReactNode) | undefined
+  /** Checkboxes, when something can be done to many records. */
+  pick:
+    | {
+        selection: Selection
+        onToggle: (rows: Row[], key: string, range: boolean) => void
+        onPage: (rows: Row[]) => void
+      }
+    | undefined
   ref: Ref<HTMLElement>
 }
 
 const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
-// The first column stays in sight while the others scroll.
+// The first column stays in sight while the others scroll, after the checkboxes.
 const pinned = 'first:sticky first:start-0 first:z-1 first:bg-inherit'
+const beside = '[&:nth-child(2)]:sticky [&:nth-child(2)]:start-11 [&:nth-child(2)]:z-1 [&:nth-child(2)]:bg-inherit'
+const atStart = 'sticky start-0 z-1 w-11 min-w-11 bg-inherit border-b border-line p-0 select-none'
 // And the menu's, at the other end.
 const atEnd = 'sticky end-0 z-1 w-px bg-inherit border-b border-line'
+const box = 'size-4 cursor-pointer accent-mark'
 
-export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, menu, ref }: Props) {
+export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, menu, pick, ref }: Props) {
   const caption = useId()
+  const rows = records?.map((record) => ({ key: record.key, title: named(record, columns[0]) })) ?? []
+  const whole = pick ? pageState(pick.selection, rows) : 'none'
+  const first = pick ? beside : pinned
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls has to take the keyboard
@@ -47,6 +62,23 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
         </caption>
         <thead>
           <tr className="bg-hover">
+            {pick && (
+              <th scope="col" className={atStart}>
+                <label className="grid size-11 cursor-pointer place-items-center">
+                  <input
+                    type="checkbox"
+                    aria-label={m('selectPage')}
+                    className={box}
+                    checked={whole === 'all'}
+                    ref={(input) => {
+                      if (input) input.indeterminate = whole === 'some'
+                    }}
+                    disabled={rows.length === 0}
+                    onChange={() => pick.onPage(rows)}
+                  />
+                </label>
+              </th>
+            )}
             {columns.map((column) => {
               const order = sort === column.name ? 'ascending' : sort === `-${column.name}` ? 'descending' : undefined
               const Arrow = order === 'ascending' ? ArrowUpIcon : order === 'descending' ? ArrowDownIcon : ChevronsUpDownIcon
@@ -58,7 +90,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                   scope="col"
                   aria-sort={order}
                   title={column.help || undefined}
-                  className={`border-b border-line px-4 py-2 text-xs font-medium text-muted ${end ? 'text-end' : 'text-start'} ${pinned}`}
+                  className={`border-b border-line px-4 py-2 text-xs font-medium text-muted ${end ? 'text-end' : 'text-start'} ${first}`}
                 >
                   {column.sortable ? (
                     <button
@@ -84,13 +116,27 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
         </thead>
         {records ? (
           <tbody>
-            {records.map((record) => (
+            {records.map((record, at) => (
               // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the first cell's link is the way in for everyone else
               <tr
                 key={record.key}
                 onClick={onOpen && ((event) => plain(event) && onOpen(record.key))}
-                className={`group bg-card transition-colors hover:bg-hover ${onOpen ? 'cursor-pointer' : ''}`}
+                className={`group transition-colors hover:bg-hover ${pick && has(pick.selection, record.key) ? 'bg-hover' : 'bg-card'} ${onOpen ? 'cursor-pointer' : ''}`}
               >
+                {pick && (
+                  <td data-menu className={`group-last:border-b-0 ${atStart}`}>
+                    <label className="grid size-11 cursor-pointer place-items-center">
+                      <input
+                        type="checkbox"
+                        aria-label={m('selectRecord', { name: rows[at]?.title ?? record.key })}
+                        className={box}
+                        checked={has(pick.selection, record.key)}
+                        // A change tells the keys held, being a click underneath.
+                        onChange={(event) => pick.onToggle(rows, record.key, (event.nativeEvent as globalThis.MouseEvent).shiftKey)}
+                      />
+                    </label>
+                  </td>
+                )}
                 {columns.map((column, index) => {
                   const cell = record.cells[column.name]
                   const drawn = <Cell column={column} cell={cell} locale={locale} now={now} />
@@ -98,7 +144,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                   return (
                     <td
                       key={column.name}
-                      className={`border-b border-line px-4 py-2.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${pinned}`}
+                      className={`border-b border-line px-4 py-2.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${first}`}
                     >
                       {/* A date told as time ago has its own button. */}
                       {index === 0 && href && !column.since ? (
@@ -123,6 +169,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
           <tbody aria-hidden="true">
             {Array.from({ length: expected }, (_, row) => (
               <tr key={row}>
+                {pick && <td aria-hidden="true" className="border-b border-line" />}
                 {columns.map((column) => (
                   <td key={column.name} aria-hidden="true" className="border-b border-line px-4 py-2.5">
                     <span className="skeleton wait my-1 h-3 w-24 max-w-full" />
