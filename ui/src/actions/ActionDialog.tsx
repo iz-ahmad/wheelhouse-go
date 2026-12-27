@@ -22,8 +22,8 @@ interface Props {
   about: string
   open: boolean
   returnTo: () => HTMLElement | null
-  /** Rejects with what kept it from running. */
-  onSubmit: (values: Values) => Promise<void>
+  /** Rejects with what kept it from running. What it answers is called once what was typed is let go. */
+  onSubmit: (values: Values) => Promise<void | (() => void)>
   onClose: () => void
   /** Called once it has moved out. */
   onClosed: () => void
@@ -58,8 +58,12 @@ export default function ActionDialog(props: Props) {
           className={popupClass}
         >
           <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{action.label}</AlertDialog.Title>
-          {about !== '' && <p className="font-medium wrap-anywhere">{about}</p>}
-          {action.confirm !== '' && <AlertDialog.Description className="text-muted wrap-anywhere">{action.confirm}</AlertDialog.Description>}
+          {(about !== '' || action.confirm !== '') && (
+            <AlertDialog.Description render={<div />} className="flex flex-col gap-3 wrap-anywhere">
+              {about !== '' && <p className="font-medium">{about}</p>}
+              {action.confirm !== '' && <p className="text-muted">{action.confirm}</p>}
+            </AlertDialog.Description>
+          )}
           {action.form && !form.data ? (
             <>
               {form.error ? (
@@ -102,7 +106,7 @@ function Question({ slug, action, schema, runningRef, way, onSubmit, onClose }: 
   const [target, setTarget] = useState<{ id: string }>()
   const form = useRef<HTMLFormElement>(null)
   // What was typed outlasts an ended session, as a record's form does.
-  useUnsaved(!done && isDirty(state))
+  const letGo = useUnsaved(!done && isDirty(state))
 
   // The form may arrive after the dialog has taken the focus.
   useEffect(() => {
@@ -124,9 +128,14 @@ function Question({ slug, action, schema, runningRef, way, onSubmit, onClose }: 
     setBusy(true)
     setFailure(undefined)
     try {
-      await onSubmit(payload(state, fields, 'create'))
+      const then = await onSubmit(payload(state, fields, 'create'))
+      // Held until it has closed, or a second press would run it again.
+      letGo()
       setDone(true)
+      then?.()
     } catch (error) {
+      runningRef.current = false
+      setBusy(false)
       if (sessionEnded(error)) return
       const errors = error instanceof ApiError && error.status === 422 ? error.errors : {}
       const first = fields
@@ -140,9 +149,6 @@ function Question({ slug, action, schema, runningRef, way, onSubmit, onClose }: 
       } else {
         setFailure(error instanceof Error ? error.message : String(error))
       }
-    } finally {
-      runningRef.current = false
-      setBusy(false)
     }
   }
 

@@ -42,8 +42,16 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const remove = useDelete(slug, recordKey)
   const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
   const resource = useResource(slug)
-  // Asked for again by hand, since a changed form keeps the record from refetching.
-  const actions = useAction(slug, () => record.refetch())
+  const actions = useAction(slug, {
+    unsaved: () => dirty,
+    // By hand, since a changed form keeps the record from refetching.
+    reread: async () => {
+      const { data, error } = await record.refetch()
+      if (error instanceof ApiError && error.status === 404) return 'gone'
+
+      return data && !data.can_update ? 'locked' : undefined
+    },
+  })
   // Undefined until first asked for, so that closing can hand focus back.
   const [asking, setAsking] = useState<boolean>()
   const closed = useRef<() => void>(undefined)
@@ -55,11 +63,13 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const label = items.find((item) => item.slug === slug)?.label ?? slug
   // Named only once its heading is on the page to take focus.
   const loaded = record.data && form.data ? record.data.title : undefined
-  const title = status === 404 ? undefined : status === 403 ? m('denied', { name: label }) : loaded
+  // What was typed, or an action still at work, keeps a vanished record's page up.
+  const gone = status === 404 && !dirty && !actions.busy
+  const title = gone ? undefined : status === 403 ? m('denied', { name: label }) : loaded
   const heading = useHeading(title)
   useCrumb(status === 403 ? undefined : title)
 
-  if (status === 404) {
+  if (gone) {
     return <NotFound />
   }
   if (status === 403) {
@@ -143,7 +153,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
       </div>
       {form.data.fields.length === 0 ? (
         <State kind="empty" title={m('noForm')} />
-      ) : record.data.can_update ? (
+      ) : record.data.can_update || dirty ? (
         <FormView
           slug={slug}
           draftKey={draftKey}
