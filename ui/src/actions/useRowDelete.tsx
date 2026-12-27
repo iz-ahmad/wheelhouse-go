@@ -23,14 +23,14 @@ export function useRowDelete(slug: string, singular: string) {
   const queries = useQueryClient()
   const notice = useNotice()
   const draftKey = useDraftKey(true, slug, doomed?.key ?? null)
-  const [Confirm, fetch] = useOnDemand(loadConfirm)
+  const [Confirm, , fetchAsked] = useOnDemand(loadConfirm)
   const close = () => setDoomed((now) => now && { ...now, open: false })
 
   const ask = (key: string, title: string, returnTo: () => HTMLElement | null) => {
     remove.reset()
     notice(undefined)
     setDoomed({ key, title, open: true, returnTo })
-    void fetch().then((arrived) => arrived || setDoomed(undefined))
+    void fetchAsked().then((arrived) => arrived || setDoomed(undefined))
   }
 
   const destroy = async (key: string) => {
