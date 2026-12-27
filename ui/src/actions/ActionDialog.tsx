@@ -30,6 +30,8 @@ interface Props {
   progress?: ReactNode
   /** Given when running can be stopped, which Cancel then does. */
   onStop?: () => void
+  /** Stop has been pressed, and the part in hand isn't over. */
+  stopping?: boolean
   /** Keeps Escape from closing it. */
   locked?: boolean
   open: boolean
@@ -110,7 +112,7 @@ type QuestionProps = Props & {
   way: RefObject<HTMLButtonElement | null>
 }
 
-function Question({ slug, action, schema, runningRef, way, progress, onSubmit, onStop, onClose }: QuestionProps) {
+function Question({ slug, action, schema, runningRef, way, progress, onSubmit, onStop, stopping, onClose }: QuestionProps) {
   const fields = schema?.fields ?? []
   const [state, dispatch] = useReducer(reduce, undefined, () => start(initialValues(fields), null))
   const [picked, setPicked] = useState<Record<string, Option>>({})
@@ -218,7 +220,7 @@ function Question({ slug, action, schema, runningRef, way, progress, onSubmit, o
         <button
           type="button"
           ref={way}
-          aria-disabled={(busy && !onStop) || undefined}
+          aria-disabled={(busy && (!onStop || stopping)) || undefined}
           className={buttonClass()}
           onClick={busy && onStop ? onStop : onClose}
         >
