@@ -123,18 +123,24 @@ export function useMatching(state: ListState, offered: ApiFilter[] | undefined) 
   return { tab: state.tab, search: state.search, filter: forApi(state.filters, offered ?? [], today) }
 }
 
+type SelectionPart = { keys?: string[]; matching?: components['schemas']['ApiMatching'] }
+
 /** Runs one part of an action over many records. settle is for when the run is over. */
 export function useRunSelection(slug: string) {
   const api = useApi()
   const queries = useQueryClient()
-
-  return {
-    send: (action: string, values: Inputs, part: { keys?: string[]; matching?: components['schemas']['ApiMatching'] }) =>
+  // A mutation, so that a session's end is noticed.
+  const run = useMutation({
+    mutationFn: ({ action, values, part }: { action: string; values: Inputs; part: SelectionPart }) =>
       api.post(
         '/resources/{resource}/actions/{action}/selection',
         { ...values, ...(part.keys ? { _keys: part.keys } : { _matching: part.matching }) },
         { params: { resource: slug, action } },
       ),
+  })
+
+  return {
+    send: (action: string, values: Inputs, part: SelectionPart) => run.mutateAsync({ action, values, part }),
     settle: () => changed(queries),
   }
 }
