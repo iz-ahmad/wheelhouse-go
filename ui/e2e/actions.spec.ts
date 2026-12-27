@@ -93,7 +93,7 @@ test('an action’s form checks its fields and keeps what was typed', async ({ p
   await expect(arrived(page)).toHaveValue('0')
   await expect(arrived(page)).toHaveAccessibleDescription(/at least 1/)
   await expectAccessible(page)
-  await shot(page, 'actions', 'form-error')
+  await shot(page, 'actions', 'form_error')
 
   await arrived(page).fill('5')
   await arrived(page).press('Enter')
