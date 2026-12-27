@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"time"
+	"uuid"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -155,6 +156,13 @@ func (g *Gadget) Deleting(context.Context) error {
 }
 
 // Code has a key that is text the application chooses.
+// Device is keyed by a UUID.
+type Device struct {
+	model.Model
+	ID   uuid.UUID
+	Name string
+}
+
 type Code struct {
 	model.Model
 	ID   string
