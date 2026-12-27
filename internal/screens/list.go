@@ -13,6 +13,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
 // How much of a search is used.
@@ -83,26 +84,12 @@ func CleanSearch(text string) string {
 func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	sort, column, desc := s.order(req.Sort)
 
-	query := records.Query{
-		Scope:     s.Visible(ctx),
-		Search:    CleanSearch(req.Search),
-		Sort:      column,
-		Key:       s.Model.Key.Name,
-		Desc:      desc,
-		Page:      req.Page,
-		SkipTotal: s.SkipTotal,
-		Engine:    s.Engine,
-		ByRank:    req.Sort == "",
-	}
-	shown, tabbed := s.tab(req.Tab)
-	if tabbed {
-		query.Narrow = shown.Narrow(ctx)
-	}
-	matches, applied, err := s.narrow(ctx, req.Filters)
+	query, shown, applied, err := s.matches(ctx, req)
 	if err != nil {
 		return List{}, err
 	}
-	query.Matches = matches
+	query.Sort, query.Desc, query.ByRank = column, desc, req.Sort == ""
+	query.Page, query.SkipTotal = req.Page, s.SkipTotal
 	for _, c := range s.Columns {
 		switch {
 		case c.Relation != nil:
@@ -114,7 +101,6 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 			}
 		}
 	}
-	query.SearchIn = s.SearchIn()
 
 	page, err := s.Source.List(ctx, query)
 	if err != nil {
@@ -129,9 +115,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	if page.Ranked {
 		list.Sort = ""
 	}
-	if tabbed {
-		list.Tab = shown.Name()
-	}
+	list.Tab = shown.Name()
 	for i, record := range page.Records {
 		value := reflect.ValueOf(record).Elem()
 		row := Row{Key: keyOf(value, s.Model.Key), Cells: map[string]Cell{}}
@@ -146,6 +130,26 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	}
 
 	return list, nil
+}
+
+// matches is which records a request asks for: the user's scope, the tab, the
+// filters and the search. A list and a run over all that match share it.
+func (s *Screen) matches(ctx context.Context, req Request) (records.Query, tab.Tab, []Applied, error) {
+	query := records.Query{
+		Scope:    s.Visible(ctx),
+		Search:   CleanSearch(req.Search),
+		SearchIn: s.SearchIn(),
+		Key:      s.Model.Key.Name,
+		Engine:   s.Engine,
+	}
+	shown, tabbed := s.tab(req.Tab)
+	if tabbed {
+		query.Narrow = shown.Narrow(ctx)
+	}
+	matches, applied, err := s.narrow(ctx, req.Filters)
+	query.Matches = matches
+
+	return query, shown, applied, err
 }
 
 // SearchIn are the columns of the model that a search looks in.
