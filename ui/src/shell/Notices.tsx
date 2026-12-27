@@ -61,8 +61,9 @@ export function NoticeArea() {
   const [gone, setGone] = useState<number>()
 
   return (
-    // Always there, so that what appears in it is read out.
-    <output className="pointer-events-none fixed inset-x-4 top-16 z-40 flex justify-end">
+    // Always there, so that what appears in it is read out. A dialog hides what
+    // has no aria-live from screen readers.
+    <output aria-live="polite" className="pointer-events-none fixed inset-x-4 top-16 z-40 flex justify-end">
       {last && last.id !== gone && (
         <Toast key={last.id} notice={last} leaving={!notice} lasts={lasts} close={close} onGone={() => setGone(last.id)} />
       )}
