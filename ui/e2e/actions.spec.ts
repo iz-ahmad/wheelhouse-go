@@ -560,7 +560,8 @@ test('a slow action says it is working, and leaves the others usable', async ({ 
   await rowMenu(page, 'Jute rug').click()
   await item(page, 'Publish').click()
   await rowMenu(page, 'Cast iron skillet').click()
-  await item(page, 'Restock').click()
+  // The first menu may still be moving out.
+  await page.getByRole('menu', { name: 'Actions for Cast iron skillet' }).getByRole('menuitem', { name: 'Restock' }).click()
   await expect(arrived(page)).toBeFocused()
   await confirm(page, 'Cancel').click()
   answer.release()
