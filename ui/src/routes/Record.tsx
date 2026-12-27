@@ -43,7 +43,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
   const resource = useResource(slug)
   // Asked for again by hand, since a changed form keeps the record from refetching.
-  const actions = useAction(slug, { kind: 'record', key: recordKey, title: record.data?.title ?? '' }, () => record.refetch())
+  const actions = useAction(slug, () => record.refetch())
   // Undefined until first asked for, so that closing can hand focus back.
   const [asking, setAsking] = useState<boolean>()
   const closed = useRef<() => void>(undefined)
@@ -118,7 +118,11 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
         </h1>
         {/* On a phone, a title's length mustn't decide where two buttons sit. */}
         <div className={`flex flex-wrap items-center gap-3 ${offered.length > 0 ? 'max-sm:basis-full' : ''}`}>
-          <ActionButtons actions={offered} busy={actions.busy} onPick={actions.start} />
+          <ActionButtons
+            actions={offered}
+            busy={actions.busy}
+            onPick={(action, from) => actions.start(action, { kind: 'record', key: recordKey, title: record.data.title }, () => from)}
+          />
           {record.data.can_delete && (
             <button
               type="button"

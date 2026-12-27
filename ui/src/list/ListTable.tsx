@@ -1,5 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from 'lucide-react'
-import { type MouseEvent, type Ref, useId } from 'react'
+import { type MouseEvent, type ReactNode, type Ref, useId } from 'react'
 import { Link } from 'wouter'
 import type { components } from '../api/schema'
 import { m } from '../messages'
@@ -23,19 +23,24 @@ interface Props {
   href: ((key: string) => string) | undefined
   /** Opens a record from a click on its row, when records can be opened. */
   onOpen: ((key: string) => void) | undefined
+  /** A row's menu, when there is anything to offer. name is how the row names its record. */
+  menu: ((key: string, name: string) => ReactNode) | undefined
   ref: Ref<HTMLElement>
 }
 
 const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
 // The first column stays in sight while the others scroll.
 const pinned = 'first:sticky first:start-0 first:z-1 first:bg-inherit'
+// And the menu's, at the other end.
+const atEnd = 'sticky end-0 z-1 w-px bg-inherit border-b border-line'
 
-export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, ref }: Props) {
+export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, menu, ref }: Props) {
   const caption = useId()
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a region that scrolls has to take the keyboard
-    <section ref={ref} aria-labelledby={caption} tabIndex={0} className="overflow-x-auto focus-visible:-outline-offset-2">
+    <section ref={ref} aria-labelledby={caption} tabIndex={0} // What is scrolled to for the keyboard stops short of the menus' column.
+      className={`overflow-x-auto focus-visible:-outline-offset-2 ${menu ? 'scroll-pe-14' : ''}`}>
       <table aria-busy={busy} className="w-full border-separate border-spacing-0 whitespace-nowrap">
         <caption id={caption} className="sr-only">
           {label}
@@ -70,6 +75,11 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                 </th>
               )
             })}
+            {menu && (
+              <th scope="col" className={atEnd}>
+                <span className="sr-only">{m('actions')}</span>
+              </th>
+            )}
           </tr>
         </thead>
         {records ? (
@@ -101,6 +111,11 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                     </td>
                   )
                 })}
+                {menu && (
+                  <td data-menu className={`px-2 py-0.5 text-end group-last:border-b-0 ${atEnd}`}>
+                    {menu(record.key, named(record, columns[0]))}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -113,6 +128,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                     <span className="skeleton wait my-1 h-3 w-24 max-w-full" />
                   </td>
                 ))}
+                {menu && <td className="border-b border-line" />}
               </tr>
             ))}
           </tbody>
@@ -123,9 +139,17 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
   )
 }
 
+function named(record: components['schemas']['ApiRecord'], column: Column | undefined): string {
+  const cell = column && record.cells[column.name]
+
+  return cell?.label || cell?.value || record.key
+}
+
 /** Whether a click means the row, and not a control in it, its text or a new tab. */
 function plain(event: MouseEvent<HTMLElement>): boolean {
-  const used = event.target instanceof Element && event.target.closest('a, button')
+  // A menu's popup is elsewhere in the page, though its clicks pass through the row.
+  const inside = event.target instanceof Node && event.currentTarget.contains(event.target)
+  const used = !inside || (event.target instanceof Element && event.target.closest('a, button, [data-menu]'))
   const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
 
   return !used && !modified && (getSelection()?.isCollapsed ?? true)

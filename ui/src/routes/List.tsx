@@ -1,9 +1,11 @@
 import { PlusIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation } from 'wouter'
-import { useSearch } from 'wouter/use-browser-location'
+import { useHistoryState, useSearch } from 'wouter/use-browser-location'
 import { ActionButtons } from '../actions/ActionButtons'
+import { RowActions } from '../actions/RowActions'
 import { useAction } from '../actions/useAction'
+import { useRowDelete } from '../actions/useRowDelete'
 import { ApiError } from '../api/client'
 import { type NavigationItem, useColumnChoice, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
@@ -45,7 +47,10 @@ export default function List({ slug, items, locale }: Props) {
   const tabs = resource.data?.tabs ?? []
   const counts = useTabCounts(slug, tabs.some((tab) => tab.count))
   const views = useViews(slug)
-  const actions = useAction(slug, { kind: 'page' })
+  const actions = useAction(slug)
+  const remove = useRowDelete(slug, resource.data?.singular ?? '')
+  // A page action picked in the palette, which this list is to ask about or run.
+  const request = useHistoryState<{ action?: string } | null>()?.action
   const notice = useNotice()
   const [choice, choose] = useColumnChoice(slug, views.data?.columns, () => notice(m('columnsNotSaved'), { asks: true }))
   // The view last opened, which the list may since have moved on from.
@@ -60,6 +65,16 @@ export default function List({ slug, items, locale }: Props) {
   const label = resource.data?.label ?? items.find((item) => item.slug === slug)?.label
   const title = status === 403 ? m('denied', { name: label ?? words(slug) }) : status === 404 ? undefined : label
   const heading = useHeading(title)
+  const asked = useEffectEvent((name: string) => {
+    // Cleared as it is read, so that neither a reload nor Back runs it again.
+    window.history.replaceState(null, '')
+    const action = resource.data?.page_actions.find((one) => one.name === name)
+    if (action) actions.start(action, { kind: 'page' }, () => heading.current)
+  })
+  const loaded = resource.data !== undefined
+  useEffect(() => {
+    if (request !== undefined && loaded) asked(request)
+  }, [request, loaded])
 
   if (status === 404) {
     return <NotFound />
@@ -145,6 +160,26 @@ export default function List({ slug, items, locale }: Props) {
   const address = (key: string) => `/${slug}/${encodeURIComponent(key)}`
   const canView = resource.data?.can_view
   const busy = waiting || records.isPlaceholderData
+  const offers = canView && resource.data && (resource.data.actions.length > 0 || resource.data.can_delete) ? resource.data.actions : undefined
+  const toTable = () => table.current?.focus()
+  const menu =
+    offers &&
+    ((key: string, record: string) => {
+      // The row may have left by the time there is focus to give back.
+      const back = (from: HTMLElement | null) => () => (from?.isConnected ? from : table.current)
+
+      return (
+        <RowActions
+          slug={slug}
+          recordKey={key}
+          name={record}
+          actions={offers}
+          onPick={(action, title, from) => actions.start(action, { kind: 'record', key, title }, back(from))}
+          onDelete={(title, from) => remove.ask(key, title, back(from))}
+          onLost={toTable}
+        />
+      )
+    })
 
   return (
     <div className="flex flex-col gap-5">
@@ -154,7 +189,11 @@ export default function List({ slug, items, locale }: Props) {
             {label}
           </h1>
           <div className={`flex flex-wrap items-center gap-3 ${resource.data?.page_actions.length ? 'max-sm:basis-full' : ''}`}>
-            <ActionButtons actions={resource.data?.page_actions ?? []} busy={actions.busy} onPick={actions.start} />
+            <ActionButtons
+              actions={resource.data?.page_actions ?? []}
+              busy={actions.busy}
+              onPick={(action, from) => actions.start(action, { kind: 'page' }, () => from)}
+            />
             {create}
           </div>
         </div>
@@ -280,6 +319,7 @@ export default function List({ slug, items, locale }: Props) {
                 now={new Date(page?.readAt ?? 0)}
                 href={canView ? address : undefined}
                 onOpen={canView ? (key) => navigate(address(key)) : undefined}
+                menu={menu}
               />
             </div>
             {!waiting && (
@@ -297,6 +337,7 @@ export default function List({ slug, items, locale }: Props) {
         )}
       </div>
       {actions.dialog}
+      {remove.dialog}
       {/* Always there, so that what changes in it is read out. */}
       <output className="sr-only">{announcement}</output>
     </div>

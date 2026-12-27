@@ -21,7 +21,7 @@ interface Props {
   /** What it is for, such as a record's title, or ''. */
   about: string
   open: boolean
-  returnTo: HTMLElement | null
+  returnTo: () => HTMLElement | null
   /** Rejects with what kept it from running. */
   onSubmit: (values: Values) => Promise<void>
   onClose: () => void
@@ -50,7 +50,11 @@ export default function ActionDialog(props: Props) {
         <AlertDialog.Backdrop className={backdropClass} />
         <AlertDialog.Popup
           initialFocus={() => document.querySelector<HTMLElement>('[data-first] :is(input, select, textarea, button)') ?? way.current}
-          finalFocus={() => (returnTo?.isConnected ? returnTo : true)}
+          finalFocus={() => {
+            const back = returnTo()
+
+            return back?.isConnected ? back : true
+          }}
           className={popupClass}
         >
           <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{action.label}</AlertDialog.Title>

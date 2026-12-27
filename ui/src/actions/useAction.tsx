@@ -14,8 +14,9 @@ export type Target = { kind: 'record'; key: string; title: string } | { kind: 'p
 /** An action whose question is on screen. `open` turns false while it moves out. */
 interface Asked {
   action: ApiAction
+  target: Target
   open: boolean
-  returnTo: HTMLElement | null
+  returnTo: () => HTMLElement | null
 }
 
 /** The session's end is said by the panel, not by what was being done. */
@@ -25,7 +26,7 @@ export const sessionEnded = (error: unknown) => error instanceof ApiError && (er
  * Runs a resource's actions: at once, or after a question. reread is for a page
  * whose own data the answer may have changed.
  */
-export function useAction(slug: string, target: Target, reread?: () => Promise<unknown>) {
+export function useAction(slug: string, reread?: () => Promise<unknown>) {
   const run = useRunAction(slug)
   const notice = useNotice()
   const [, navigate] = useLocation()
@@ -37,7 +38,7 @@ export function useAction(slug: string, target: Target, reread?: () => Promise<u
   const answer = useRef<ActionResult>(undefined)
   const ran = useRef(false)
 
-  const send = (action: ApiAction, values: Values) =>
+  const send = (action: ApiAction, target: Target, values: Values) =>
     run.mutateAsync({ action: action.name, key: target.kind === 'record' ? target.key : undefined, values })
 
   // Goes where the answer points, and says it there.
@@ -54,12 +55,12 @@ export function useAction(slug: string, target: Target, reread?: () => Promise<u
     notice(message)
   }
 
-  const atOnce = async (action: ApiAction) => {
+  const atOnce = async (action: ApiAction, target: Target) => {
     running.current = true
     setBusy(true)
     notice(undefined)
     try {
-      const result = await send(action, {})
+      const result = await send(action, target, {})
       // First, so that what ran it is gone or stays as the record now says.
       if (result.to === '') await reread?.()
       finish(result)
@@ -72,15 +73,15 @@ export function useAction(slug: string, target: Target, reread?: () => Promise<u
     }
   }
 
-  const start = (action: ApiAction, returnTo: HTMLElement | null) => {
+  const start = (action: ApiAction, target: Target, returnTo: () => HTMLElement | null) => {
     if (running.current) return
     if (action.confirm === '' && !action.danger && !action.form) {
-      void atOnce(action)
+      void atOnce(action, target)
 
       return
     }
     notice(undefined)
-    setAsked({ action, open: true, returnTo })
+    setAsked({ action, target, open: true, returnTo })
     void fetch().then((arrived) => arrived || setAsked(undefined))
   }
 
@@ -91,12 +92,12 @@ export function useAction(slug: string, target: Target, reread?: () => Promise<u
     <Dialog
       slug={slug}
       action={asked.action}
-      about={target.kind === 'record' ? target.title : ''}
+      about={asked.target.kind === 'record' ? asked.target.title : ''}
       open={asked.open}
       returnTo={asked.returnTo}
       onSubmit={async (values) => {
         ran.current = true
-        answer.current = await send(asked.action, values)
+        answer.current = await send(asked.action, asked.target, values)
         close()
       }}
       onClose={close}
