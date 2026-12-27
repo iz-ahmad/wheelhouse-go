@@ -39,6 +39,8 @@ type List struct {
 	Sort    string
 	Tab     string
 	Filters []Applied
+	// Fallback says the search engine didn't answer.
+	Fallback bool
 }
 
 // Row is one record.
@@ -89,6 +91,8 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		Desc:      desc,
 		Page:      req.Page,
 		SkipTotal: s.SkipTotal,
+		Engine:    s.Engine,
+		ByRank:    req.Sort == "",
 	}
 	shown, tabbed := s.tab(req.Tab)
 	if tabbed {
@@ -108,11 +112,9 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 			if c.Currency != nil {
 				query.Columns = append(query.Columns, c.Currency.Name)
 			}
-			if c.Searchable {
-				query.SearchIn = append(query.SearchIn, c.Field.Name)
-			}
 		}
 	}
+	query.SearchIn = s.SearchIn()
 
 	page, err := s.Source.List(ctx, query)
 	if err != nil {
@@ -123,7 +125,10 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		return List{}, err
 	}
 
-	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort, Filters: applied}
+	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort, Filters: applied, Fallback: page.Fallback}
+	if page.Ranked {
+		list.Sort = ""
+	}
 	if tabbed {
 		list.Tab = shown.Name()
 	}
@@ -141,6 +146,18 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	}
 
 	return list, nil
+}
+
+// SearchIn are the columns of the model that a search looks in.
+func (s *Screen) SearchIn() []string {
+	var out []string
+	for _, c := range s.Columns {
+		if c.Searchable && c.Relation == nil {
+			out = append(out, c.Field.Name)
+		}
+	}
+
+	return out
 }
 
 // order takes the requested sort only if the list offers it.

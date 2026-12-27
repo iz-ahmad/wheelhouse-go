@@ -83,7 +83,9 @@ laravel wheelhouse:doctor
 | `wheelhouse_views` or `wheelhouse_preferences` missing, before `laravel migrate` | problem |
 | `CanAccess` not set, which closes the panel | problem |
 | A missing web middleware, or a CSRF exception that covers the panel | problem |
+| A resource with `EngineSearch` whose model isn't in `Searchable`, whose search service doesn't answer, or whose index is empty while the table isn't | problem |
 | A resource whose records can't be created, and why | warning |
+| A resource with `EngineSearch` whose model has `SearchIndexed` | warning |
 | In production: `APP_DEBUG` on, the `discard` cache, the `memory` session driver | problem |
 | In production: the `memory` cache, the `cookie` session driver, an `APP_URL` without https | warning |
 

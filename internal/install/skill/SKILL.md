@@ -46,6 +46,8 @@ func (Posts) Policy() policy.Policy {
 }
 ```
 
+A list searches its `Searchable` columns in the database. `Meta.EngineSearch` uses Meilisearch or Typesense instead, and needs `search:"text"` tags and the model in `Searchable`.
+
 A list filters by its main columns without any code. `Filters` chooses the filters instead, and `Tabs` splits the list.
 
 ## Rules

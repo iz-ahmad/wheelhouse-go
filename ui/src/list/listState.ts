@@ -71,7 +71,8 @@ export function writeState(state: ListState, defaults: ListState): string {
   if (state.search !== defaults.search) {
     query.set('search', state.search)
   }
-  if (state.sort !== '' && state.sort !== defaults.sort) {
+  // While searching, no order means best match first, so the default is written.
+  if (state.sort !== '' && (state.sort !== defaults.sort || state.search !== '')) {
     query.set('sort', state.sort)
   }
   if (state.tab !== defaults.tab) {

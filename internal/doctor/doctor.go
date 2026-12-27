@@ -56,6 +56,7 @@ type Subject struct {
 func Examine(ctx context.Context, s Subject) []Finding {
 	out := panel(s)
 	out = append(out, tables(ctx, s)...)
+	out = append(out, engines(ctx, s)...)
 	for _, screen := range s.Screens {
 		if why := screen.CreateWarning(); why != "" {
 			out = append(out, Finding{Level: Warning, Where: screen.Slug, What: "records can't be created: " + why})

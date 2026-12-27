@@ -19,6 +19,9 @@ Every secure default is listed here with the test that proves it.
 | `wheelhouse:make-user` changes an existing account only when asked to, and never its password | `TestAnExistingUserIsLetIn` |
 | `wheelhouse:doctor` never prints the database's password | `TestTheDoctorNeverPrintsTheDatabasePassword` |
 | Signing in through the panel asks for the application's two-factor code | `TestAUserWithTwoFactorIsAskedForTheCode`, `TestTheCodeLeadsBackToThePanel`, `TestWithoutAChallengePageTwoFactorNeverSignsIn` |
+| A search engine's results never show or count a record outside the policy's scope | `TestCandidatesNeverLeaveTheScope`, `FuzzListParameters` |
+| A search engine matches only the `Searchable` columns | `TestTheEngineIsAskedForShownColumnsOnly` |
+| A search service's error is never shown to the user | `TestAnEngineErrorIsNeverShown`, `TestTheDoctorLooksAtTheSearchService` |
 | Nobody the panel would refuse is signed in by its page | `TestSigningInWithoutAccessIsRefused`, `TestAnAbilityThatFailsNeverSignsIn` |
 | A wrong password and an unknown login get the same answer | `TestAWrongPasswordAndAnUnknownLoginLookTheSame` |
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |

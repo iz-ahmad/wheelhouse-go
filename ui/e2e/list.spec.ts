@@ -651,3 +651,49 @@ test('a date reached with Tab keeps its tooltip while the table scrolls to it', 
   await page.waitForTimeout(300)
   await expect(page.locator('[data-tooltip]')).toBeVisible()
 })
+
+// The sample has no search service, so the answer says what one would.
+async function answerAs(page: Page, change: (asked: URLSearchParams) => object) {
+  await page.route('**/products/records*', async (route) => {
+    const response = await route.fetch()
+    const asked = new URL(route.request().url()).searchParams
+    await route.fulfill({ response, json: { ...(await response.json()), ...change(asked) } })
+  })
+}
+
+test('an engine’s results come best first, and a header still sorts', async ({ page }) => {
+  await answerAs(page, (asked) => (asked.has('search') && !asked.has('sort') ? { sort: '' } : {}))
+  await open(page, '/admin/products?search=a')
+  const best = page.getByText('Best matches first', { exact: true })
+  const created = header(page, 'Created')
+
+  await expect(best).toBeVisible()
+  await expect(created).not.toHaveAttribute('aria-sort')
+  await expectAccessible(page)
+  await shot(page, 'list', 'best_first')
+
+  await created.getByRole('button').click()
+  await expect(created).toHaveAttribute('aria-sort', 'ascending')
+  await expect(best).toBeHidden()
+  expect(query(page).get('sort')).toBe('created_at')
+
+  // The resource’s own order, written down: without it the answer would be ranked again.
+  await created.getByRole('button').click()
+  await expect(created).toHaveAttribute('aria-sort', 'descending')
+  await expect(best).toBeHidden()
+  expect(query(page).get('sort')).toBe('-created_at')
+})
+
+test('the list says when the search service is down', async ({ page }) => {
+  await answerAs(page, (asked) => (asked.has('search') ? { search_fallback: true } : {}))
+  await open(page)
+  const notice = page.getByText('The search service didn’t answer, so these are plain text matches.', { exact: true })
+  await expect(rows(page)).toHaveCount(25)
+  await expect(notice).toHaveCount(0)
+
+  await searchBox(page).fill('a')
+
+  await expect(notice.first()).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'list', 'search_down')
+})

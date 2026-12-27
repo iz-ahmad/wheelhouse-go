@@ -121,9 +121,11 @@ type Records struct {
 	PerPage int             `json:"per_page" required:"true"`
 	Total   *int            `json:"total" required:"true" description:"Null when the resource doesn't count."`
 	HasMore bool            `json:"has_more" required:"true"`
-	Sort    string          `json:"sort" required:"true" description:"The order used."`
+	Sort    string          `json:"sort" required:"true" description:"The order used, or empty for a search's best match first."`
 	Tab     string          `json:"tab" required:"true" description:"The tab used, or empty."`
 	Filters []AppliedFilter `json:"filters" required:"true" nullable:"false" description:"What narrowed the list. What it didn't know is left out."`
+
+	SearchFallback bool `json:"search_fallback" required:"true" description:"The search engine didn't answer, so these are plain text matches."`
 }
 
 type Record struct {

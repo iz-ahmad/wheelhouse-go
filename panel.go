@@ -49,7 +49,7 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 
 	var found problems.List
 	cfg.check(appName, &found)
-	p.screens = screens.Build(cfg.Resources, screens.Options{UserType: reflect.TypeFor[U](), AllowAll: cfg.AllowAll}, &found)
+	p.screens = screens.Build(cfg.Resources, screens.Options{UserType: reflect.TypeFor[U](), AllowAll: cfg.AllowAll, SearchEngine: app.Config().Search.Engine}, &found)
 	p.cfg = cfg
 	if err := found.Err(); err != nil {
 		return err

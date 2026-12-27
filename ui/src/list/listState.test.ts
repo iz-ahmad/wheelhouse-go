@@ -63,6 +63,11 @@ describe('writeState', () => {
     expect(writeState({ ...fresh, sort: '-created_at' }, defaults)).toBe('')
   })
 
+  it('writes the default order too while searching, where no order means best match', () => {
+    expect(writeState({ ...fresh, search: 'a', sort: '-created_at' }, defaults)).toBe('?search=a&sort=-created_at')
+    expect(writeState({ ...fresh, search: 'a' }, defaults)).toBe('?search=a')
+  })
+
   it('writes the rest so that it reads back', () => {
     const state: ListState = { ...fresh, page: 2, perPage: 50, sort: 'price', search: '50% & #1 %41' }
 

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
@@ -41,6 +42,8 @@ type Source interface {
 	// nil, keeps.
 	Count(ctx context.Context, scope, narrow Scope) (int, error)
 	List(ctx context.Context, q Query) (Page, error)
+	// Indexed reports whether the search engine holds any record.
+	Indexed(ctx context.Context, engine string, columns []string) (bool, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
 }
@@ -62,6 +65,10 @@ type Query struct {
 	Desc      bool
 	Page      pagination.Page
 	SkipTotal bool
+	// Engine asks the search engine for candidates first.
+	Engine string
+	// ByRank puts the best match first, when the engine found them all.
+	ByRank bool
 }
 
 // Page is what a Query found. Records holds a *T for each record.
@@ -70,6 +77,10 @@ type Page struct {
 	// Total is nil when the query didn't count.
 	Total *int
 	More  bool
+	// Ranked says Records are in the engine's order.
+	Ranked bool
+	// Fallback says the engine didn't answer, so the text match did.
+	Fallback bool
 }
 
 // Of reads T's records.
@@ -150,8 +161,9 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 		return Page{}, err
 	}
 	b = matching(ctx, b, described.Table, q.Matches)
+	fallback := false
 	if q.Search != "" && len(q.SearchIn) > 0 {
-		b = b.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+		text := func(group *model.Builder[T]) *model.Builder[T] {
 			for _, column := range q.SearchIn {
 				group = group.OrWhereGroup(func(match *model.Builder[T]) *model.Builder[T] {
 					return match.WhereContains(column, q.Search)
@@ -159,7 +171,33 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 			}
 
 			return group
-		})
+		}
+		var keys []any
+		if q.Engine != "" {
+			keys, err = s.candidates(ctx, q.Engine, q.Search, q.SearchIn)
+		}
+		switch {
+		case q.Engine == "":
+			b = b.WhereGroup(text)
+		case err != nil && ctx.Err() != nil:
+			return Page{}, fmt.Errorf("wheelhouse: searching %s: %w", s.ModelType(), ctx.Err())
+		case err != nil:
+			laravel.Report(ctx, fmt.Errorf("wheelhouse: the search engine didn't answer for %s, so the database did: %w", s.ModelType(), err))
+			fallback, b = true, b.WhereGroup(text)
+		// Not the last word: an engine limits how many words the start of a
+		// word can mean, and an index can be behind.
+		case len(keys) == 0:
+			b = b.WhereGroup(text)
+		case len(keys) < mostCandidates:
+			b = b.WhereIn(described.Key.Name, keys)
+			if q.ByRank {
+				return ranked(ctx, b, q, described.Key, keys)
+			}
+		default:
+			b = b.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+				return group.WhereIn(described.Key.Name, keys).OrWhereGroup(text)
+			})
+		}
 	}
 	dialect := db.From(ctx).Dialect()
 	for _, column := range distinct([]string{q.Sort, q.Key}) {
@@ -184,7 +222,7 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 			return Page{}, err
 		}
 
-		return Page{Records: pointers(page.Items()), More: page.HasMorePages()}, nil
+		return Page{Records: pointers(page.Items()), More: page.HasMorePages(), Fallback: fallback}, nil
 	}
 
 	page, err := selected.Paginate[T](ctx, q.Page)
@@ -193,7 +231,7 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 	}
 	total := page.Total()
 
-	return Page{Records: pointers(page.Items()), Total: &total, More: page.HasMorePages()}, nil
+	return Page{Records: pointers(page.Items()), Total: &total, More: page.HasMorePages(), Fallback: fallback}, nil
 }
 
 func (s source[T]) ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error) {

@@ -4,6 +4,7 @@ package meta_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/schema"
+	"go.laravel.com/search"
 	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
@@ -207,4 +209,19 @@ func TestTheFrameworkReturnsToThePageUnderOurKey(t *testing.T) {
 	}))
 
 	client.WithoutRedirects().Get("/kept").AssertRedirect("/there")
+}
+
+func TestAnUnlistedModelIsToldApartByTheFrameworksWords(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, nil)
+
+	_, err := search.Query[testapp.Category]("").Keys(client.Context())
+
+	if !meta.NotSearchable(err) {
+		t.Errorf("got %v", err)
+	}
+	if meta.NotSearchable(errors.New("the service is down")) || meta.NotSearchable(nil) {
+		t.Error("another failure reads as an unlisted model")
+	}
 }

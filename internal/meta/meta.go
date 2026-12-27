@@ -21,6 +21,12 @@ import (
 // framework keeps to itself.
 const IntendedKey = "url.intended"
 
+// NotSearchable reports a model that laravel.Options.Searchable doesn't list.
+// The framework has no error value for it.
+func NotSearchable(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "isn't searchable")
+}
+
 // Model is shared between callers; don't change it.
 type Model struct {
 	Type      reflect.Type

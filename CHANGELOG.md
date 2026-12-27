@@ -6,6 +6,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
+- Search with Meilisearch or Typesense for a resource with `Meta.EngineSearch`: typo-tolerant, best match first, always within the policy's scope, and the database's search when the service is down. `wheelhouse:doctor` checks the setup. See `docs/search.md`.
+- `Meta.NoGlobalSearch`, for the command palette that is coming.
 - Saved views: a list's tab, filters, search, order and page size, kept under a name for one person. A Columns button shows and hides columns, and `HiddenByDefault` starts one hidden. See `docs/resources.md`.
 - Filters and tabs for lists: filters derived from a table's columns or written with `filter`, tabs with `Tabs`, a count for each tab and a search for relationship filters. The panel shows a Filters button, chips for what is applied and the tabs, and keeps them in the list's address. See `docs/resources.md`.
 - `Tab` and `Filter` on `wheelhousetest`'s resources. The kit also fails a test that sends a value the form would ignore, or names a resource the panel doesn't have.

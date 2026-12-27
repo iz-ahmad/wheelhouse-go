@@ -52,6 +52,24 @@ func migrations() []db.Migration {
 			)
 		},
 	}, {
+		Name: "2026_12_27_000000_create_key_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "handles", func(t *schema.Blueprint) {
+					id := t.String("id").Primary()
+					// MySQL and MariaDB compare keys without case by default.
+					if dialect := db.From(ctx).Dialect(); dialect == db.MySQL || dialect == db.MariaDB {
+						id.Collation("utf8mb4_bin")
+					}
+					t.String("name")
+				}),
+				schema.Create(ctx, "devices", func(t *schema.Blueprint) {
+					t.UUID("id").Primary()
+					t.String("name")
+				}),
+			)
+		},
+	}, {
 		Name: "2026_12_24_000000_create_store_tables",
 		Run: func(ctx context.Context) error {
 			return errors.Join(
