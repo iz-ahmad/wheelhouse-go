@@ -71,8 +71,8 @@ test('the palette moves in and out', async ({ page }) => {
   const button = page.getByRole('banner').getByRole('button', { name: 'Search' })
   const palette = page.getByRole('dialog', { name: 'Search pages and records' })
   await button.click()
-  await expect(palette).toBeVisible()
-  await settled(page)
+  // Closed before it has faded in at all, it would have nothing to fade out.
+  await expect(palette).toHaveCSS('opacity', '1')
   const times = async () => (await moves(page)).filter((move) => move === 'dialog opacity').length
   await expect.poll(times).toBeGreaterThan(0)
   const before = await times()
