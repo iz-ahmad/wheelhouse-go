@@ -65,6 +65,11 @@ func (s *Screen) OfferedActions(ctx context.Context, record any) ([]string, erro
 	return offered, nil
 }
 
+// MayRunPage asks whether the user may run a page action.
+func (s *Screen) MayRunPage(ctx context.Context, a Action) error {
+	return s.may(ctx, a, nil)
+}
+
 // PageActions are the page actions the user may run.
 func (s *Screen) PageActions(ctx context.Context) ([]Action, error) {
 	var out []Action

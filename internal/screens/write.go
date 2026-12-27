@@ -446,14 +446,23 @@ func (s *Screen) keyed(ctx context.Context, key string) ([]Option, bool, error) 
 // Options are the records a relationship's picker offers, and whether there
 // are more.
 func (s *Screen) Options(ctx context.Context, name, search string) ([]Option, bool, error) {
+	return picks(ctx, s.Form, name, search)
+}
+
+// ActionOptions is Options for a field of an action's form.
+func (s *Screen) ActionOptions(ctx context.Context, a Action, name, search string) ([]Option, bool, error) {
+	return picks(ctx, a.Form, name, search)
+}
+
+func picks(ctx context.Context, form *Form, name, search string) ([]Option, bool, error) {
 	at := -1
-	if s.Form != nil {
-		at = slices.IndexFunc(s.Form.Fields, func(f Field) bool { return f.Name == name && f.Relation != nil })
+	if form != nil {
+		at = slices.IndexFunc(form.Fields, func(f Field) bool { return f.Name == name && f.Relation != nil })
 	}
 	if at < 0 {
 		return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
 	}
-	f := s.Form.Fields[at]
+	f := form.Fields[at]
 
 	return offer(ctx, f.Related, f.Relation, search)
 }
