@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -14,10 +15,12 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/action"
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/filter"
@@ -83,6 +86,33 @@ func (Products) Tabs() []tab.Tab {
 	return []tab.Tab{tab.All(), tab.Where("stocked", func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
 		return q.Where("stock", ">", 0)
 	})}
+}
+
+func (Products) Actions() []action.Action {
+	return []action.Action{
+		action.Each("publish", func(ctx context.Context, p *testapp.Product, _ action.Input) (action.Result, error) {
+			switch p.Name {
+			case "held":
+				return action.Result{}, action.Refuse("It is held back.")
+			case "broken":
+				return action.Result{}, errors.New("the mail server is gone")
+			}
+
+			return action.Result{}, model.Update(ctx, p, db.Values{"status": testapp.Live})
+		}).When(func(p *testapp.Product) bool { return p.Status == testapp.Draft }),
+		action.Each("restock", func(ctx context.Context, p *testapp.Product, in action.Input) (action.Result, error) {
+			quantity, err := in.Get[int64]("quantity")
+			if err != nil {
+				return action.Result{}, err
+			}
+
+			return action.Result{}, model.Update(ctx, p, db.Values{"stock": p.Stock + quantity})
+		}).Single().Form(field.Number("quantity").Required().Min(1)).
+			Can(func(*testapp.Product) auth.Ability[testapp.User] { return admins() }),
+		action.Page("recount", func(context.Context, action.Input) (action.Result, error) {
+			return action.Result{}, nil
+		}).Can(admins),
+	}
 }
 
 func staff() auth.Ability[testapp.User] {
@@ -499,4 +529,100 @@ func TestAFilteredListAndATab(t *testing.T) {
 	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
 		p.Resource("products").Filter("status", "live").AssertSees(none.ID)
 	}, "doesn't list record")
+}
+
+func (a app) product(t *testing.T, name string, status testapp.Status) int64 {
+	t.Helper()
+
+	product := testapp.Product{Name: name, Status: status, Price: testapp.Money{Amount: 1, Currency: "EUR"}}
+	if err := model.Create(a.client.Context(), &product); err != nil {
+		t.Fatal(err)
+	}
+
+	return product.ID
+}
+
+func (a app) read(t *testing.T, id int64) testapp.Product {
+	t.Helper()
+
+	product, err := model.Query[testapp.Product]().Find(a.client.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return product
+}
+
+func TestRunningAnAction(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	id := a.product(t, "Lamp", testapp.Draft)
+	admin := wheelhousetest.As(t, a.client, a.admin).Resource("products")
+	member := wheelhousetest.As(t, a.client, a.member).Resource("products")
+
+	admin.AssertActions(id, "publish", "restock")
+	member.AssertActions(id, "publish")
+	admin.Act("restock", id, wheelhousetest.Values{"quantity": 3}).AssertOK()
+	admin.Act("restock", id, wheelhousetest.Values{"quantity": 0}).AssertInvalid("quantity")
+	member.Act("restock", id, wheelhousetest.Values{"quantity": 3}).AssertForbidden()
+	admin.Act("publish", id, nil).AssertOK()
+	admin.Act("publish", id, nil).AssertUnprocessable()
+	admin.Start("recount", nil).AssertOK()
+	member.Start("recount", nil).AssertForbidden()
+	if got := a.read(t, id); got.Stock != 3 || got.Status != testapp.Live {
+		t.Errorf("got %+v", got)
+	}
+
+	for says, check := range map[string]func(*wheelhousetest.Resource){
+		`did you mean "publish"`:  func(r *wheelhousetest.Resource) { r.Act("publsh", id, nil) },
+		`did you mean "recount"`:  func(r *wheelhousetest.Resource) { r.Start("recont", nil) },
+		"no action":               func(r *wheelhousetest.Resource) { r.Start("publish", nil) },
+		`did you mean "quantity"`: func(r *wheelhousetest.Resource) { r.Act("restock", id, wheelhousetest.Values{"quantty": 1}) },
+		"takes no inputs":         func(r *wheelhousetest.Resource) { r.Act("publish", id, wheelhousetest.Values{"quantity": 1}) },
+		"offers":                  func(r *wheelhousetest.Resource) { r.AssertActions(id, "publish") },
+		`did you mean "restock"`:  func(r *wheelhousetest.Resource) { r.AssertActions(id, "restok") },
+	} {
+		fails(t, a, a.admin, func(p *wheelhousetest.Panel) { check(p.Resource("products")) }, says)
+	}
+}
+
+func TestRunningOnMany(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	var drafts []any
+	for range 130 {
+		drafts = append(drafts, a.product(t, "d", testapp.Draft))
+	}
+	live, held := a.product(t, "l", testapp.Live), a.product(t, "held", testapp.Draft)
+	products := wheelhousetest.As(t, a.client, a.admin).Resource("products")
+
+	products.ActOn("publish", append(drafts, live, held, 999999), nil).
+		AssertDone(130).AssertSkipped(2).AssertRefused(held)
+
+	again := a.product(t, "d2", testapp.Draft)
+	a.product(t, "d3", testapp.Draft)
+	products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(2).AssertSkipped(0).AssertRefused(held)
+	if a.read(t, again).Status != testapp.Live {
+		t.Error("it wasn't published")
+	}
+	products.Filter("status", "out_of_stock").ActOnAll("publish", nil).AssertDone(0)
+	products.ActOn("delete", []any{live}, nil).AssertDone(1)
+	products.AssertDoesNotSee(live)
+
+	a.product(t, "broken", testapp.Draft)
+	for says, check := range map[string]func(*wheelhousetest.Resource){
+		"done on 5":      func(r *wheelhousetest.Resource) { r.ActOn("publish", []any{held}, nil).AssertDone(5) },
+		"skipped 0":      func(r *wheelhousetest.Resource) { r.ActOn("publish", []any{held}, nil).AssertSkipped(3) },
+		"wasn't refused": func(r *wheelhousetest.Resource) { r.ActOn("publish", []any{held}, nil).AssertRefused(again) },
+		"status 422": func(r *wheelhousetest.Resource) {
+			r.ActOn("restock", []any{held}, wheelhousetest.Values{"quantity": 1})
+		},
+		"stopped":          func(r *wheelhousetest.Resource) { r.Filter("status", "draft").ActOnAll("publish", nil) },
+		`has no tab "no"`:  func(r *wheelhousetest.Resource) { r.Tab("no").ActOnAll("publish", nil) },
+		"left out the fil": func(r *wheelhousetest.Resource) { r.Filter("nope", "1").ActOnAll("publish", nil) },
+	} {
+		fails(t, a, a.admin, func(p *wheelhousetest.Panel) { check(p.Resource("products")) }, says)
+	}
 }
