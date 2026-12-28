@@ -100,7 +100,7 @@ m.Web.Append(auth.Session[models.User]{RememberFor: 30 * 24 * time.Hour})
 
 ## Keeping someone out
 
-Who can sign in is your application's user provider. To shut out suspended accounts, replace the queries of `auth.ModelUsers`, as the framework's authentication guide shows:
+Who can sign in is your application's user provider. To shut out suspended accounts, replace the queries of `auth.ModelUsers`, as the framework's authentication guide shows. Your model needs a `SuspendedAt *time.Time` field besides the column, or the query is refused:
 
 ```go
 type Users struct{ auth.ModelUsers[models.User] }
