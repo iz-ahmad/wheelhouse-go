@@ -5,6 +5,7 @@ import { type MouseEvent, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { ApiError } from '../api/client'
 import { type NavigationItem, useSearch } from '../api/queries'
+import { inSentence } from '../form/words'
 import { longestSearch } from '../list/listState'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
@@ -12,7 +13,7 @@ import { backdropClass } from '../ui/Confirm'
 import { Icon } from '../ui/Icon'
 import { useArrived } from '../ui/motion'
 import { useSettled } from '../ui/useSettled'
-import { inMenuOrder, matchingPages } from './pages'
+import { inMenuOrder, matchingActions, matchingPages } from './pages'
 import { samePath } from './path'
 import { isUnsaved } from './unsaved'
 
@@ -23,6 +24,8 @@ interface Entry {
   detail?: string
   /** A resource's icon, or none for the way to the rest of a list. */
   icon?: string
+  /** The page action for the list to ask about or run. */
+  run?: string | undefined
 }
 
 interface Group {
@@ -35,9 +38,10 @@ interface Props {
   open: boolean
   onClose: () => void
   items: NavigationItem[]
+  locale: string
 }
 
-export default function Palette({ open, onClose, items }: Props) {
+export default function Palette({ open, onClose, items, locale }: Props) {
   const arrived = useArrived()
   const [location] = useLocation()
   const [text, setText] = useState('')
@@ -61,6 +65,22 @@ export default function Palette({ open, onClose, items }: Props) {
         id: 'pages',
         label: m('pages'),
         items: pages.map((page) => ({ id: page.slug, to: `/${page.slug}`, title: page.label, icon: page.icon })),
+      })
+    }
+    const doing = matchingActions(items, query, (item) => m('newOne', { name: inSentence(item.singular, locale) }))
+    if (doing.length > 0) {
+      out.push({
+        id: 'actions',
+        label: m('actions'),
+        items: doing.map((one) => ({
+          id: `${one.slug}!${one.action ?? ''}`,
+          to: one.action === undefined ? `/${one.slug}/new` : `/${one.slug}`,
+          title: one.label,
+          // "New product" says which already.
+          detail: one.action === undefined ? undefined : one.resource,
+          icon: one.icon,
+          run: one.action,
+        })),
       })
     }
     const order = inMenuOrder(items).map((item) => item.slug)
@@ -87,7 +107,7 @@ export default function Palette({ open, onClose, items }: Props) {
     }
 
     return out
-  }, [items, query, answer])
+  }, [items, locale, query, answer])
 
   const found = groups.reduce((sum, group) => sum + group.items.filter((item) => item.icon !== undefined).length, 0)
   const missing = answer?.missing ?? []
@@ -99,11 +119,12 @@ export default function Palette({ open, onClose, items }: Props) {
 
     return found === 0 ? m('nothingFound') : ''
   }
-  const choose = (event: MouseEvent, to: string) => {
+  const choose = (event: MouseEvent, { to, run }: Entry) => {
     // A new tab leaves this page, and the palette, as they are.
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
     // A form that asks before leaving gets the focus back if the answer is no.
-    navigated.current = !isUnsaved() && !samePath(to.split('?')[0] ?? to, location)
+    // An action's question takes the focus too, even on the page that is open.
+    navigated.current = !isUnsaved() && (run !== undefined || !samePath(to.split('?')[0] ?? to, location))
     onClose()
   }
 
@@ -166,7 +187,13 @@ export default function Palette({ open, onClose, items }: Props) {
                         key={entry.id}
                         value={entry}
                         className="menu-item min-h-10 scroll-my-2"
-                        render={<Link href={entry.to} onClick={(event: MouseEvent) => choose(event, entry.to)} />}
+                        render={
+                          <Link
+                            href={entry.to}
+                            state={entry.run === undefined ? undefined : { action: entry.run }}
+                            onClick={(event: MouseEvent) => choose(event, entry)}
+                          />
+                        }
                       >
                         {entry.icon === undefined ? (
                           <ArrowRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted rtl:-scale-x-100" />

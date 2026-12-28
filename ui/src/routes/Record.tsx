@@ -2,8 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Trash2Icon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
+import { ActionButtons } from '../actions/ActionButtons'
+import { useAction } from '../actions/useAction'
 import { ApiError } from '../api/client'
-import { type NavigationItem, useCheck, useDelete, useFormSchema, useRecord, useSave } from '../api/queries'
+import { type NavigationItem, useCheck, useDelete, useFormSchema, useRecord, useResource, useSave } from '../api/queries'
 import { browserStorage, removeDraft } from '../form/draft'
 import { FormView, recordBase } from '../form/FormView'
 import { ReadView } from '../form/ReadView'
@@ -39,6 +41,17 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const queries = useQueryClient()
   const remove = useDelete(slug, recordKey)
   const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
+  const resource = useResource(slug)
+  const actions = useAction(slug, {
+    unsaved: () => dirty,
+    // By hand, since a changed form keeps the record from refetching.
+    reread: async () => {
+      const { data, error } = await record.refetch()
+      if (error instanceof ApiError && error.status === 404) return 'gone'
+
+      return data && !data.can_update ? 'locked' : undefined
+    },
+  })
   // Undefined until first asked for, so that closing can hand focus back.
   const [asking, setAsking] = useState<boolean>()
   const closed = useRef<() => void>(undefined)
@@ -50,11 +63,13 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const label = items.find((item) => item.slug === slug)?.label ?? slug
   // Named only once its heading is on the page to take focus.
   const loaded = record.data && form.data ? record.data.title : undefined
-  const title = status === 404 ? undefined : status === 403 ? m('denied', { name: label }) : loaded
+  // What was typed, or an action still at work, keeps a vanished record's page up.
+  const gone = status === 404 && !dirty && !actions.busy
+  const title = gone ? undefined : status === 403 ? m('denied', { name: label }) : loaded
   const heading = useHeading(title)
   useCrumb(status === 403 ? undefined : title)
 
-  if (status === 404) {
+  if (gone) {
     return <NotFound />
   }
   if (status === 403) {
@@ -103,32 +118,42 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
     queries.removeQueries({ queryKey: ['record', slug, recordKey] })
   }
 
+  const offered = resource.data?.actions.filter((action) => record.data.actions.includes(action.name)) ?? []
+
   return (
     <div className="flex max-w-5xl flex-col gap-5">
       <div className="flex min-h-9 flex-wrap items-center gap-3">
         <h1 ref={heading} tabIndex={-1} className="title min-w-0 grow">
           {record.data.title}
         </h1>
-        {record.data.can_delete && (
-          <button
-            type="button"
-            className={`${buttonClass()} text-danger`}
-            onPointerEnter={() => void fetchConfirm()}
-            onFocus={() => void fetchConfirm()}
-            onClick={() => {
-              remove.reset()
-              setAsking(true)
-              void fetchConfirm().then((arrived) => arrived || setAsking(undefined))
-            }}
-          >
-            <Trash2Icon aria-hidden="true" className="size-4" />
-            {m('delete')}
-          </button>
-        )}
+        {/* On a phone, a title's length mustn't decide where two buttons sit. */}
+        <div className={`flex flex-wrap items-center gap-3 ${offered.length > 0 ? 'max-sm:basis-full' : ''}`}>
+          <ActionButtons
+            actions={offered}
+            busy={actions.busy}
+            onPick={(action, from) => actions.start(action, { kind: 'record', key: recordKey, title: record.data.title }, () => from)}
+          />
+          {record.data.can_delete && (
+            <button
+              type="button"
+              className={`${buttonClass()} text-danger`}
+              onPointerEnter={() => void fetchConfirm()}
+              onFocus={() => void fetchConfirm()}
+              onClick={() => {
+                remove.reset()
+                setAsking(true)
+                void fetchConfirm().then((arrived) => arrived || setAsking(undefined))
+              }}
+            >
+              <Trash2Icon aria-hidden="true" className="size-4" />
+              {m('delete')}
+            </button>
+          )}
+        </div>
       </div>
       {form.data.fields.length === 0 ? (
         <State kind="empty" title={m('noForm')} />
-      ) : record.data.can_update ? (
+      ) : record.data.can_update || dirty ? (
         <FormView
           slug={slug}
           draftKey={draftKey}
@@ -148,6 +173,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
       ) : (
         <ReadView form={form.data} record={record.data} locale={locale} />
       )}
+      {actions.dialog}
       {asking !== undefined && Confirm && (
         <Confirm
           open={asking}

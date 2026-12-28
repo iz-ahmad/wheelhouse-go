@@ -34,6 +34,8 @@ type Answered<T, Status extends number> = T extends { responses: infer Responses
   : never
 // A route with nothing to say answers 204.
 type Saved<T> = [Answered<T, 200>] extends [never] ? void : Answered<T, 200>
+// A new record answers 201, and an action 200.
+type Posted<T> = Answered<T, 200> | Answered<T, 201>
 type BodyOf<T> = T extends { requestBody?: infer Body } ? Json<NonNullable<Body>> : never
 type ParamsOf<T> = T extends { parameters: { path?: infer Params } } ? Params : never
 export type QueryOf<P extends GetPath> = paths[P] extends { get: { parameters: { query?: infer Query } } } ? Query : never
@@ -53,7 +55,7 @@ export interface SendOptions<T> {
 
 export interface Api {
   get<P extends GetPath>(path: P, options?: GetOptions<P>): Promise<Answered<Operation<P, 'get'>, 200>>
-  post<P extends PostPath>(path: P, body: BodyOf<Operation<P, 'post'>>, options?: SendOptions<Operation<P, 'post'>>): Promise<Answered<Operation<P, 'post'>, 201>>
+  post<P extends PostPath>(path: P, body: BodyOf<Operation<P, 'post'>>, options?: SendOptions<Operation<P, 'post'>>): Promise<Posted<Operation<P, 'post'>>>
   put<P extends PutPath>(path: P, body: BodyOf<Operation<P, 'put'>>, options?: SendOptions<Operation<P, 'put'>>): Promise<Saved<Operation<P, 'put'>>>
   delete<P extends DeletePath>(path: P, options?: SendOptions<Operation<P, 'delete'>>): Promise<void>
 }

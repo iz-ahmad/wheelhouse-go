@@ -1,4 +1,7 @@
 {
+  "actionFailed": "{action}: {message}",
+  "actions": "Actions",
+  "actionsFor": "Actions for {name}",
   "amountFrom": "at least {from}",
   "amountUntil": "at most {to}",
   "any": "Any",
@@ -9,6 +12,7 @@
   "between": "{from} – {to}",
   "breadcrumb": "Breadcrumb",
   "cancel": "Cancel",
+  "cantSave": "Your unsaved changes can’t be saved.",
   "checkForm": "Check the form",
   "chooseFor": "Choose {name}",
   "clear": "Clear",
@@ -76,6 +80,7 @@
   "noOptions": "No matches",
   "noSettings": "The page has no panel settings. Reload it.",
   "nothingFound": "Nothing found",
+  "nothingToDo": "Nothing to do here",
   "noViews": "No saved views yet.",
   "noneOnTab": "Nothing in {name} under “{tab}”",
   "noneYet": "Nothing in {name} yet",
@@ -150,6 +155,7 @@
   "views": "Views",
   "viewsFailed": "Saved views couldn’t be loaded.",
   "viewsNamed": "Views: {name}",
+  "working": "{action}: working…",
   "writeNumber": "Write a number such as {example}.",
   "yes": "Yes",
   "yours": "Yours"

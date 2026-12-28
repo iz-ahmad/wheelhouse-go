@@ -595,6 +595,8 @@ export interface components {
             /** @description Whether a selection may be deleted. */
             bulk_delete: boolean;
             can_create: boolean;
+            /** @description Whether records may be deleted; the record says which. */
+            can_delete: boolean;
             /** @description Whether a title may link to its record. */
             can_view: boolean;
             columns: components["schemas"]["ApiColumn"][];

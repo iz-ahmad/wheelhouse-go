@@ -1,5 +1,6 @@
 import { ChevronsUpDownIcon } from 'lucide-react'
 import { type ComponentProps, type Ref, useState } from 'react'
+import type { OptionSource } from '../../api/queries'
 import { m } from '../../messages'
 import { useKeptFocus, useOnDemand } from '../../shell/onDemand'
 import { common, type ControlProps, inputClass } from './control'
@@ -32,11 +33,12 @@ type Props = ControlProps & {
   /** What is known of the chosen record: from the record, or from picking it. */
   related: Related | undefined
   onPick: (option: Option | null) => void
+  source?: OptionSource | undefined
 }
 
 /** A relationship's button, which stands in for the picker until its script is here. */
 export function BelongsTo(props: Props) {
-  const { field, id, slug, values, related, onPick } = props
+  const { field, id, slug, values, related, onPick, source } = props
   const value = values[field.name] ?? null
   const [wanted, setWanted] = useState(false)
   const [Picker, fetch] = useOnDemand(load)
@@ -65,6 +67,7 @@ export function BelongsTo(props: Props) {
     return (
       <Picker
         slug={slug}
+        source={source}
         field={field}
         value={value === null ? null : { value, label: text() }}
         trigger={trigger}

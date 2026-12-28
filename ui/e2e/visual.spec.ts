@@ -58,6 +58,23 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
       await expect(page.getByRole('option', { name: 'See all in Products' })).toBeVisible()
     },
   ],
+  [
+    'row-menu',
+    '/products',
+    async (page) => {
+      await page.getByRole('button', { name: 'Actions for Jute rug' }).click()
+      await expect(page.getByRole('menuitem', { name: 'Publish' })).toBeVisible()
+    },
+  ],
+  [
+    'action',
+    '/products/4',
+    async (page) => {
+      await page.getByRole('button', { name: 'Actions', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Move to category' }).click()
+      await expect(page.getByRole('alertdialog').getByRole('combobox', { name: /^Category/ })).toBeVisible()
+    },
+  ],
   ['sign-in', '/login', async (page) => expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()],
 ]
 

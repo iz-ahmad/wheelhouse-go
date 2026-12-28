@@ -16,7 +16,11 @@ export type FormSchema = components['schemas']['ApiForm']
 export type FormField = components['schemas']['ApiFormField']
 export type FormNode = components['schemas']['ApiFormNode']
 export type RecordDetail = components['schemas']['ApiRecordDetail']
+export type ApiAction = components['schemas']['ApiAction']
+export type ActionResult = components['schemas']['ApiActionResult']
 type Inputs = components['schemas']['ApiInputs']
+/** Where a picker's records come from: a form, a filter or an action's form. */
+export type OptionSource = 'options' | 'filters' | { action: string }
 
 export function createQueryClient(onSessionEnd: () => void): QueryClient {
   const onError = (error: Error) => {
@@ -227,6 +231,31 @@ export function useDelete(slug: string, key: string) {
   })
 }
 
+export function useActionForm(slug: string, action: string, enabled: boolean) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['actionForm', slug, action],
+    enabled,
+    queryFn: ({ signal }) => api.get('/resources/{resource}/actions/{action}/form', { params: { resource: slug, action }, signal }),
+  })
+}
+
+/** Runs an action on the record with this key, or on none. */
+export function useRunAction(slug: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ action, key, values }: { action: string; key?: string | undefined; values: Inputs }) =>
+      key === undefined
+        ? api.post('/resources/{resource}/actions/{action}', values, { params: { resource: slug, action } })
+        : api.post('/resources/{resource}/records/{key}/actions/{action}', values, { params: { resource: slug, key, action } }),
+    // A refused one too: what is on screen may be out of date.
+    onSettled: () => changed(queries),
+  })
+}
+
 /** Checks the named input against the server's rules, writing nothing. */
 export function useCheck(slug: string, key?: string) {
   const api = useApi()
@@ -242,7 +271,7 @@ export function useCheck(slug: string, key?: string) {
 }
 
 /** What a form's picker, or a filter's, offers. */
-export function useOptions(slug: string, name: string, search: string, enabled: boolean, source: 'options' | 'filters' = 'options') {
+export function useOptions(slug: string, name: string, search: string, enabled: boolean, source: OptionSource = 'options') {
   const api = useApi()
 
   return useQuery({
@@ -252,9 +281,17 @@ export function useOptions(slug: string, name: string, search: string, enabled: 
     queryFn: ({ signal }) => {
       const query = search === '' ? {} : { search }
 
-      return source === 'filters'
-        ? api.get('/resources/{resource}/filters/{filter}/options', { params: { resource: slug, filter: name }, query, signal })
-        : api.get('/resources/{resource}/options/{field}', { params: { resource: slug, field: name }, query, signal })
+      if (source === 'filters') {
+        return api.get('/resources/{resource}/filters/{filter}/options', { params: { resource: slug, filter: name }, query, signal })
+      }
+
+      return source === 'options'
+        ? api.get('/resources/{resource}/options/{field}', { params: { resource: slug, field: name }, query, signal })
+        : api.get('/resources/{resource}/actions/{action}/options/{field}', {
+            params: { resource: slug, action: source.action, field: name },
+            query,
+            signal,
+          })
     },
     placeholderData: keepPreviousData,
   })

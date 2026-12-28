@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError } from '../api/client'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
@@ -76,11 +77,14 @@ export function SessionLost({ whoami, user, page, signIn, onResume }: Props) {
     }
   }, [])
 
-  return (
+  // In the body: an open popup hides the panel's root from screen readers.
+  return createPortal(
     <dialog
       ref={dialog}
       aria-labelledby={title}
       onCancel={(event) => event.preventDefault()}
+      // A popup underneath would take Escape, and lose what it holds.
+      onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
       // A second Escape closes a dialog whatever it says.
       onClose={show}
       className="appear m-0 h-dvh max-h-none w-screen max-w-none bg-tint p-4 text-ink"
@@ -100,7 +104,8 @@ export function SessionLost({ whoami, user, page, signIn, onResume }: Props) {
           {m('continue')}
         </button>
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }
 

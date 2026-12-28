@@ -1,43 +1,50 @@
 // Whether a form holds changes that leaving would lose. This module is loaded
 // before the router renders, so its Back listener runs before the router's.
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { AroundNavHandler } from 'wouter'
 import { samePath } from './path'
 
-let unsaved = false
+// One for each part that holds changes: a form, and a dialog over it.
+const holders = new Set<{ keep: (() => boolean) | undefined }>()
 let address = ''
 let ask: ((leave: () => void, kept: boolean) => void) | undefined
-// Stores the form's draft, and answers whether there now is one.
-let keep: (() => boolean) | undefined
 
-export const isUnsaved = () => unsaved
+export const isUnsaved = () => holders.size > 0
 
-/** Lets the reader go: what the form held is saved, deleted or given up. */
-export const release = () => {
-  unsaved = false
-}
+/** Lets the reader go: what was held is saved, deleted or given up. */
+export const release = () => holders.clear()
 
-export function useUnsaved(dirty: boolean, draft?: () => boolean): void {
+/**
+ * draft stores what is held, and answers whether there now is a draft. The
+ * answer lets go at once, ahead of the next render.
+ */
+export function useUnsaved(dirty: boolean, draft?: () => boolean): () => void {
+  const held = useRef<{ keep: (() => boolean) | undefined }>(undefined)
   useEffect(() => {
     if (!dirty) {
       return
     }
-    unsaved = true
+    const mine = { keep: draft }
+    held.current = mine
+    holders.add(mine)
     address = window.location.href
-    keep = draft
 
     return () => {
-      release()
-      keep = undefined
+      holders.delete(mine)
     }
   }, [dirty, draft])
+
+  return useCallback(() => {
+    if (held.current) holders.delete(held.current)
+  }, [])
 }
 
-const asks = (leave: () => void) => ask?.(leave, keep?.() ?? false)
+const keep = () => [...holders].map((one) => one.keep?.() ?? false).includes(true)
+const asks = (leave: () => void) => ask?.(leave, keep())
 
 /** Runs leave, asking first when that would lose what a form holds. */
 export function leaving(leave: () => void): void {
-  if (!unsaved || !ask) {
+  if (!isUnsaved() || !ask) {
     leave()
 
     return
@@ -64,7 +71,7 @@ export const guardNavigation: AroundNavHandler = (navigate, to, options) => {
 }
 
 window.addEventListener('beforeunload', (event) => {
-  if (unsaved) {
+  if (isUnsaved()) {
     event.preventDefault()
   }
 })
@@ -72,7 +79,7 @@ window.addEventListener('beforeunload', (event) => {
 window.addEventListener(
   'popstate',
   (event) => {
-    if (!unsaved || !ask) {
+    if (!isUnsaved() || !ask) {
       return
     }
     // Back has happened by now: the form's address goes back before asking.

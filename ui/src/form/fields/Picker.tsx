@@ -1,7 +1,7 @@
 import { Combobox } from '@base-ui/react/combobox'
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react'
 import { ApiError } from '../../api/client'
-import { type FormField, useOptions } from '../../api/queries'
+import { type FormField, type OptionSource, useOptions } from '../../api/queries'
 import { longestSearch } from '../../list/listState'
 import { m } from '../../messages'
 import { useArrived } from '../../ui/motion'
@@ -11,8 +11,7 @@ import type { Option } from './BelongsTo'
 interface Props {
   slug: string
   field: Pick<FormField, 'name' | 'label' | 'required'>
-  /** A filter's records come from their own place. */
-  source?: 'options' | 'filters'
+  source?: OptionSource | undefined
   value: Option | null
   trigger: ComponentProps<'button'>
   face: ReactNode
@@ -60,7 +59,7 @@ export default function Picker({ slug, field, source, value, trigger, face, trig
         {face}
       </Combobox.Trigger>
       <Combobox.Portal>
-        <Combobox.Positioner align="start" sideOffset={4} className="z-20">
+        <Combobox.Positioner align="start" sideOffset={4} className="z-30">
           <Combobox.Popup
             aria-label={field.label}
             className="menu pop flex w-(--anchor-width) max-w-[calc(100vw-1rem)] min-w-56 flex-col"

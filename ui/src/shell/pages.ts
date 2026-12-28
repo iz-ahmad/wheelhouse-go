@@ -28,3 +28,33 @@ export function matchingPages(items: NavigationItem[], text: string): Navigation
 
   return [...starts, ...holds]
 }
+
+export interface FoundAction {
+  slug: string
+  label: string
+  resource: string
+  icon: string
+  /** None opens the form for a new record. */
+  action?: string
+}
+
+/** New records and page actions whose label or resource holds the text, those starting with it first. */
+export function matchingActions(items: NavigationItem[], text: string, create: (item: NavigationItem) => string): FoundAction[] {
+  const wanted = plain(text.trim())
+  // With nothing typed the palette lists pages, and stays short.
+  if (wanted === '') {
+    return []
+  }
+  const all = inMenuOrder(items).flatMap((item): FoundAction[] => {
+    const about = { slug: item.slug, resource: item.label, icon: item.icon }
+
+    return [
+      ...(item.can_create ? [{ ...about, label: create(item) }] : []),
+      ...item.actions.map((action) => ({ ...about, label: action.label, action: action.name })),
+    ]
+  })
+  const starts = all.filter((one) => plain(one.label).startsWith(wanted))
+  const holds = all.filter((one) => !starts.includes(one) && [one.label, one.resource].some((said) => plain(said).includes(wanted)))
+
+  return [...starts, ...holds]
+}

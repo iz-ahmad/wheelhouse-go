@@ -83,8 +83,8 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   const [Conflict, fetchConflict] = useOnDemand(loadConflict)
   const notice = useNotice()
   const dirty = isDirty(state)
-
   const together = form.fields.flatMap((field) => (field.currency_input ? [[field.name, field.currency_input]] : []))
+
   const draft = useDraft({
     draftKey,
     state,
@@ -96,11 +96,18 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   useUnsaved(dirty, draft.keep)
   useEffect(() => onDirty?.(dirty), [dirty, onDirty])
 
-  // A clean form follows the record. A changed one finds out when it saves.
+  // A clean form follows the record. A changed one takes what doesn't collide,
+  // such as what an action changed, and otherwise finds out when it saves.
   if (record && record.version !== seen) {
     setSeen(record.version)
+    const theirs = recordBase(record)
     if (!isDirty(state)) {
-      dispatch({ type: 'saved', ...recordBase(record) })
+      dispatch({ type: 'saved', ...theirs })
+    } else if (!busy) {
+      const merged = merge(state.base, state.values, theirs.values, together)
+      if (merged.conflicts.length === 0) {
+        dispatch({ type: 'merged', theirs, values: merged.values })
+      }
     }
   }
 

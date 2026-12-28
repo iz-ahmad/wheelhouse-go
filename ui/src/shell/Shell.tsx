@@ -147,7 +147,7 @@ export function Shell({ config, meta, retried }: Props) {
             </main>
           </div>
         </div>
-        {Palette && <Palette open={palette} onClose={() => setPalette(false)} items={meta.navigation} />}
+        {Palette && <Palette open={palette} onClose={() => setPalette(false)} items={meta.navigation} locale={meta.locale} />}
         {Drawer && (
           <Drawer
             open={drawer}
