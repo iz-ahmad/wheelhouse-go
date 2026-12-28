@@ -350,6 +350,21 @@ test('a click in an editor doesn’t open the record', async ({ page, ownServer 
   await expect(page.getByRole('checkbox', { name: 'Select Jute rug' })).not.toBeChecked()
 })
 
+test('an editor in the last column of a phone stays inside the scroll area', async ({ page, ownServer }) => {
+  await page.setViewportSize({ width: 360, height: 720 })
+  await open(page, ownServer)
+
+  for (const dir of ['ltr', 'rtl']) {
+    await page.evaluate((to) => (document.documentElement.dir = to), dir)
+    await cell(page, 'Stock', '39').click()
+    await expect(input(page, 'Stock')).toBeFocused()
+    const [area, box] = await Promise.all([page.getByRole('region', { name: 'Products' }).boundingBox(), input(page, 'Stock').boundingBox()])
+    expect(box!.x, dir).toBeGreaterThanOrEqual(area!.x)
+    expect(box!.x + box!.width, dir).toBeLessThanOrEqual(area!.x + area!.width)
+    await input(page, 'Stock').press('Escape')
+  }
+})
+
 test('an editable title is still the way to its record', async ({ page, ownServer }) => {
   await open(page, ownServer)
 
