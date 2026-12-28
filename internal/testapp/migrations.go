@@ -157,5 +157,26 @@ func migrations() []db.Migration {
 				}),
 			)
 		},
+	}, {
+		Name: "2026_12_29_000000_create_trash_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "folders", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.Timestamps()
+					t.Timestamp("deleted_at").Nullable()
+				}),
+				schema.Create(ctx, "notes", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("title").Unique()
+					t.BigInteger("folder_id").Nullable()
+					t.Text("body").Nullable()
+					t.BigInteger("rank")
+					t.Timestamps()
+					t.Timestamp("deleted_at").Nullable()
+				}),
+			)
+		},
 	}}
 }
