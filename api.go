@@ -203,7 +203,7 @@ func (p *Panel[U]) totals(r *web.Request) *web.Response {
 			for _, v := range total.Values {
 				values = append(values, api.TotalValue{Value: v.Value, Currency: v.Currency, Decimals: v.Decimals})
 			}
-			out.Data[column] = append(out.Data[column], api.Total{Of: total.Of, Values: values, More: total.More})
+			out.Data[column] = append(out.Data[column], api.Total{Of: total.Of, Kind: string(total.Kind), Values: values, More: total.More})
 		}
 	}
 

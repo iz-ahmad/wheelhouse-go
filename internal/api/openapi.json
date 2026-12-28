@@ -1158,6 +1158,20 @@
       },
       "ApiTotal": {
         "properties": {
+          "kind": {
+            "description": "How the values are written: the column's kind, or number for a count.",
+            "enum": [
+              "number",
+              "decimal",
+              "money",
+              "date",
+              "datetime",
+              "text",
+              "badge",
+              "boolean"
+            ],
+            "type": "string"
+          },
           "more": {
             "description": "Some currencies were left out.",
             "type": "boolean"
@@ -1182,6 +1196,7 @@
         },
         "required": [
           "of",
+          "kind",
           "values",
           "more"
         ],

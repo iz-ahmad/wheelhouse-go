@@ -154,6 +154,7 @@ type Totals struct {
 
 type Total struct {
 	Of     string       `json:"of" required:"true" enum:"sum,avg,min,max,count"`
+	Kind   string       `json:"kind" required:"true" enum:"number,decimal,money,date,datetime,text,badge,boolean" description:"How the values are written: the column's kind, or number for a count."`
 	Values []TotalValue `json:"values" required:"true" nullable:"false" description:"One, or one for each currency."`
 	More   bool         `json:"more" required:"true" description:"Some currencies were left out."`
 }

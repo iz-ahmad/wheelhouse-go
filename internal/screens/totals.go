@@ -20,7 +20,9 @@ const mostCurrencies = 10
 
 // Total is one total of a column: its value, or one for each currency.
 type Total struct {
-	Of     string
+	Of string
+	// Kind is how the values are written: the column's, or a number for a count.
+	Kind   spec.Kind
 	Values []TotalValue
 	// More says some currencies were left out.
 	More bool
@@ -69,9 +71,10 @@ func (s *Screen) Totals(ctx context.Context, req Request) (totals map[string][]T
 	}
 	for _, c := range s.Columns {
 		for _, of := range c.Totals {
-			total := Total{Of: of, Values: []TotalValue{}}
+			total := Total{Of: of, Kind: c.Kind, Values: []TotalValue{}}
 			switch {
 			case of == "count":
+				total.Kind = spec.Number
 				count := strconv.FormatInt(sums.Plain[c.Field.Name].Count, 10)
 				total.Values = append(total.Values, TotalValue{Value: &count})
 			case c.Currency == nil:
