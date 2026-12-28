@@ -26,10 +26,11 @@ Changing a status or a stock count meant opening the record, saving and going ba
 
 - `Editable()` needs a form field for the same column, and startup says so. Label, options and rules come from that field.
 - A list edits toggles, selects, text, e-mail addresses, numbers and decimals.
-- `PATCH` sends the new value and the value the person saw. If the field was changed since, the answer is 409 with the value now. Other fields don't matter.
+- `PATCH` sends the new value and the value the person saw. If the field was changed since, the answer is 409 with the value now. Other fields don't matter. An edit that finds the record already holding what was sent answers as saved, so one whose answer was lost can be sent again.
 - The server fills in the other inputs from the record and runs the form's update: same rules, lock, scope check and hooks.
-- A cell reads the record when it is pointed at or focused. Refused, it stays the same element, drawn as text and marked disabled, so that the focus isn't lost.
-- A switch saves at once. Other cells open an editor: Enter saves, Escape cancels, leaving with a change saves. A refused value stays in the editor with the reason.
+- A cell reads the record when it is pointed at or focused. Refused, or hidden by `VisibleWhen`, it stays the same element, drawn as text and marked disabled, so that the focus isn't lost.
+- A switch saves at once. Other cells open an editor: Enter saves, Escape cancels, leaving with a change saves. A refused value stays in the editor with the reason, and is said in a notice if the editor goes meanwhile.
+- A toggle that can be left unset is a select of three, which the column says (`blank`).
 - When a change needs something in another field, the message names it and links to the form.
 - A row that no longer matches leaves the list, and a notice says so.
 
