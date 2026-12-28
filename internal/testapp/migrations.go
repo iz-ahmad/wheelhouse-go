@@ -169,7 +169,7 @@ func migrations() []db.Migration {
 				}),
 				schema.Create(ctx, "notes", func(t *schema.Blueprint) {
 					t.ID()
-					t.String("title").Unique()
+					t.String("title")
 					t.BigInteger("folder_id").Nullable()
 					t.Text("body").Nullable()
 					t.BigInteger("rank")
