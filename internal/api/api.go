@@ -52,6 +52,7 @@ type Resource struct {
 	Singular   string   `json:"singular" required:"true" description:"What one record is called."`
 	CanCreate  bool     `json:"can_create" required:"true"`
 	CanView    bool     `json:"can_view" required:"true" description:"Whether a title may link to its record."`
+	Detail     bool     `json:"detail" required:"true" description:"Whether a record has a page to read it on."`
 	Searchable bool     `json:"searchable" required:"true"`
 	Sort       string   `json:"sort" required:"true" description:"The default order: a column, with - in front for descending."`
 	PerPage    []int    `json:"per_page" required:"true" nullable:"false"`
@@ -213,11 +214,19 @@ type Currency struct {
 	Decimals int    `json:"decimals" required:"true"`
 }
 
+// Detail is the page a record is read on.
+type Detail struct {
+	Singular string   `json:"singular" required:"true" description:"What one record is called."`
+	Columns  []Column `json:"columns" required:"true" nullable:"false" description:"In reading order."`
+	Layout   FormNode `json:"layout" required:"true"`
+}
+
 type FormNode struct {
-	Kind     string     `json:"kind" required:"true" enum:"field,stack,grid,section,tabs,tab,side"`
+	Kind     string     `json:"kind" required:"true" enum:"field,column,stack,grid,section,tabs,tab,side"`
 	Title    string     `json:"title,omitempty"`
 	Columns  int        `json:"columns,omitempty"`
 	Field    string     `json:"field,omitempty" description:"A field's name."`
+	Column   string     `json:"column,omitempty" description:"A column's name, on a detail page."`
 	Children []FormNode `json:"children,omitempty"`
 }
 
@@ -229,6 +238,7 @@ type RecordDetail struct {
 	CanUpdate bool                 `json:"can_update" required:"true"`
 	CanDelete bool                 `json:"can_delete" required:"true"`
 	Actions   []string             `json:"actions" required:"true" nullable:"false" description:"The actions the user may run on it now."`
+	Cells     map[string]Cell      `json:"cells,omitempty" nullable:"false" description:"What the detail page shows, by column; left out without one."`
 }
 
 type FormValue struct {
@@ -445,6 +455,7 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/resources/{resource}", ID: "resource", Summary: "Describe a resource's list.", Request: ResourceRequest{}, Status: ok, Response: Resource{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/totals", ID: "totals", Summary: "Total the columns that ask for it.", Request: TotalsRequest{}, Status: ok, Response: Totals{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/detail", ID: "detail", Summary: "Describe the page a record is read on.", Request: ResourceRequest{}, Status: ok, Response: Detail{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/form", ID: "form", Summary: "Describe a resource's form.", Request: ResourceRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: ResourceRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records/{key}", ID: "record", Summary: "Read a record.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},

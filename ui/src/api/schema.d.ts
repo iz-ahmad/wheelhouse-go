@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Describe the page a record is read on. */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/filters/{filter}/options": {
         parameters: {
             query?: never;
@@ -453,6 +470,13 @@ export interface components {
             code: string;
             decimals: number;
         };
+        ApiDetail: {
+            /** @description In reading order. */
+            columns: components["schemas"]["ApiColumn"][];
+            layout: components["schemas"]["ApiFormNode"];
+            /** @description What one record is called. */
+            singular: string;
+        };
         ApiErrorBody: {
             /** @description What is wrong with each input, on 422. */
             errors?: {
@@ -526,11 +550,13 @@ export interface components {
         };
         ApiFormNode: {
             children?: components["schemas"]["ApiFormNode"][];
+            /** @description A column's name, on a detail page. */
+            column?: string;
             columns?: number;
             /** @description A field's name. */
             field?: string;
             /** @enum {string} */
-            kind: "field" | "stack" | "grid" | "section" | "tabs" | "tab" | "side";
+            kind: "field" | "column" | "stack" | "grid" | "section" | "tabs" | "tab" | "side";
             title?: string;
         };
         ApiFormValue: {
@@ -606,6 +632,10 @@ export interface components {
             actions: string[];
             can_delete: boolean;
             can_update: boolean;
+            /** @description What the detail page shows, by column; left out without one. */
+            cells?: {
+                [key: string]: components["schemas"]["ApiCell"];
+            };
             key: string;
             title: string;
             /** @description By input name. */
@@ -642,6 +672,8 @@ export interface components {
             /** @description Whether a title may link to its record. */
             can_view: boolean;
             columns: components["schemas"]["ApiColumn"][];
+            /** @description Whether a record has a page to read it on. */
+            detail: boolean;
             /** @description Those the user may use. */
             filters: components["schemas"]["ApiFilter"][];
             label: string;
@@ -1223,6 +1255,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiDetail"];
+                };
             };
             /** @description Unauthorized */
             401: {

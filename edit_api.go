@@ -27,5 +27,5 @@ func (p *Panel[U]) editField(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(detail(record))
+	return web.JSON(recordDetail(r, record))
 }

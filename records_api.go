@@ -63,8 +63,11 @@ func formField(r *web.Request, f screens.Field) api.FormField {
 }
 
 func formNode(r *web.Request, n spec.Node) api.FormNode {
-	if n.Field != nil {
+	switch {
+	case n.Field != nil:
 		return api.FormNode{Kind: "field", Field: n.Field.Name}
+	case n.Column != nil:
+		return api.FormNode{Kind: "column", Column: n.Column.Name}
 	}
 	out := api.FormNode{Kind: n.Kind, Title: translated(r, n.Title), Columns: n.Columns}
 	for _, child := range n.Children {
@@ -72,6 +75,22 @@ func formNode(r *web.Request, n spec.Node) api.FormNode {
 	}
 
 	return out
+}
+
+func (p *Panel[U]) detailPage(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	if s.Detail == nil {
+		return web.Abort(http.StatusNotFound)
+	}
+	out := api.Detail{Singular: translated(r, s.Singular), Columns: []api.Column{}, Layout: formNode(r, s.Detail.Root)}
+	for _, c := range s.Detail.Columns {
+		out.Columns = append(out.Columns, apiColumn(r, c))
+	}
+
+	return web.JSON(out)
 }
 
 func (p *Panel[U]) record(r *web.Request) *web.Response {
@@ -84,7 +103,7 @@ func (p *Panel[U]) record(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(detail(record))
+	return web.JSON(recordDetail(r, record))
 }
 
 func (p *Panel[U]) create(r *web.Request) *web.Response {
@@ -109,12 +128,12 @@ func (p *Panel[U]) update(r *web.Request) *web.Response {
 	var stale *screens.Stale
 	switch {
 	case errors.As(err, &stale):
-		return web.JSON(api.Conflict{Message: translated(r, stale.Error()), Current: detail(stale.Current)}).WithStatus(stale.StatusCode())
+		return web.JSON(api.Conflict{Message: translated(r, stale.Error()), Current: recordDetail(r, stale.Current)}).WithStatus(stale.StatusCode())
 	case err != nil:
 		return web.Fail(err)
 	}
 
-	return web.JSON(detail(record))
+	return web.JSON(recordDetail(r, record))
 }
 
 func (p *Panel[U]) remove(r *web.Request) *web.Response {
@@ -156,11 +175,28 @@ func picked(options []screens.Option, more bool) *web.Response {
 	return web.JSON(out)
 }
 
-func detail(record screens.Record) api.RecordDetail {
-	return api.RecordDetail{
+func recordDetail(r *web.Request, record screens.Record) api.RecordDetail {
+	out := api.RecordDetail{
 		Key: record.Key, Title: record.Title, Version: record.Version, Values: formValues(record.Values),
 		CanUpdate: record.MayUpdate, CanDelete: record.MayDelete, Actions: append([]string{}, record.Actions...),
 	}
+	if record.Cells != nil {
+		out.Cells = apiCells(r, record.Cells)
+	}
+
+	return out
+}
+
+func apiCells(r *web.Request, cells map[string]screens.Cell) map[string]api.Cell {
+	out := map[string]api.Cell{}
+	for name, cell := range cells {
+		if cell.Translate {
+			cell.Label = translated(r, cell.Label)
+		}
+		out[name] = api.Cell{Value: cell.Value, Label: cell.Label, Tone: cell.Tone, Currency: cell.Currency, Decimals: cell.Decimals}
+	}
+
+	return out
 }
 
 func formValues(values map[string]screens.Value) map[string]api.FormValue {
