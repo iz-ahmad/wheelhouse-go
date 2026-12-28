@@ -25,9 +25,10 @@ const longestText = 300
 // Such as live or out_of_stock, which read better as words.
 var snakeCase = regexp.MustCompile(`^([a-z]+|[a-z0-9]+(_[a-z0-9]+)+)$`)
 
-// cell turns a record's field into what the list shows. An invalid record is
-// a related one that doesn't exist or isn't the user's to see.
-func cell(ctx context.Context, c Column, record reflect.Value) Cell {
+// cell turns a record's field into what a column shows, with a text cut to
+// longest characters, or whole for zero. An invalid record is a related one
+// that doesn't exist or isn't the user's to see.
+func cell(ctx context.Context, c Column, record reflect.Value, longest int) Cell {
 	if !record.IsValid() {
 		return Cell{}
 	}
@@ -43,16 +44,16 @@ func cell(ctx context.Context, c Column, record reflect.Value) Cell {
 			shown = fieldOf(record, c.Field.Index[:len(c.Field.Index)-1])
 		}
 
-		return Cell{Value: text(c.Display(ctx, shown.Interface()))}
+		return Cell{Value: text(c.Display(ctx, shown.Interface()), longest)}
 	}
 
 	written := format(c.Kind, value)
 	out := Cell{Value: &written}
 	switch c.Kind {
 	case spec.Text:
-		out.Value = text(written)
+		out.Value = text(written, longest)
 	case spec.Badge:
-		out.Value = text(written)
+		out.Value = text(written, longest)
 		out.Tone = named(c.Tones, written)
 		out.Label, out.Translate = said(c.Labels, written, *out.Value)
 	case spec.Money, spec.Decimal:
@@ -95,9 +96,9 @@ func named(names map[any]string, value string) string {
 	return ""
 }
 
-func text(s string) *string {
-	if runes := []rune(s); len(runes) > longestText {
-		s = string(runes[:longestText]) + "…"
+func text(s string, longest int) *string {
+	if runes := []rune(s); longest > 0 && len(runes) > longest {
+		s = string(runes[:longest]) + "…"
 	}
 
 	return &s

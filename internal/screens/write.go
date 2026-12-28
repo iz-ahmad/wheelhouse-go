@@ -102,7 +102,8 @@ func (s *Screen) describe(ctx context.Context, record any) (Record, error) {
 		if err != nil {
 			return Record{}, err
 		}
-		out.Cells = s.cells(ctx, s.Detail.Columns, value, related)
+		// The page is where a record is read, so no text is cut.
+		out.Cells = s.cells(ctx, s.Detail.Columns, value, related, 0)
 	}
 
 	var err error

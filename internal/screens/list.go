@@ -118,7 +118,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	list.Tab = shown.Name()
 	for i, record := range page.Records {
 		value := reflect.ValueOf(record).Elem()
-		list.Rows[i] = Row{Key: keyOf(value, s.Model.Key), Cells: s.cells(ctx, s.Columns, value, related)}
+		list.Rows[i] = Row{Key: keyOf(value, s.Model.Key), Cells: s.cells(ctx, s.Columns, value, related, longestText)}
 	}
 
 	return list, nil
@@ -173,14 +173,14 @@ func (s *Screen) order(requested string) (sort, column string, desc bool) {
 
 // cells are what the columns show of a record, with the related records read
 // for it.
-func (s *Screen) cells(ctx context.Context, columns []Column, record reflect.Value, related map[string]map[string]reflect.Value) map[string]Cell {
+func (s *Screen) cells(ctx context.Context, columns []Column, record reflect.Value, related map[string]map[string]reflect.Value, longest int) map[string]Cell {
 	out := map[string]Cell{}
 	for _, c := range columns {
 		from := record
 		if c.Relation != nil {
 			from = related[c.Relation.Name][foreignKey(s.Model, record, c.Relation)]
 		}
-		out[c.Name] = cell(ctx, c, from)
+		out[c.Name] = cell(ctx, c, from, longest)
 	}
 
 	return out
