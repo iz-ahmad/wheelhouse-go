@@ -179,9 +179,9 @@ func (Takings) Table() []column.Column {
 
 A total is of every record the list matches, with its tab, filters and search, not only of the page shown, and never of a record outside the policy's scope. `Sum` and `Avg` are for numbers and money, `Min` and `Max` for dates too, and `Count`, how many records have a value, for any column of the model. A column of a relationship has no totals.
 
-Money is added for each currency apart, the most used first, and ten currencies are shown. An average is rounded half away from zero: money to its smallest unit, other numbers to two decimal places, or to the column's own if it keeps more.
+Money is added for each currency apart, the most used first, and ten currencies are shown. An average is rounded half away from zero: money to its smallest unit, other numbers to two decimal places, or to as many as the sum has if that is more.
 
-Totals read every matching record again whenever the tab, filters or search change, and after records are changed: one query for all the columns, and one more for each money column that keeps its currency in a column. On a large table, index what you filter by, or leave totals out. Startup stops at a total on a resource with `Meta.SkipTotal`. A column the person has hidden isn't totalled for.
+Totals read every matching record again whenever the tab, filters or search change, and after records are changed: one query for all the columns, and one more for each money column that keeps its currency in a column. On a large table, index what you filter by, or leave totals out. Startup stops at a total on a resource with `Meta.SkipTotal`. Totals are asked for only while a column that has them is shown.
 
 ## Filters
 
