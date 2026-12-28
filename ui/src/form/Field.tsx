@@ -45,10 +45,14 @@ export function Control(props: InputProps) {
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
+/** What helps to fill a field, or nothing. */
+export const helpOf = (field: InputProps['field']) =>
+  [field.help, field.kind === 'datetime' ? m('timeZone', { zone: zone() }) : ''].filter(Boolean).join(' ')
+
 /** One field: its label, its input, what helps to fill it and what is wrong with it. */
 export function Field(props: Omit<InputProps, 'describedBy'>) {
   const { field, id, errorOf, creating } = props
-  const help = [field.help, field.kind === 'datetime' ? m('timeZone', { zone: zone() }) : ''].filter(Boolean).join(' ')
+  const help = helpOf(field)
   const errors = inputNames(field).flatMap((name) => errorOf(name) ?? [])
   const describedBy = [help && `${id}-help`, errors.length > 0 && `${id}-error`].filter(Boolean).join(' ') || undefined
   const checkbox = field.kind === 'toggle' && !offersNotSet(field, creating)
