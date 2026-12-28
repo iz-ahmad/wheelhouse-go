@@ -1,5 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
-import { type FormEvent, type RefObject, useEffect, useReducer, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useReducer, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { type ApiAction, type FormSchema, useActionForm } from '../api/queries'
 import { visible } from '../form/conditions'
@@ -20,6 +20,18 @@ interface Props {
   action: ApiAction
   /** What it is for, such as a record's title, or ''. */
   about: string
+  /** In place of the action's name. */
+  title?: string
+  /** What a run tells, in place of the question. */
+  report?: ReactNode
+  /** Read out when it changes. Given from the start, so that the first words are too. */
+  said?: string
+  /** How far a run is, under the question it was asked from. */
+  progress?: ReactNode
+  /** Given when running can be stopped, which Cancel then does. */
+  onStop?: () => void
+  /** Keeps Escape from closing it. */
+  locked?: boolean
   open: boolean
   returnTo: () => HTMLElement | null
   /** Rejects with what kept it from running. What it answers is called once what was typed is let go. */
@@ -31,13 +43,13 @@ interface Props {
 
 /** What is asked before an action runs: its question, and its form. */
 export default function ActionDialog(props: Props) {
-  const { slug, action, about, open, returnTo, onClose, onClosed } = props
+  const { slug, action, about, title, report, said, locked, open, returnTo, onClose, onClosed } = props
   const arrived = useArrived()
   const form = useActionForm(slug, action.name, action.form)
   const way = useRef<HTMLButtonElement>(null)
   const runningRef = useRef(false)
   const close = () => {
-    if (!runningRef.current) onClose()
+    if ((report !== undefined || !runningRef.current) && !locked) onClose()
   }
 
   return (
@@ -57,14 +69,16 @@ export default function ActionDialog(props: Props) {
           }}
           className={popupClass}
         >
-          <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{action.label}</AlertDialog.Title>
-          {(about !== '' || action.confirm !== '') && (
+          <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{title ?? action.label}</AlertDialog.Title>
+          {report === undefined && (about !== '' || action.confirm !== '') && (
             <AlertDialog.Description render={<div />} className="flex flex-col gap-3 wrap-anywhere">
               {about !== '' && <p className="font-medium">{about}</p>}
               {action.confirm !== '' && <p className="text-muted">{action.confirm}</p>}
             </AlertDialog.Description>
           )}
-          {action.form && !form.data ? (
+          {report !== undefined ? (
+            report
+          ) : action.form && !form.data ? (
             <>
               {form.error ? (
                 <p role="alert" className="text-danger wrap-anywhere">
@@ -83,6 +97,7 @@ export default function ActionDialog(props: Props) {
           ) : (
             <Question {...props} schema={form.data} runningRef={runningRef} way={way} onClose={close} />
           )}
+          {said !== undefined && <output className="sr-only">{said}</output>}
         </AlertDialog.Popup>
       </AlertDialog.Portal>
     </AlertDialog.Root>
@@ -95,7 +110,7 @@ type QuestionProps = Props & {
   way: RefObject<HTMLButtonElement | null>
 }
 
-function Question({ slug, action, schema, runningRef, way, onSubmit, onClose }: QuestionProps) {
+function Question({ slug, action, schema, runningRef, way, progress, onSubmit, onStop, onClose }: QuestionProps) {
   const fields = schema?.fields ?? []
   const [state, dispatch] = useReducer(reduce, undefined, () => start(initialValues(fields), null))
   const [picked, setPicked] = useState<Record<string, Option>>({})
@@ -198,9 +213,16 @@ function Question({ slug, action, schema, runningRef, way, onSubmit, onClose }: 
           {failure}
         </p>
       )}
+      {busy && progress}
       <div className="mt-2 flex flex-wrap justify-end gap-2">
-        <button type="button" ref={way} aria-disabled={busy || undefined} className={buttonClass()} onClick={onClose}>
-          {m('cancel')}
+        <button
+          type="button"
+          ref={way}
+          aria-disabled={(busy && !onStop) || undefined}
+          className={buttonClass()}
+          onClick={busy && onStop ? onStop : onClose}
+        >
+          {busy && onStop ? m('stop') : m('cancel')}
         </button>
         <button type="submit" aria-disabled={busy || undefined} className={buttonClass(action.danger ? 'danger' : 'primary')}>
           {action.label}

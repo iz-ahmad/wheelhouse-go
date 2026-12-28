@@ -116,6 +116,35 @@ export function useRecords(slug: string, state: ListState, offered: ApiFilter[] 
   })
 }
 
+/** What a list shows, as a run over all of it asks for it. */
+export function useMatching(state: ListState, offered: ApiFilter[] | undefined) {
+  const today = useToday()
+
+  return { tab: state.tab, search: state.search, filter: forApi(state.filters, offered ?? [], today) }
+}
+
+type SelectionPart = { keys?: string[]; matching?: components['schemas']['ApiMatching'] }
+
+/** Runs one part of an action over many records. settle is for when the run is over. */
+export function useRunSelection(slug: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+  // A mutation, so that a session's end is noticed.
+  const run = useMutation({
+    mutationFn: ({ action, values, part }: { action: string; values: Inputs; part: SelectionPart }) =>
+      api.post(
+        '/resources/{resource}/actions/{action}/selection',
+        { ...values, ...(part.keys ? { _keys: part.keys } : { _matching: part.matching }) },
+        { params: { resource: slug, action } },
+      ),
+  })
+
+  return {
+    send: (action: string, values: Inputs, part: SelectionPart) => run.mutateAsync({ action, values, part }),
+    settle: () => changed(queries),
+  }
+}
+
 /** Whatever the filters and search, within what the user may see. */
 export function useTabCounts(slug: string, enabled: boolean) {
   const api = useApi()

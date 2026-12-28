@@ -4,10 +4,12 @@ import { Link, useLocation } from 'wouter'
 import { useHistoryState, useSearch } from 'wouter/use-browser-location'
 import { ActionButtons } from '../actions/ActionButtons'
 import { RowActions } from '../actions/RowActions'
+import type { ApiMatching, Sum } from '../actions/bulk'
+import { count, none as nothingPicked, type Row, type Selection, toggle, togglePage } from '../actions/selection'
 import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
 import { ApiError } from '../api/client'
-import { type NavigationItem, useColumnChoice, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
+import { type ApiAction, type NavigationItem, useColumnChoice, useMatching, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
 import { Chips } from '../list/Chips'
 import { Columns } from '../list/Columns'
@@ -24,6 +26,7 @@ import { Views } from '../list/Views'
 import { m } from '../messages'
 import { useHeading } from '../shell/context'
 import { useNotice } from '../shell/Notices'
+import { useOnDemand } from '../shell/onDemand'
 import { Button, buttonClass } from '../ui/Button'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
@@ -32,6 +35,19 @@ interface Props {
   slug: string
   items: NavigationItem[]
   locale: string
+}
+
+const loadBar = () => import('../actions/SelectionBar')
+const loadBulk = () => import('../actions/BulkDialog')
+
+/** A run over picked records. `open` turns false while its dialog moves out. */
+interface Running {
+  id: number
+  action: ApiAction
+  selection: Selection
+  matching: ApiMatching
+  open: boolean
+  from: HTMLElement | null
 }
 
 export default function List({ slug, items, locale }: Props) {
@@ -55,6 +71,24 @@ export default function List({ slug, items, locale }: Props) {
   const [choice, choose] = useColumnChoice(slug, views.data?.columns, () => notice(m('columnsNotSaved'), { asks: true }))
   // The view last opened, which the list may since have moved on from.
   const [last, setLast] = useState<number>()
+
+  const matched = useMatching(state, resource.data?.filters)
+  // A selection is for the list it was made on: it lasts across pages and
+  // sorting, and ends when the tab, search or filters change.
+  const narrowedTo = JSON.stringify([state.tab, state.search, state.filters])
+  const [picked, setPicked] = useState<{ on: string; selection: Selection; last?: string }>({ on: narrowedTo, selection: nothingPicked })
+  const [running, setRunning] = useState<Running>()
+  if (picked.on !== narrowedTo) {
+    setPicked({ on: narrowedTo, selection: nothingPicked })
+    // A question or a run is about the list it was started on.
+    setRunning(undefined)
+  }
+  const selection = picked.on === narrowedTo ? picked.selection : nothingPicked
+  const select = (next: Selection, ticked?: string) =>
+    setPicked({ on: narrowedTo, selection: next, ...(ticked !== undefined && { last: ticked }) })
+  const [Bar] = useOnDemand(loadBar)
+  const [Bulk, fetchBulk] = useOnDemand(loadBulk)
+  const runs = useRef(0)
 
   const failure = resource.error ?? records.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -180,6 +214,41 @@ export default function List({ slug, items, locale }: Props) {
         />
       )
     })
+
+  const bulk = resource.data?.actions.filter((action) => action.bulk) ?? []
+  const canDelete = resource.data?.bulk_delete ?? false
+  const pick =
+    bulk.length > 0 || canDelete
+      ? {
+          selection,
+          onToggle: (rows: Row[], key: string, shift: boolean) => select(toggle(selection, rows, key, shift, picked.last), key),
+          onPage: (rows: Row[]) => select(togglePage(selection, rows)),
+          // Rows of the list before this one stay up while it loads.
+          disabled: records.isPlaceholderData,
+        }
+      : undefined
+  const picks = count(selection)
+  // Every match can be selected once the whole page is, unless the search
+  // service left its say out or the list isn't counted.
+  const matches =
+    !selection.all && page && !waiting && !records.isPlaceholderData && !page.search_fallback && page.total !== null && page.total > page.data.length && page.data.length > 0 && page.data.every((record) => selection.keys.has(record.key))
+      ? page.total
+      : undefined
+  const runOn = (action: ApiAction, from: HTMLElement | null) => {
+    notice(undefined)
+    // Each run has a dialog of its own, also after one that never got to open.
+    runs.current += 1
+    setRunning({ id: runs.current, action, selection, matching: { ...matched, count: 0, left: 0 }, open: true, from })
+    void fetchBulk().then((arrived) => arrived || setRunning(undefined))
+  }
+  const deleting: ApiAction = { name: 'delete', label: m('delete'), icon: '', confirm: m('deleteHint'), danger: true, form: false, bulk: true }
+  // What a run left undone or was refused stays selected, to be put right.
+  const ran = (sum: Sum) => {
+    const titles = running && !running.selection.all ? running.selection.keys : undefined
+    const left = new Map(sum.failures.map((one) => [one.key, one.title || one.key]))
+    for (const key of sum.pending) left.set(key, titles?.get(key) ?? key)
+    select(left.size > 0 ? { all: false, keys: left } : nothingPicked)
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -320,6 +389,7 @@ export default function List({ slug, items, locale }: Props) {
                 href={canView ? address : undefined}
                 onOpen={canView ? (key) => navigate(address(key)) : undefined}
                 menu={menu}
+                pick={pick}
               />
             </div>
             {!waiting && (
@@ -336,6 +406,46 @@ export default function List({ slug, items, locale }: Props) {
           </>
         )}
       </div>
+      {picks > 0 && Bar && (
+        <Bar
+          selection={selection}
+          matches={matches}
+          actions={bulk}
+          canDelete={canDelete}
+          locale={locale}
+          onAll={() => {
+            if (matches !== undefined) select({ all: true, count: matches })
+            // The button that was pressed goes away.
+            table.current?.focus()
+          }}
+          onClear={() => {
+            select(nothingPicked)
+            table.current?.focus()
+          }}
+          onPick={runOn}
+          onDelete={(from) => runOn(deleting, from)}
+        />
+      )}
+      {running && Bulk && resource.data && (
+        <Bulk
+          key={running.id}
+          slug={slug}
+          action={running.action}
+          selection={running.selection}
+          matching={running.matching}
+          singular={resource.data.singular}
+          plural={resource.data.label}
+          locale={locale}
+          open={running.open}
+          // What ran it leaves with the bar when nothing stays selected.
+          returnTo={() => (running.from?.isConnected ? running.from : heading.current)}
+          onRan={ran}
+          onClose={() => requestAnimationFrame(() => setRunning((now) => now && { ...now, open: false }))}
+          onClosed={() => setRunning(undefined)}
+        />
+      )}
+      {/* Said once for a selection, not for each part of a run. */}
+      <output className="sr-only">{picks > 0 ? m('selected', { count: new Intl.NumberFormat(locale).format(picks) }) : ''}</output>
       {actions.dialog}
       {remove.dialog}
       {/* Always there, so that what changes in it is read out. */}

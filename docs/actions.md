@@ -2,8 +2,6 @@
 
 An action is something people do with a resource's records besides editing them: publish a product, refund an order, import prices.
 
-wheelhouse-go is in development: selecting rows in a list, to run an action on many at once, isn't built into the panel yet. The API and `wheelhousetest` do it already.
-
 ## Write one
 
 A resource has the actions its `Actions` method returns:
@@ -39,7 +37,7 @@ Use the `ctx` your function is given for every call. It carries the user and the
 
 | Kind | In the panel |
 | --- | --- |
-| `Each` | On the record's page and in its row's menu in the list |
+| `Each` | On the record's page, in its row's menu in the list, and for the rows selected there |
 | `Page` | In the list's header, and in the command palette under Actions |
 
 A page with one action shows it as a button, and with more as an "Actions" menu. An action with a form, a `Confirm` text or `Danger` asks in a dialog first; any other runs as soon as it is chosen. The dialog shows the form's errors, or why the action refused, and keeps what was typed. A row's menu also deletes, for someone who may.
@@ -141,11 +139,18 @@ If it fails then, the change stays and the error is reported.
 
 ## Selections
 
-An `Each` action without `Single` can run on many records. Each gets its own transaction and the same checks, so one that refuses doesn't stop the rest. The answer says how many were done, how many were skipped because the action didn't apply or they were gone, and which refused, with the reason. An unexpected error stops the run.
+An `Each` action without `Single` runs on many records at once. People tick rows in the list, across pages, and Shift+click takes a range. With the whole page ticked, "Select all" takes everything the list matches. A bar then floats at the bottom with the actions and, where the policy lets people delete, Delete. The selection ends when the tab, search or filters change.
 
-The records are either picked, or all that a list matches. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It isn't offered with `Meta.SkipTotal`, or while the search service is down.
+Each record gets its own transaction and the same checks, so one that refuses doesn't stop the rest. Who may run an action is asked record by record: the bar offers it, and the records someone may not run it on are listed as refused.
 
-A request takes at most 100 records and starts no new one after 5 seconds, and a run takes at most 10,000.
+A run over many records shows the number before it asks, then how far it is, with a button to stop it after the part in hand. When every record was done, a notice says how many. Otherwise a dialog says how many were done, didn't apply or were gone, and names each refusal with its reason. Refused records stay selected, so they can be put right.
+
+A run goes in parts of at most 100 records, and a part starts no new record after 5 seconds. Nothing carries on once the page is closed, and leaving it asks first. What was done stays done, however a run ends:
+
+- **Stopped:** someone stopped it, a function returned an unexpected error, or the server refused a later part. The rest weren't changed.
+- **Lost:** a part got no answer, so up to 100 more records may have been done. The panel never sends a part again. It offers to reload the list.
+
+At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It isn't offered with `Meta.SkipTotal`, or while the search service is down.
 
 Deleting a selection is built in where the policy lets people delete. `Meta.NoBulkDelete` removes it.
 

@@ -35,7 +35,7 @@ interface Asked {
 /** The session's end is said by the panel, not by what was being done. */
 export const sessionEnded = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 419)
 
-const said = (error: unknown) => (error instanceof Error ? error.message : String(error))
+export const said = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Runs a resource's actions: at once, or after a question. */
 export function useAction(slug: string, page?: RecordPage) {

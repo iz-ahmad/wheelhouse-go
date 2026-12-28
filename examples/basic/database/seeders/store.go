@@ -3,6 +3,8 @@ package seeders
 import (
 	"context"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,7 +83,35 @@ func products(ctx context.Context) error {
 		}
 	}
 
-	return insert(ctx, "products", rows)
+	if err := insert(ctx, "products", rows); err != nil {
+		return err
+	}
+
+	return prints(ctx)
+}
+
+// prints adds as many drafts as BASIC_SAMPLE_PRINTS says, for trying a list
+// that is longer than one request can act on.
+func prints(ctx context.Context) error {
+	n, _ := strconv.Atoi(os.Getenv("BASIC_SAMPLE_PRINTS"))
+	var rows []db.Values
+	for i := 1; i <= n; i++ {
+		age := time.Duration(400*24+i) * time.Hour
+		row := db.Values{
+			"id": 1000 + i, "name": fmt.Sprintf("Sample print %04d", i), "category_id": 1, "status": models.Draft,
+			"price_amount": 900, "price_currency": "EUR", "stock": 1 + i%40,
+		}
+		stocked(ctx, row, i, models.Draft, age)
+		rows = append(rows, stamp(ctx, row, age))
+		if len(rows) == 200 || i == n {
+			if err := insert(ctx, "products", rows); err != nil {
+				return err
+			}
+			rows = rows[:0]
+		}
+	}
+
+	return nil
 }
 
 // What only a product's own page shows.

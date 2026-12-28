@@ -116,6 +116,35 @@ const states: State[] = [
       await expect(page.getByRole('alertdialog').getByRole('combobox', { name: /^Category/ })).toBeVisible()
     },
   },
+  {
+    name: 'selection bar',
+    path: '/products',
+    reach: async (page) => {
+      await page.getByRole('checkbox', { name: 'Select Jute rug' }).check()
+      await expect(page.getByRole('region', { name: 'Selection' })).toBeVisible()
+    },
+  },
+  {
+    name: 'selection’s question',
+    path: '/products',
+    reach: async (page) => {
+      await page.getByRole('checkbox', { name: 'Select Jute rug' }).check()
+      await page.getByRole('region', { name: 'Selection' }).getByRole('button', { name: 'Actions' }).click()
+      await page.getByRole('menuitem', { name: 'Move to category' }).click()
+      await expect(page.getByRole('alertdialog').getByRole('combobox', { name: /^Category/ })).toBeVisible()
+    },
+  },
+  {
+    // Refused, so nothing changes.
+    name: 'selection’s report',
+    path: '/categories',
+    reach: async (page) => {
+      await page.getByRole('checkbox', { name: 'Select Kitchen' }).check()
+      await button(page, 'Delete').click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+      await expect(page.getByRole('alertdialog')).toContainText('1 refused')
+    },
+  },
   { name: 'read-only', path: '/users/1', who: 'support' },
   { name: 'can’t create', path: '/users/new' },
   { name: 'refused', path: '/products', who: 'member' },

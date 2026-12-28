@@ -75,6 +75,14 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
       await expect(page.getByRole('alertdialog').getByRole('combobox', { name: /^Category/ })).toBeVisible()
     },
   ],
+  [
+    'selection',
+    '/products',
+    async (page) => {
+      await page.getByRole('checkbox', { name: 'Select Jute rug' }).check()
+      await expect(page.getByRole('region', { name: 'Selection' })).toBeVisible()
+    },
+  ],
   ['sign-in', '/login', async (page) => expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()],
 ]
 

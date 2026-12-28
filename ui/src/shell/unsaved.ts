@@ -4,10 +4,21 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { AroundNavHandler } from 'wouter'
 import { samePath } from './path'
 
-// One for each part that holds changes: a form, and a dialog over it.
-const holders = new Set<{ keep: (() => boolean) | undefined }>()
+/** What to ask when leaving would cost something else than changes. */
+export interface Why {
+  title: string
+  hint: string
+}
+
+interface Holder {
+  keep: (() => boolean) | undefined
+  why: Why | undefined
+}
+
+// One for each part that holds something: a form, a dialog over it, a run.
+const holders = new Set<Holder>()
 let address = ''
-let ask: ((leave: () => void, kept: boolean) => void) | undefined
+let ask: ((leave: () => void, kept: boolean, why?: Why) => void) | undefined
 
 export const isUnsaved = () => holders.size > 0
 
@@ -18,13 +29,15 @@ export const release = () => holders.clear()
  * draft stores what is held, and answers whether there now is a draft. The
  * answer lets go at once, ahead of the next render.
  */
-export function useUnsaved(dirty: boolean, draft?: () => boolean): () => void {
-  const held = useRef<{ keep: (() => boolean) | undefined }>(undefined)
+export function useUnsaved(dirty: boolean, draft?: () => boolean, why?: Why): () => void {
+  const held = useRef<Holder>(undefined)
+  const title = why?.title
+  const hint = why?.hint
   useEffect(() => {
     if (!dirty) {
       return
     }
-    const mine = { keep: draft }
+    const mine = { keep: draft, why: title === undefined || hint === undefined ? undefined : { title, hint } }
     held.current = mine
     holders.add(mine)
     address = window.location.href
@@ -32,7 +45,7 @@ export function useUnsaved(dirty: boolean, draft?: () => boolean): () => void {
     return () => {
       holders.delete(mine)
     }
-  }, [dirty, draft])
+  }, [dirty, draft, title, hint])
 
   return useCallback(() => {
     if (held.current) holders.delete(held.current)
@@ -40,7 +53,7 @@ export function useUnsaved(dirty: boolean, draft?: () => boolean): () => void {
 }
 
 const keep = () => [...holders].map((one) => one.keep?.() ?? false).includes(true)
-const asks = (leave: () => void) => ask?.(leave, keep())
+const asks = (leave: () => void) => ask?.(leave, keep(), [...holders].find((one) => one.why)?.why)
 
 /** Runs leave, asking first when that would lose what a form holds. */
 export function leaving(leave: () => void): void {

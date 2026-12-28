@@ -137,6 +137,8 @@ Search, sorting, the page and the page size are kept in the address, so a list c
 
 Search looks in the `Searchable` columns, ignores case and takes up to 100 characters. On SQLite, case is ignored only for ASCII letters. A resource can search with [Meilisearch or Typesense](search.md) instead. `Ctrl+K` searches [every resource at once](search.md#search-everything).
 
+Rows can be ticked to delete them together, or to run an [action](actions.md#selections) on them. `Meta.NoBulkDelete` leaves deleting to one record at a time.
+
 `Meta.Count` shows the number of records in the menu. `Meta.SkipTotal` lists pages without counting them, for very large tables.
 
 ## Filters

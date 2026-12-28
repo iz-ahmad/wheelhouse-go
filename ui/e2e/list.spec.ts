@@ -265,8 +265,8 @@ test('the list works from the keyboard', async ({ page, browserName }) => {
   await expect(rows(page)).toHaveCount(25)
   const focused = page.locator(':focus')
   const tabTo = async (target: ReturnType<Page['getByRole']>) => {
-    // Each row is two stops: its link and its menu.
-    for (let i = 0; i < 90; i++) {
+    // Each row is three stops: its checkbox, its link and its menu.
+    for (let i = 0; i < 120; i++) {
       if (await target.evaluate((element) => element === document.activeElement)) {
         break
       }
@@ -480,9 +480,26 @@ test('right-to-left text reads its own way inside a left-to-right list', async (
   const text = rows(page).first().getByText(name)
   await expect(text).toHaveCSS('direction', 'rtl')
   // The text stays at the start of its column.
-  const cell = rows(page).first().getByRole('cell').first()
+  const cell = rows(page).first().getByRole('cell').filter({ has: page.getByText(name) })
   const [inner, outer] = [await text.boundingBox(), await cell.boundingBox()]
   expect(inner!.x - outer!.x).toBeLessThan(20)
+})
+
+test('on the narrowest screen, the other columns can be scrolled into view', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await open(page)
+
+  for (const name of ['Category', 'Price']) {
+    const cell = page.getByRole('columnheader', { name })
+    // Nothing that stays beside the others lies over it.
+    const shown = await cell.evaluate((el) => {
+      el.scrollIntoView({ block: 'center', inline: 'center' })
+      const { x, y, width, height } = el.getBoundingClientRect()
+
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    })
+    expect(shown, name).toBe(true)
+  }
 })
 
 test('a session that ends while listing replaces the page', async ({ page, problems }) => {
