@@ -158,9 +158,9 @@ func (Inventory) Table() []column.Column {
 
 The form's field for the same column says how the value is edited and checked, with its label, options and rules. It works for `field.Toggle`, `Select`, `Text`, `Email`, `Number` and `Decimal`. Startup stops when the form has no such field, the field is `ReadOnly`, `OnlyOnCreate` or of another kind, the column belongs to a relationship, or the policy has no `Update`. A derived table has no editable columns: write `Table` to have them.
 
-A toggle is a switch that saves at once. Another cell opens an editor: Enter saves, Escape cancels, and leaving it with a changed value saves. A select saves as soon as something is chosen. An editable title stays a link to its record, with a pencil beside it.
+A toggle is a switch that saves at once. Another cell opens an editor: Enter saves, Escape cancels, and leaving it with a changed value saves. A select saves as soon as something is chosen. A toggle that can be left unset is chosen from three like a select. A field that `VisibleWhen` hides for a record isn't edited in its row. An editable title stays a link to its record, with a pencil beside it.
 
-An edit is a save of the form with one field changed, so the same `Update` ability, scope, rules and hooks apply. The value the person saw is sent along: if it was changed since, nothing is written, and they keep the new one or use theirs. Changes to the record's other fields don't matter. When a change needs something in another field, the cell says so and links to the form. A row that no longer matches the list leaves it, and a notice says so.
+An edit is a save of the form with one field changed, so the same `Update` ability, scope, rules and hooks apply. The value the person saw is sent along: if it was changed since, nothing is written, and they keep the new one or use theirs. Changes to the record's other fields don't matter. When a change needs something in another field, the cell says so and links to the form. A row that no longer matches the list leaves it, and a notice says so. A save refused after the person has moved on is said in a notice too.
 
 ## Filters
 
