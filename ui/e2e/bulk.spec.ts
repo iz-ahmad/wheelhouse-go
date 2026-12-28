@@ -327,7 +327,7 @@ test('Back while the question is up closes it, and runs nothing', async ({ page,
   await selectAll(page, '12')
   const made = requests(page)
   await inBar(page, 'Delete').click()
-  await expect(title(page, 'Delete: 12 products')).toBeVisible()
+  await expect(title(page, 'Move to trash: 12 products')).toBeVisible()
 
   await page.goBack()
 
@@ -450,8 +450,8 @@ test('a run over before its dialog opens leaves nothing behind', async ({ page, 
   await box(page, 'Cast iron skillet').check()
   await inBar(page, 'Delete').click()
 
-  await expect(title(page, 'Delete: 1 product')).toBeVisible()
-  await expect(inDialog(page, 'Delete')).toBeVisible()
+  await expect(title(page, 'Move to trash: 1 product')).toBeVisible()
+  await expect(inDialog(page, 'Move to trash')).toBeVisible()
 })
 
 test('a lost connection never sends a part twice', async ({ page, bigServer, problems }) => {
@@ -535,10 +535,10 @@ test('only the keyboard', async ({ page, ownServer, browserName }) => {
   await expect(inBar(page, 'Delete')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(inDialog(page, 'Cancel')).toBeFocused()
-  await tabTo(inDialog(page, 'Delete'))
+  await tabTo(inDialog(page, 'Move to trash'))
   await page.keyboard.press('Enter')
 
-  await expect(notice(page, 'Delete: 1 done.')).toBeVisible()
+  await expect(notice(page, 'Move to trash: 1 done.')).toBeVisible()
   // The bar is gone, so the focus goes to the list.
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
