@@ -6,6 +6,7 @@ import { Control } from '../form/Field'
 import { inputNames, sameValue, type Values } from '../form/state'
 import { formatNumber } from '../list/format'
 import { m } from '../messages'
+import { useNotice } from '../shell/Notices'
 import { useUnsaved } from '../shell/unsaved'
 import { Button } from '../ui/Button'
 import { type Result, useEditField } from './useEditField'
@@ -22,6 +23,8 @@ export interface CellEditorProps {
   onClose: (result: Result | undefined) => void
 }
 
+type Refusal = Exclude<Result, { kind: 'saved' }>
+
 const inputsOf = (values: RecordDetail['values'], names: string[]): Values =>
   Object.fromEntries(names.map((name) => [name, values[name]?.value ?? null]))
 
@@ -34,6 +37,11 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
   const [answer, setAnswer] = useState<Result>()
   const { save, busy } = useEditField(slug, record.key)
   const box = useRef<HTMLDivElement>(null)
+  const notice = useNotice()
+  const here = useRef(true)
+  const toForm = useRef(false)
+  // Beside the state: a page on its way in hides this one, and hidden state waits.
+  const refused = useRef<Refusal>(undefined)
   const sent = useRef<Values>(undefined)
   // Arrows step through a closed select: only a choice made otherwise saves.
   const stepping = useRef(false)
@@ -44,6 +52,8 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
   const onItsWay = useCallback(() => saving.current, [])
   // Typed and not saved is asked about on leaving, and outlasts an ended session.
   const letGo = useUnsaved(differ(values, seen), undefined, undefined, onItsWay)
+  // A toggle that can be left unset is a select too.
+  const chosen = field.kind === 'select' || field.kind === 'toggle'
   const input = () => box.current?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')
 
   const close = (result: Result | undefined) => {
@@ -55,13 +65,31 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
     if (busy) return
     if (!differ(next, was)) return close(answer?.kind === 'moved' ? answer : undefined)
     sent.current = next
+    refused.current = undefined
     setAnswer(undefined)
     saving.current = true
     const answered = await save(field, next, was)
     saving.current = false
-    if (answered.kind === 'saved') close(answered)
-    else setAnswer(answered)
+    if (answered.kind === 'saved') return close(answered)
+    refused.current = answered
+    if (here.current) setAnswer(answered)
+    else tell(answered)
   }
+
+  const tell = (result: Refusal) => {
+    const message = result.kind === 'moved' ? m('movedNow', { value: inWords(field, inputsOf(result.values, names), locale) }) : result.message
+    notice(m('editNotSaved', { what: label, message }), { asks: true })
+  }
+  // The row or the page can go while the refusal shows, which takes it along.
+  const gone = useEffectEvent(() => {
+    here.current = false
+    if (!closed.current && !toForm.current && refused.current) tell(refused.current)
+  })
+  useEffect(() => {
+    here.current = true
+
+    return () => gone()
+  }, [])
 
   const arrive = useEffectEvent(() => {
     const control = input()
@@ -82,8 +110,11 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
     if (busy) return
     const next = { ...values, [name]: value === '' ? null : value }
     setValues(next)
-    if (answer?.kind !== 'moved') setAnswer(undefined)
-    if (field.kind === 'select' && !stepping.current) void send(next, seen)
+    if (answer?.kind !== 'moved') {
+      refused.current = undefined
+      setAnswer(undefined)
+    }
+    if (chosen && !stepping.current) void send(next, seen)
   }
 
   const keys = (event: KeyboardEvent) => {
@@ -141,8 +172,8 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
           onPick={() => {}}
         />
         {busy && (
-          <span className={`pointer-events-none absolute inset-y-0 grid place-items-center [animation:wh-wait_0s_300ms_backwards] ${field.kind === 'select' ? 'end-8' : 'end-2.5'}`}>
-            <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin text-muted" />
+          <span className={`pointer-events-none absolute inset-y-0 grid place-items-center [animation:wh-wait_0s_300ms_backwards] ${chosen ? 'end-8' : 'end-2.5'}`}>
+            <LoaderCircleIcon aria-hidden="true" className="size-4 text-muted motion-safe:animate-spin" />
           </span>
         )}
       </div>
@@ -180,7 +211,12 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
                 <p className="text-danger">{answer.message}</p>
                 {/* The change is made there instead, which needs no question. */}
                 {answer.kind === 'invalid' && answer.elsewhere && (
-                  <Link onClick={letGo} href={`/${slug}/${encodeURIComponent(record.key)}`} className="rounded-sm font-medium underline underline-offset-2">
+                  <Link
+                    onClick={() => {
+                      toForm.current = true
+                      letGo()
+                    }}
+                    href={`/${slug}/${encodeURIComponent(record.key)}`} className="rounded-sm font-medium underline underline-offset-2">
                     {m('openForm')}
                   </Link>
                 )}
@@ -197,6 +233,7 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
 function inWords(field: FormField, values: Values, locale: string): string {
   const value = values[field.name]
   if (value === undefined || value === null || value === '') return m('empty')
+  if (field.kind === 'toggle') return m(value === 'true' ? 'yes' : 'no')
   if (field.kind === 'select') return field.options?.find((option) => option.value === value)?.label ?? value
 
   return field.kind === 'number' || field.kind === 'decimal' ? formatNumber(value, locale) : value
