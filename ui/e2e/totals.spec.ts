@@ -153,7 +153,9 @@ test('totals fit a phone', async ({ page }) => {
   await expect(footer(page)).toContainText('Sum €2,107.20')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
   await expectAccessible(page)
-  await footer(page).scrollIntoViewIfNeeded()
+  // The figures, which are off to the side of a list this narrow.
+  await footer(page).getByText('€2,107.20').scrollIntoViewIfNeeded()
+  await expect(footer(page).getByText('€2,107.20')).toBeInViewport()
   await shot(page, 'totals', 'phone')
 })
 
