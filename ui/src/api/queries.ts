@@ -166,12 +166,13 @@ export function useSavePreferences() {
   })
 }
 
-export function useFormSchema(slug: string) {
+export function useFormSchema(slug: string, enabled = true) {
   const api = useApi()
 
   return useQuery({
     queryKey: ['form', slug],
     queryFn: ({ signal }) => api.get('/resources/{resource}/form', { params: { resource: slug }, signal }),
+    enabled,
   })
 }
 
@@ -242,6 +243,13 @@ export function useSave(slug: string, key: string) {
       }
     },
   })
+}
+
+/** Reads again what a change made elsewhere may have changed. */
+export function useReread() {
+  const queries = useQueryClient()
+
+  return () => changed(queries)
 }
 
 /** One field of a record, saved where it is shown. */
