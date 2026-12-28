@@ -157,12 +157,16 @@ func picked(options []screens.Option, more bool) *web.Response {
 }
 
 func detail(record screens.Record) api.RecordDetail {
-	out := api.RecordDetail{
-		Key: record.Key, Title: record.Title, Version: record.Version, Values: map[string]api.FormValue{},
+	return api.RecordDetail{
+		Key: record.Key, Title: record.Title, Version: record.Version, Values: formValues(record.Values),
 		CanUpdate: record.MayUpdate, CanDelete: record.MayDelete, Actions: append([]string{}, record.Actions...),
 	}
-	for name, v := range record.Values {
-		out.Values[name] = api.FormValue{Value: v.Value, Label: v.Label, Hidden: v.Hidden}
+}
+
+func formValues(values map[string]screens.Value) map[string]api.FormValue {
+	out := map[string]api.FormValue{}
+	for name, v := range values {
+		out[name] = api.FormValue{Value: v.Value, Label: v.Label, Hidden: v.Hidden}
 	}
 
 	return out
