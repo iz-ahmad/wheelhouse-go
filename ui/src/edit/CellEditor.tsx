@@ -1,0 +1,201 @@
+import { LoaderCircleIcon } from 'lucide-react'
+import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { Link } from 'wouter'
+import type { FormField, RecordDetail } from '../api/queries'
+import { Control } from '../form/Field'
+import { inputNames, sameValue, type Values } from '../form/state'
+import { formatNumber } from '../list/format'
+import { m } from '../messages'
+import { useUnsaved } from '../shell/unsaved'
+import { Button } from '../ui/Button'
+import { type Result, useEditField } from './useEditField'
+
+export interface CellEditorProps {
+  slug: string
+  field: FormField
+  /** As it was read for this edit: what the person sees first. */
+  record: RecordDetail
+  locale: string
+  /** What the input is called. */
+  label: string
+  /** With what the server answered, or nothing when there was nothing to send. */
+  onClose: (result: Result | undefined) => void
+}
+
+const inputsOf = (values: RecordDetail['values'], names: string[]): Values =>
+  Object.fromEntries(names.map((name) => [name, values[name]?.value ?? null]))
+
+/** Takes the focus as it opens, which only the reader does. */
+export default function CellEditor({ slug, field, record, locale, label, onClose }: CellEditorProps) {
+  const id = useId()
+  const names = inputNames(field)
+  const [seen] = useState(() => inputsOf(record.values, names))
+  const [values, setValues] = useState(seen)
+  const [answer, setAnswer] = useState<Result>()
+  const { save, busy } = useEditField(slug, record.key)
+  const box = useRef<HTMLDivElement>(null)
+  const sent = useRef<Values>(undefined)
+  // Arrows step through a closed select: only a choice made otherwise saves.
+  const stepping = useRef(false)
+  // Removing a focused input says it lost the focus.
+  const closed = useRef(false)
+  const differ = (a: Values, b: Values) => names.some((name) => !sameValue(a[name], b[name]))
+  const saving = useRef(false)
+  const onItsWay = useCallback(() => saving.current, [])
+  // Typed and not saved is asked about on leaving, and outlasts an ended session.
+  const letGo = useUnsaved(differ(values, seen), undefined, undefined, onItsWay)
+  const input = () => box.current?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')
+
+  const close = (result: Result | undefined) => {
+    closed.current = true
+    onClose(result)
+  }
+
+  const send = async (next: Values, was: Values) => {
+    if (busy) return
+    if (!differ(next, was)) return close(answer?.kind === 'moved' ? answer : undefined)
+    sent.current = next
+    setAnswer(undefined)
+    saving.current = true
+    const answered = await save(field, next, was)
+    saving.current = false
+    if (answered.kind === 'saved') close(answered)
+    else setAnswer(answered)
+  }
+
+  const arrive = useEffectEvent(() => {
+    const control = input()
+    if (!control) return
+    control.focus()
+    if (control instanceof HTMLInputElement) return control.select()
+    try {
+      control.showPicker()
+    } catch {
+      // Not every browser opens it from here.
+    }
+  })
+  useEffect(() => arrive(), [])
+
+  const change = (name: string, value: string) => {
+    if (busy) return
+    const next = { ...values, [name]: value === '' ? null : value }
+    setValues(next)
+    if (answer?.kind !== 'moved') setAnswer(undefined)
+    if (field.kind === 'select' && !stepping.current) void send(next, seen)
+  }
+
+  const keys = (event: KeyboardEvent) => {
+    const control = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!busy) close(answer?.kind === 'moved' ? answer : undefined)
+    } else if (event.key === 'Enter' && control) {
+      event.preventDefault()
+      void send(values, seen)
+      // In an open picker the keys are an option's, and move without choosing.
+    } else if (event.target instanceof HTMLSelectElement && (event.key.startsWith('Arrow') || event.key.length === 1)) {
+      stepping.current = true
+    }
+  }
+
+  // Leaving with something changed saves it. A value already refused waits for Enter.
+  const leave = (event: FocusEvent) => {
+    // Another window taking over leaves the input focused.
+    if (closed.current || busy || box.current?.contains(event.relatedTarget) || document.activeElement === event.target) return
+    if (!differ(values, seen)) return close(answer?.kind === 'moved' ? answer : undefined)
+    if (sent.current && !differ(values, sent.current)) return
+    void send(values, seen)
+  }
+
+  const theirs = answer?.kind === 'moved' ? inputsOf(answer.values, names) : undefined
+  const told = theirs && inWords(field, theirs, locale)
+  const wrong = answer?.kind === 'invalid' && !answer.elsewhere ? [answer.message] : undefined
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the keys and the focus are the input's inside
+    <div
+      ref={box}
+      onBlur={leave}
+      onKeyDown={keys}
+      onPointerDown={() => (stepping.current = false)}
+      aria-busy={busy}
+      className="flex flex-col gap-1.5 rounded-lg bg-card whitespace-normal"
+    >
+      <div className="relative">
+        <Control
+          field={field}
+          id={id}
+          values={values}
+          label={label}
+          readOnly={busy}
+          describedBy={answer ? `${id}-answer` : undefined}
+          errorOf={(name) => (name === field.name ? wrong : undefined)}
+          onChange={change}
+          onLeave={() => {}}
+          creating={false}
+          slug={slug}
+          related={undefined}
+          onPick={() => {}}
+        />
+        {busy && (
+          <span className={`pointer-events-none absolute inset-y-0 grid place-items-center [animation:wh-wait_0s_300ms_backwards] ${field.kind === 'select' ? 'end-8' : 'end-2.5'}`}>
+            <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin text-muted" />
+          </span>
+        )}
+      </div>
+      {answer && answer.kind !== 'saved' && (
+        // Pressing here leaves the focus in the input, which would save on leaving.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+        <div id={`${id}-answer`} role="alert" onMouseDown={(event) => event.preventDefault()} className="card flex flex-col items-start gap-2 p-2.5 text-[0.8125rem] wrap-anywhere">
+          {theirs && told !== undefined ? (
+            <>
+              <p>{m('movedNow', { value: told })}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => {
+                    // The buttons go away while it saves.
+                    input()?.focus()
+                    void send(values, theirs)
+                  }}
+                >
+                  {m('useMine')}
+                </Button>
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    input()?.focus()
+                    close(answer)
+                  }}
+                >
+                  {m('keepThat', { value: told })}
+                </Button>
+              </div>
+            </>
+          ) : (
+            answer.kind !== 'moved' && (
+              <>
+                <p className="text-danger">{answer.message}</p>
+                {/* The change is made there instead, which needs no question. */}
+                {answer.kind === 'invalid' && answer.elsewhere && (
+                  <Link onClick={letGo} href={`/${slug}/${encodeURIComponent(record.key)}`} className="rounded-sm font-medium underline underline-offset-2">
+                    {m('openForm')}
+                  </Link>
+                )}
+              </>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A value as the cell would write it. */
+function inWords(field: FormField, values: Values, locale: string): string {
+  const value = values[field.name]
+  if (value === undefined || value === null || value === '') return m('empty')
+  if (field.kind === 'select') return field.options?.find((option) => option.value === value)?.label ?? value
+
+  return field.kind === 'number' || field.kind === 'decimal' ? formatNumber(value, locale) : value
+}
