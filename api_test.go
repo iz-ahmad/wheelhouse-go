@@ -21,11 +21,16 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
+	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 type shopProducts struct{ resource.Base[testapp.Product] }
+
+func (shopProducts) Detail() layout.Node {
+	return layout.Stack(column.Text("name"), column.Money("price"), column.Text("category.name"))
+}
 
 func (shopProducts) Meta() resource.Meta {
 	return resource.Meta{Group: "Shop", Icon: "package", Count: true}
@@ -72,6 +77,10 @@ func (secretProfiles) Policy() policy.Policy {
 }
 
 type helpedUsers struct{ resource.Base[testapp.User] }
+
+func (helpedUsers) Detail() layout.Node {
+	return layout.Stack(column.Text("name"), column.Text("email"))
+}
 
 func (helpedUsers) Table() []column.Column {
 	return []column.Column{column.Text("name").Help("The full name"), column.Text("email").Searchable()}
