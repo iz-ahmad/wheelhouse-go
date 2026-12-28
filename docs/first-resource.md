@@ -189,7 +189,7 @@ func (Posts) Form() layout.Node {
 }
 ```
 
-Reload the list: the column is now "Live". [Resources](resources.md) has every column and field.
+Reload the list: the column is now "Live". [Resources](resources.md) has every column and field, and how to give a record [a page to be read on](resources.md#a-page-to-read-a-record-on).
 
 ## Each person's own posts
 
