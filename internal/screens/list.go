@@ -102,7 +102,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		}
 	}
 
-	page, err := s.Source.List(ctx, query)
+	page, err := s.from(req.Tab).List(ctx, query)
 	if err != nil {
 		return List{}, err
 	}
@@ -116,6 +116,9 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		list.Sort = ""
 	}
 	list.Tab = shown.Name()
+	if s.inTrash(req.Tab) {
+		list.Tab = TrashTab
+	}
 	for i, record := range page.Records {
 		value := reflect.ValueOf(record).Elem()
 		list.Rows[i] = Row{Key: keyOf(value, s.Model.Key), Cells: s.cells(ctx, s.Columns, value, related, longestText)}
@@ -135,7 +138,7 @@ func (s *Screen) matches(ctx context.Context, req Request) (records.Query, tab.T
 		Engine:   s.Engine,
 	}
 	shown, tabbed := s.tab(req.Tab)
-	if tabbed {
+	if tabbed && !s.inTrash(req.Tab) {
 		query.Narrow = shown.Narrow(ctx)
 	}
 	matches, applied, err := s.narrow(ctx, req.Filters)

@@ -18,7 +18,6 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/records"
-	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
 // What one request and one run may cost.
@@ -84,7 +83,7 @@ func (s *Screen) RunBulk(r *web.Request, a Action, sel Selection) (Report, error
 		return Report{}, err
 	}
 
-	return s.over(r, a.Name, sel, func(ctx context.Context, key string) (string, error) {
+	return s.over(r, a.Name, sel, false, func(ctx context.Context, key string) (string, error) {
 		title, _, err := s.act(ctx, a, key, values)
 
 		return title, err
@@ -97,12 +96,13 @@ func (s *Screen) DeleteBulk(ctx context.Context, sel Selection) (Report, error) 
 		return Report{}, &db.NotFoundError{Table: s.Model.Table}
 	}
 
-	return s.over(ctx, "delete", sel, s.delete)
+	return s.over(ctx, "delete", sel, false, s.delete)
 }
 
 // over runs each on the selected records until the time for a request is up.
-func (s *Screen) over(ctx context.Context, name string, sel Selection, each func(context.Context, string) (string, error)) (Report, error) {
-	keys, more, err := s.selected(ctx, sel)
+// trashed says they are records in the trash.
+func (s *Screen) over(ctx context.Context, name string, sel Selection, trashed bool, each func(context.Context, string) (string, error)) (Report, error) {
+	keys, more, err := s.selected(ctx, sel, trashed)
 	if err != nil {
 		return Report{}, err
 	}
@@ -170,12 +170,12 @@ func (r *Report) add(key, title string, err error) bool {
 
 // selected are the keys of this part, and whether more of a run over all that
 // match may follow them.
-func (s *Screen) selected(ctx context.Context, sel Selection) ([]string, bool, error) {
+func (s *Screen) selected(ctx context.Context, sel Selection, trashed bool) ([]string, bool, error) {
 	switch {
 	case (sel.Matching == nil) == (len(sel.Keys) == 0):
 		return nil, false, reload(ctx)
 	case sel.Matching != nil:
-		return s.matched(ctx, *sel.Matching)
+		return s.matched(ctx, *sel.Matching, trashed)
 	case len(sel.Keys) > mostSelected:
 		return nil, false, &Refused{Message: lang.Get(ctx, "Select at most 100 records at a time.")}
 	}
@@ -196,13 +196,17 @@ func reload(ctx context.Context) error {
 	return &Refused{Message: lang.Get(ctx, "Reload the page and try again.")}
 }
 
-func (s *Screen) matched(ctx context.Context, m Matching) ([]string, bool, error) {
+func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]string, bool, error) {
 	switch {
+	// What matches in the trash is only restored or deleted for good, and
+	// those run nowhere else.
+	case s.inTrash(m.Tab) != trashed:
+		return nil, false, reload(ctx)
 	case s.SkipTotal:
 		return nil, false, &Refused{Message: lang.Get(ctx, "This list isn't counted, so it can't be selected all at once. Select records one by one.")}
 	case m.Count > mostMatching:
 		return nil, false, &Refused{Message: lang.Get(ctx, "Narrow the list first: at most 10,000 records at once.")}
-	case m.Count < 1, m.Tab != "" && !slices.ContainsFunc(s.Tabs, func(t tab.Tab) bool { return t.Name() == m.Tab }):
+	case m.Count < 1, !s.hasTab(m.Tab):
 		return nil, false, reload(ctx)
 	}
 	var after any
@@ -226,7 +230,7 @@ func (s *Screen) matched(ctx context.Context, m Matching) ([]string, bool, error
 	}
 
 	if after == nil {
-		count, err := s.Source.Matching(ctx, query)
+		count, err := s.from(m.Tab).Matching(ctx, query)
 		if err != nil {
 			return nil, false, searchDown(ctx, err)
 		}
@@ -239,7 +243,7 @@ func (s *Screen) matched(ctx context.Context, m Matching) ([]string, bool, error
 	if limit == 0 {
 		return nil, false, nil
 	}
-	page, err := s.Source.Keys(ctx, query, after, limit)
+	page, err := s.from(m.Tab).Keys(ctx, query, after, limit)
 	if err != nil {
 		return nil, false, searchDown(ctx, err)
 	}

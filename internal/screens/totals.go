@@ -65,7 +65,7 @@ func (s *Screen) Totals(ctx context.Context, req Request) (totals map[string][]T
 	if err != nil {
 		return nil, false, err
 	}
-	sums, err := s.Source.Totals(ctx, query, measures, mostCurrencies+1)
+	sums, err := s.from(req.Tab).Totals(ctx, query, measures, mostCurrencies+1)
 	if err != nil {
 		return nil, false, err
 	}
