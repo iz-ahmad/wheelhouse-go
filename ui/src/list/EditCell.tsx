@@ -1,5 +1,5 @@
 import { LoaderCircleIcon, PencilIcon } from 'lucide-react'
-import { type ComponentType, useLayoutEffect, useRef, useState } from 'react'
+import { type ComponentType, type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { type RecordDetail, useFormSchema, useRecord, useReread } from '../api/queries'
 import type { components } from '../api/schema'
@@ -162,7 +162,7 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
       if (failed) notice(failed.message, { asks: true })
       // Said here for a finger, which points at nothing before it presses.
       const no = failed ? undefined : refusalOf(first.data, second.data?.fields)
-      if (no) notice(no)
+      if (no) notice(no, { asks: true })
       if (failed || no || !arrived) setOpen(false)
     })
   }
@@ -182,16 +182,22 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
     'aria-busy': open || undefined,
     'aria-disabled': refusal ? true : undefined,
     'data-tip': refusal,
-    onClick: refusal ? () => notice(refusal) : start,
-    // Moving on before it has opened is a change of mind.
+    onClick: refusal ? () => notice(refusal, { asks: true }) : start,
+    // Moving on or Escape before it has opened is a change of mind.
     onBlur: () => setOpen(false),
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    },
   }
 
   if (title) {
     return (
-      <span {...reach} className="group/cell flex items-center gap-1">
+      <span {...reach} className="group/cell relative flex w-fit items-center gap-1">
         {title}
-        <button {...edit} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm aria-disabled:cursor-default">
+        <button
+          {...edit}
+          className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm aria-disabled:cursor-default [@media(hover:hover)]:absolute [@media(hover:hover)]:inset-y-0 [@media(hover:hover)]:start-full [@media(hover:hover)]:my-auto"
+        >
           {mark}
         </button>
       </span>
@@ -199,13 +205,24 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
   }
 
   const before = kind === 'number' || kind === 'decimal' || kind === 'money'
+  // Where a pointer can hover, the pencil lies in the cell's padding, so that it
+  // doesn't widen the column while it isn't seen.
+  const beside = (
+    <span
+      className={`grid place-items-center [@media(hover:hover)]:absolute [@media(hover:hover)]:inset-y-0 ${before ? 'end-full [@media(hover:hover)]:me-0.5' : 'start-full [@media(hover:hover)]:ms-0.5'}`}
+    >
+      {mark}
+    </span>
+  )
 
   return (
     <span {...reach} className="block">
-      <button {...edit} className={`group/cell flex min-h-6 w-full cursor-pointer items-center gap-1.5 rounded-sm aria-disabled:cursor-default ${before ? 'justify-end' : 'text-start'}`}>
-        {before && mark}
-        {drawn}
-        {!before && mark}
+      <button {...edit} className={`group/cell flex min-h-6 w-full cursor-pointer items-center rounded-sm aria-disabled:cursor-default ${before ? 'justify-end' : 'text-start'}`}>
+        <span className="relative flex min-w-0 items-center gap-1.5">
+          {before && beside}
+          {drawn}
+          {!before && beside}
+        </span>
       </button>
     </span>
   )
@@ -230,7 +247,7 @@ function Switch({ editing, column, recordKey, label, value, refusal, onSaved }: 
   const shown = sending ?? value
 
   const toggle = async () => {
-    if (refusal) return notice(refusal)
+    if (refusal) return notice(refusal, { asks: true })
     if (busy) return
     const name = column.edits
     const next = shown === 'true' ? 'false' : 'true'
