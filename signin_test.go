@@ -17,6 +17,8 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/eventtest"
 	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
@@ -1032,4 +1034,38 @@ func TestAProviderMayPassAMissingRowOn(t *testing.T) {
 	enter(client, "nobody@example.com", password).AssertRedirect("/admin/login").AssertGuest()
 	client.Get("/admin/login").AssertSee("These credentials do not match our records.")
 	enter(client, "ana@example.com", password).AssertRedirect("/admin").AssertAuthenticated()
+}
+
+func TestTheGuidesProviderKeepsASuspendedUserOut(t *testing.T) {
+	t.Parallel()
+
+	panel := wheelhouse.New(func(cfg *wheelhouse.Config[suspendable]) {
+		cfg.CanAccess = func(context.Context, *suspendable) error { return nil }
+	})
+	client := testapp.New(t, panel, laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Users = []laravel.UserProvider{laravel.Users[suspendable](suspendedOut{})}
+	}))
+	ana := suspendable{Name: "Ana", Email: "ana@example.com", Password: hashed(t, client)}
+	if err := model.Create(client.Context(), &ana); err != nil {
+		t.Fatal(err)
+	}
+	client.Get("/admin/login")
+	kept := enter(client, "ana@example.com", password, "remember", "1").AssertAuthenticated().Cookie("remember_web")
+	if kept == nil {
+		t.Fatal("no remember cookie")
+	}
+	client.Get("/admin").AssertOK()
+
+	suspended := db.Values{"suspended_at": date.Now(client.Context())}
+	if _, err := db.Table("users").WhereEq("id", ana.ID).Update(client.Context(), suspended); err != nil {
+		t.Fatal(err)
+	}
+
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
+	remembered := client.NewBrowser()
+	remembered.SetCookie("remember_web", kept.Value)
+	remembered.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
+	client.Get("/admin/login")
+	enter(client, "ana@example.com", password).AssertRedirect("/admin/login").AssertGuest()
+	client.Get("/admin/login").AssertSee("These credentials do not match our records.")
 }
