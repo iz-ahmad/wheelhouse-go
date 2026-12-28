@@ -111,7 +111,7 @@ func totalled(c Column, of, code string, sum records.Summed) TotalValue {
 		// Money is a whole number of its smallest unit.
 		places := 0
 		if c.Kind != spec.Money {
-			places = max(2, sum.Sum.Scale())
+			places = max(2, decimals(*sum.Sum))
 		}
 		value = sum.Sum.Div(numeric.FromInt(sum.Count), places).String()
 	case of == "min" && sum.Min != nil:
@@ -124,6 +124,14 @@ func totalled(c Column, of, code string, sum records.Summed) TotalValue {
 	out.Value = &value
 
 	return out
+}
+
+// decimals is how many places a number needs. PostgreSQL and MySQL answer with
+// the column's own, zeros and all, and SQLite without them.
+func decimals(number numeric.Decimal) int {
+	_, fraction, _ := strings.Cut(number.String(), ".")
+
+	return len(strings.TrimRight(fraction, "0"))
 }
 
 // totalled refuses a total the column can't have.
