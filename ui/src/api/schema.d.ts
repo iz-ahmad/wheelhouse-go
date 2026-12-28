@@ -696,6 +696,11 @@ export interface components {
             };
         };
         ApiTotal: {
+            /**
+             * @description How the values are written: the column's kind, or number for a count.
+             * @enum {string}
+             */
+            kind: "number" | "decimal" | "money" | "date" | "datetime" | "text" | "badge" | "boolean";
             /** @description Some currencies were left out. */
             more: boolean;
             /** @enum {string} */
