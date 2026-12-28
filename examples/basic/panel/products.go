@@ -33,8 +33,8 @@ func (Products) Table() []column.Column {
 			models.Live:     column.Positive,
 			models.Archived: column.Warning,
 		}).Editable(),
-		column.Money("price").Sortable(),
-		column.Number("stock").Sortable().Editable(),
+		column.Money("price").Sortable().Sum().Avg(),
+		column.Number("stock").Sortable().Editable().Sum(),
 		column.DateTime("created_at").Label("Created").Since().Sortable(),
 	}
 }
