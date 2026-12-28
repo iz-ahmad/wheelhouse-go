@@ -48,6 +48,7 @@ test('creating, editing and reloading a product', async ({ page, ownServer }) =>
   const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
   await expect(crumbs.getByRole('link', { name: 'Products' })).toBeVisible()
   await expect(crumbs).toContainText('Ash stool')
+  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
   // A primary button stays readable under the pointer.
   await button(page, 'Save').hover()
   await expectAccessible(page)
@@ -146,7 +147,7 @@ test('create and create another keeps going', async ({ page, ownServer }) => {
 })
 
 test('saving one field leaves a precise time alone', async ({ page, ownServer }) => {
-  await open(page, ownServer, '/products/1')
+  await open(page, ownServer, '/products/1/edit')
   await expect(textbox(page, /^Name/)).toBeVisible()
   const before = await record(page, ownServer, 1)
   expect(before.restocked_at?.value).toContain('.123456')
@@ -191,7 +192,7 @@ test('a member is refused by address, and another region’s customer isn’t fo
   problems.allowConsole(/status of 40[34]/)
   const server = process.env.E2E_OPEN_URL as string
   await signIn(page, 'member', server)
-  expect((await page.goto(`${server}/admin/products/1`))?.status()).toBe(403)
+  expect((await page.goto(`${server}/admin/products/1/edit`))?.status()).toBe(403)
 
   await page.context().clearCookies()
   // Customer 16 is the first outside the EU.
@@ -265,7 +266,7 @@ test('a record the user may not view says so, outside the breadcrumb', async ({ 
   // The policy refuses this one record of a resource that is in the menu.
   await page.route('**/resources/products/records/1', (route) => route.fulfill({ status: 403, json: { message: 'No.' } }))
   await signIn(page, 'admin')
-  await page.goto('/admin/products/1')
+  await page.goto('/admin/products/1/edit')
 
   await expect(heading(page, /^You can.t open/)).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Products')
@@ -287,7 +288,7 @@ test('a record that didn’t load can be tried again', async ({ page, problems }
   await signIn(page, 'admin', server)
   let down = true
   await page.route('**/resources/products/records/1', (route) => (down ? route.fulfill({ status: 500, json: { message: 'Server Error' } }) : route.continue()))
-  await page.goto(`${server}/admin/products/1`)
+  await page.goto(`${server}/admin/products/1/edit`)
 
   // The query tries again by itself first.
   await expect(page.getByRole('heading', { name: 'This record couldn’t load.' })).toBeVisible({ timeout: 15_000 })
@@ -299,7 +300,7 @@ test('a record that didn’t load can be tried again', async ({ page, problems }
 
 test('every field sits on a card, and no card in a card', async ({ page }) => {
   const server = process.env.E2E_OPEN_URL as string
-  for (const [path, who] of [['/products/1', 'admin'], ['/products/new', 'admin'], ['/suppliers/new', 'admin'], ['/users/1', 'support']] as const) {
+  for (const [path, who] of [['/products/1/edit', 'admin'], ['/products/new', 'admin'], ['/suppliers/new', 'admin'], ['/users/1', 'support']] as const) {
     await open(page, server, path, who)
     await expect(page.locator('main :is(input, select, dd)').first()).toBeAttached()
 
@@ -343,7 +344,7 @@ test('controls can be seen in high contrast', async ({ page, browserName }) => {
 
   await expect(page.getByRole('switch', { name: 'Active' })).toHaveCSS('appearance', 'auto')
 
-  await open(page, server, '/products/1')
+  await open(page, server, '/products/1/edit')
   await textbox(page, /^Name/).focus()
   await expect(textbox(page, /^Name/)).toHaveCSS('outline-style', 'solid')
   const line = page.locator('[data-tab-line]')
@@ -357,7 +358,7 @@ test('controls can be seen in high contrast', async ({ page, browserName }) => {
 
 test('an open choice is picked with the mouse', async ({ page, browserName, ownServer }) => {
   test.skip(browserName === 'firefox', 'Firefox opens the system’s own list')
-  await open(page, ownServer, '/products/1')
+  await open(page, ownServer, '/products/1/edit')
   const status = page.getByRole('combobox', { name: 'Status' })
   await expect(status).toHaveValue('live')
 
@@ -393,7 +394,7 @@ test('every shape of layout puts each field on one card', async ({ page }) => {
 
   for (const [shape, tree] of Object.entries(shapes)) {
     layout = tree
-    await open(page, server, '/products/1')
+    await open(page, server, '/products/1/edit')
     await expect(textbox(page, /^Name/)).toBeVisible()
 
     const bare = await page
@@ -408,7 +409,7 @@ test('every shape of layout puts each field on one card', async ({ page }) => {
 test('the picker shows what Enter would take in high contrast', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'WebKit has no forced colors')
   await page.emulateMedia({ forcedColors: 'active' })
-  await open(page, process.env.E2E_OPEN_URL as string, '/products/1')
+  await open(page, process.env.E2E_OPEN_URL as string, '/products/1/edit')
   await page.getByRole('combobox', { name: /^Category/ }).click()
   await expect(page.getByRole('option', { name: 'Kitchen' })).toBeVisible()
 
@@ -427,7 +428,7 @@ test('a long choice fits a narrow screen', async ({ page, browserName }) => {
     json.fields.find((one: { name: string }) => one.name === 'status').options[1].label = long
     await route.fulfill({ response, json })
   })
-  await open(page, process.env.E2E_OPEN_URL as string, '/products/1')
+  await open(page, process.env.E2E_OPEN_URL as string, '/products/1/edit')
   const status = page.getByRole('combobox', { name: 'Status' })
   await expect(status).toHaveValue('live')
   const closed = (await status.boundingBox())!
@@ -444,7 +445,7 @@ test('a long choice fits a narrow screen', async ({ page, browserName }) => {
 })
 
 test('the saving sign waits like every loading state', async ({ page, ownServer }) => {
-  await open(page, ownServer, '/products/1')
+  await open(page, ownServer, '/products/1/edit')
   await textbox(page, /^Name/).fill('Held')
   await page.route('**/resources/products/records/1', async (route) => {
     if (route.request().method() !== 'PUT') return route.continue()
