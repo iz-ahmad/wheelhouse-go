@@ -284,3 +284,107 @@ test('only the keyboard', async ({ page, ownServer }) => {
   await page.keyboard.press('Enter')
   await expect(pencil(page, 'Name')).toBeFocused()
 })
+
+for (const status of [404, 403]) {
+  test(`a record that answers ${status} meanwhile keeps the open editor and what was typed`, async ({ page, ownServer, problems }) => {
+    problems.allowConsole(new RegExp(`status of ${status}`))
+    await page.clock.install()
+    await open(page, ownServer)
+    await pencil(page, 'Description').click()
+    await input(page, 'Description').fill('Typed and not saved.')
+    await page.route(`**${record}`, (route) => route.fulfill({ status, json: { message: 'No longer yours.' } }))
+
+    // The page is read again on coming back to it, once what it has is old.
+    await page.clock.fastForward('01:00')
+    const read = page.waitForResponse((response) => response.url().endsWith(record) && response.status() === status)
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await read
+    await button(page, 'Save').click()
+
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('No longer yours.')
+    await expect(input(page, 'Description')).toHaveValue('Typed and not saved.')
+    await button(page, 'Cancel').click()
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Jute rug')
+  })
+}
+
+test('a long value someone else saved fits the page', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 409/)
+  await open(page, ownServer)
+  await pencil(page, 'Description').click()
+  const theirs = 'Somebody else wrote this. '.repeat(30).trim()
+  const changed = await page.request.patch(ownServer + record, {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+    data: { field: 'description', values: { description: theirs }, was: { description: (await stored(page, ownServer)).description?.value } },
+  })
+  expect(changed.status()).toBe(200)
+
+  await input(page, 'Description').fill('Mine.')
+  await input(page, 'Description').press('Control+Enter')
+
+  await expect(button(page, 'Use mine')).toBeVisible()
+  await expect(button(page, 'Use theirs')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  await shot(page, 'detail', 'moved')
+  await button(page, 'Use theirs').click()
+  await expect(value(page, 'Description')).toHaveText(theirs)
+})
+
+test('Escape in the currency picker closes only the picker', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium draws the picker in the page, where its keys are seen')
+  await open(page, undefined)
+  await pencil(page, 'Price').click()
+  await input(page, 'Price').fill('1234.56')
+  const currency = page.getByRole('combobox', { name: 'Price currency' })
+
+  await currency.press('Space')
+  await expect(page.getByRole('option', { name: 'USD' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByRole('option', { name: 'USD' })).toBeHidden()
+  await expect(input(page, 'Price')).toHaveValue('1234.56')
+  await page.keyboard.press('Escape')
+  await expect(input(page, 'Price')).toHaveCount(0)
+})
+
+test('the page’s editor says what helps to fill the field', async ({ page }) => {
+  // The sample's page edits no time, so its "Created" is made to edit one.
+  await page.route('**/resources/products/detail', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { columns: { name: string; edits?: string }[] }
+    for (const column of json.columns) if (column.name === 'created_at') column.edits = 'restocked_at'
+    await route.fulfill({ response, json })
+  })
+  await page.route('**/resources/products/form', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { fields: { name: string; help?: string }[] }
+    for (const field of json.fields) if (field.name === 'restocked_at') field.help = 'When it last came in.'
+    await route.fulfill({ response, json })
+  })
+  await open(page, undefined)
+
+  await pencil(page, 'Created').click()
+
+  await expect(value(page, 'Created').locator('input')).toHaveAccessibleDescription(/When it last came in\. Times are in .+\./)
+})
+
+test('a save refused after leaving the page names the record', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await open(page, ownServer)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route(`**${record}`, async (route) => {
+    if (!saving(route.request())) return route.continue()
+    await held
+    await route.continue()
+  })
+  await pencil(page, 'Stock').click()
+  await input(page, 'Stock').fill('-1')
+  await input(page, 'Stock').press('Enter')
+  await crumb(page, 'Products').click()
+  await expect(heading(page, 'Products')).toBeVisible()
+
+  answer()
+
+  await expect(page.getByText(/^Stock for Jute rug wasn’t saved: .*at least 0/)).toBeVisible()
+})
