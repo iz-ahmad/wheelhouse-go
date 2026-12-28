@@ -28,15 +28,40 @@ func (Products) Table() []column.Column {
 	return []column.Column{
 		column.Text("name").Sortable().Searchable().Editable(),
 		column.Text("category.name").Label("Category"),
-		column.Badge("status").Tones(map[any]column.Tone{
-			models.Draft:    column.Neutral,
-			models.Live:     column.Positive,
-			models.Archived: column.Warning,
-		}).Editable(),
+		statusBadge().Editable(),
 		column.Money("price").Sortable().Sum().Avg(),
 		column.Number("stock").Sortable().Editable().Sum(),
 		column.DateTime("created_at").Label("Created").Since().Sortable(),
 	}
+}
+
+// Detail is the page a product is read on. Without one, as with every other
+// resource here, a record opens on its form.
+func (Products) Detail() layout.Node {
+	return layout.Stack(
+		layout.Section("Product",
+			layout.Grid(2,
+				column.Text("name").Editable(),
+				column.Text("category.name").Label("Category").Editable(),
+				column.Money("price").Editable(),
+				column.Number("stock").Editable(),
+			),
+			column.Text("description").Editable(),
+		),
+		layout.Side(
+			statusBadge().Editable(),
+			column.Date("available_on").Label("Available from").Editable(),
+			column.DateTime("created_at").Label("Created").Since(),
+		),
+	)
+}
+
+func statusBadge() column.Column {
+	return column.Badge("status").Tones(map[any]column.Tone{
+		models.Draft:    column.Neutral,
+		models.Live:     column.Positive,
+		models.Archived: column.Warning,
+	})
 }
 
 func (Products) Filters() []filter.Filter {
@@ -70,12 +95,15 @@ func inStatus(status models.ProductStatus) func(context.Context, *model.Builder[
 func (Products) Form() layout.Node {
 	return layout.Stack(
 		layout.Tabs(
-			layout.Tab("Details", layout.Grid(2,
-				field.Text("name").Required().Max(200),
-				field.BelongsTo("category"),
-				field.Money("price").Currency("EUR", "USD"),
-				field.Decimal("weight").Label("Weight (kg)").Min(0),
-			)),
+			layout.Tab("Details",
+				layout.Grid(2,
+					field.Text("name").Required().Max(200),
+					field.BelongsTo("category"),
+					field.Money("price").Currency("EUR", "USD"),
+					field.Decimal("weight").Label("Weight (kg)").Min(0),
+				),
+				field.Textarea("description").Max(2000),
+			),
 			layout.Tab("Stock", layout.Grid(2,
 				field.Number("stock").Min(0),
 				field.DateTime("restocked_at").Label("Last restocked"),
