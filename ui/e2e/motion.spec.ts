@@ -145,7 +145,7 @@ test('nothing moves for someone who asked for less motion', async ({ page, ownSe
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await watch(page)
   await signIn(page, 'admin', ownServer)
-  await page.goto(`${ownServer}/admin/products/1`)
+  await page.goto(`${ownServer}/admin/products/1/edit`)
   const name = page.getByRole('textbox', { name: /^Name/ })
   await expect(name).toBeVisible()
 
@@ -197,6 +197,13 @@ test('nothing moves for someone who asked for less motion', async ({ page, ownSe
   await expect(page.getByRole('textbox', { name: /^Stock for / })).toBeFocused()
   await page.keyboard.press('Escape')
 
+  await page.goto(`${ownServer}/admin/products/4`)
+  await page.getByRole('button', { name: 'Edit Category' }).click()
+  await page.getByRole('combobox', { name: /^Category/ }).click()
+  await expect(page.getByRole('option', { name: 'Kitchen' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
   expect(await moves(page)).toEqual([])
 })
 
@@ -243,7 +250,7 @@ test('icons stay in place while the sidebar folds', async ({ page }) => {
 test('the tab line slides to the tab', async ({ page }) => {
   await watch(page)
   await signIn(page, 'admin')
-  await page.goto('/admin/products/1')
+  await page.goto('/admin/products/1/edit')
   const line = page.locator('[data-tab-line]')
   const under = (name: string) =>
     expect
@@ -333,7 +340,7 @@ async function holdScript(page: Page, name: string) {
 async function openProduct(page: Page, server: string) {
   await watchRuns(page)
   await signIn(page, 'admin', server)
-  await page.goto(`${server}/admin/products/1`)
+  await page.goto(`${server}/admin/products/1/edit`)
   await expect(page.getByRole('textbox', { name: /^Name/ })).toBeVisible()
 }
 
