@@ -13,6 +13,7 @@ import (
 type totalled struct {
 	Data map[string][]struct {
 		Of     string `json:"of"`
+		Kind   string `json:"kind"`
 		Values []struct {
 			Value    *string `json:"value"`
 			Currency string  `json:"currency"`
@@ -33,7 +34,6 @@ func (r *Resource) AssertTotal(column, of, want string) *Resource {
 	described := decode[struct {
 		Columns []struct {
 			Name string `json:"name"`
-			Kind string `json:"kind"`
 		} `json:"columns"`
 	}](p, r.listed(r.url("resource")))
 
@@ -45,12 +45,8 @@ func (r *Resource) AssertTotal(column, of, want string) *Resource {
 	r.check(decode[listing](p, r.listed(r.url("records")+"?"+query.Encode())))
 
 	var names []string
-	kind := ""
 	for _, c := range described.Columns {
 		names = append(names, c.Name)
-		if c.Name == column {
-			kind = c.Kind
-		}
 	}
 	if !slices.Contains(names, column) {
 		p.t.Fatalf("%s: no column %q on %s%s", p.who, column, r.slug, meant(column, names))
@@ -67,7 +63,7 @@ func (r *Resource) AssertTotal(column, of, want string) *Resource {
 			}
 			value := *v.Value
 			// An amount of money is sent as a whole number of its smallest unit.
-			if kind == "money" && of != "count" {
+			if total.Kind == "money" {
 				value = r.amount(value, v.Currency, v.Decimals)
 			}
 			written = append(written, strings.TrimSpace(value+" "+v.Currency))
