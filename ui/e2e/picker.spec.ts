@@ -8,7 +8,7 @@ const options = (page: Page) => page.getByRole('listbox').getByRole('option')
 const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true })
 const saved = (page: Page) => page.getByRole('status').filter({ hasText: 'Changes saved.' })
 
-async function open(page: Page, server: string, path = '/products/1') {
+async function open(page: Page, server: string, path = '/products/1/edit') {
   await signIn(page, 'admin', server)
   await page.goto(`${server}/admin${path}`)
   await expect(category(page)).toBeVisible()
