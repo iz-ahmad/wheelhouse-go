@@ -30,13 +30,16 @@ type Policy interface {
 	Problems() []string
 	// MayViewAny returns nil, a *auth.Denial, or why it couldn't be decided.
 	MayViewAny(ctx context.Context) error
-	// MayView, MayUpdate and MayDelete answer for one record, a pointer to the
-	// model, and MayCreate for a new one.
+	// MayView, MayUpdate, MayDelete, MayRestore and MayForceDelete answer for
+	// one record, a pointer to the model, and MayCreate for a new one.
 	MayView(ctx context.Context, record any) error
 	MayCreate(ctx context.Context) error
 	MayUpdate(ctx context.Context, record any) error
 	MayDelete(ctx context.Context, record any) error
-	// Has says whether "view", "create", "update" or "delete" has an ability.
+	MayRestore(ctx context.Context, record any) error
+	MayForceDelete(ctx context.Context, record any) error
+	// Has says whether "view", "create", "update", "delete", "restore" or
+	// "forceDelete" has an ability.
 	Has(operation string) bool
 	Visible(ctx context.Context) records.Scope
 }
@@ -51,8 +54,14 @@ type For[U auth.Authenticatable, T any] struct {
 	Create func() auth.Ability[U]
 	// Update decides who may change a record. It needs View.
 	Update func(record *T) auth.Ability[U]
-	// Delete decides who may delete a record. It needs View.
+	// Delete decides who may delete a record. It needs View. A model with a
+	// deleted_at is moved to the trash by it.
 	Delete func(record *T) auth.Ability[U]
+	// Restore decides who may take a record out of the trash. It needs View.
+	Restore func(record *T) auth.Ability[U]
+	// ForceDelete decides who may delete a record in the trash for good. It
+	// needs View.
+	ForceDelete func(record *T) auth.Ability[U]
 	// Scope limits which records exist for the user, wherever the panel reads
 	// them. Set Scope or AllRecords.
 	Scope func(ctx context.Context, q *model.Builder[T]) *model.Builder[T]
@@ -80,7 +89,7 @@ func (p For[U, T]) Problems() []string {
 	case p.Scope != nil && p.AllRecords:
 		problems = append(problems, "Scope and AllRecords are both set: keep one")
 	}
-	if p.View == nil && (p.Update != nil || p.Delete != nil) {
+	if p.View == nil && (p.Update != nil || p.Delete != nil || p.Restore != nil || p.ForceDelete != nil) {
 		problems = append(problems, "View is missing, so the record's page couldn't open")
 	}
 
@@ -107,6 +116,16 @@ func (p For[U, T]) MayDelete(ctx context.Context, record any) error {
 	return onRecord[U](ctx, p.Delete, record)
 }
 
+// MayRestore asks Restore about a *T.
+func (p For[U, T]) MayRestore(ctx context.Context, record any) error {
+	return onRecord[U](ctx, p.Restore, record)
+}
+
+// MayForceDelete asks ForceDelete about a *T.
+func (p For[U, T]) MayForceDelete(ctx context.Context, record any) error {
+	return onRecord[U](ctx, p.ForceDelete, record)
+}
+
 // Has says whether the operation has an ability.
 func (p For[U, T]) Has(operation string) bool {
 	switch operation {
@@ -118,6 +137,10 @@ func (p For[U, T]) Has(operation string) bool {
 		return p.Update != nil
 	case "delete":
 		return p.Delete != nil
+	case "restore":
+		return p.Restore != nil
+	case "forceDelete":
+		return p.ForceDelete != nil
 	default:
 		return false
 	}
