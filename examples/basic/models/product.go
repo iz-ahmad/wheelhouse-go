@@ -39,5 +39,6 @@ type Product struct {
 	AvailableOn *date.Date
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 	Category    *Category `model:"belongs_to"`
 }
