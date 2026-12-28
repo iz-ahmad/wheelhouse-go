@@ -264,6 +264,10 @@ export function useEditRecord(slug: string, key: string) {
       changed(queries)
       queries.setQueryData(['record', slug, key], record)
     },
+    // Saved or not, when no answer says: what is shown is read again.
+    onError: (error) => {
+      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) changed(queries)
+    },
   })
 }
 
