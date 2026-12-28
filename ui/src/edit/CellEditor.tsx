@@ -1,10 +1,11 @@
 import { LoaderCircleIcon } from 'lucide-react'
-import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { type FocusEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import type { FormField, RecordDetail } from '../api/queries'
 import { Control } from '../form/Field'
+import type { Option } from '../form/fields/BelongsTo'
+import { inWords } from '../form/ReadValue'
 import { inputNames, sameValue, type Values } from '../form/state'
-import { formatNumber } from '../list/format'
 import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
 import { useUnsaved } from '../shell/unsaved'
@@ -21,6 +22,14 @@ export interface CellEditorProps {
   label: string
   /** With what the server answered, or nothing when there was nothing to send. */
   onClose: (result: Result | undefined) => void
+  /** Saved only when asked to, with buttons that ask. A list's cell saves on leaving. */
+  explicit?: boolean
+  ref?: Ref<EditorHandle>
+}
+
+export interface EditorHandle {
+  /** Saves what was changed and closes. Answers false when the editor stays. */
+  finish: () => Promise<boolean>
 }
 
 type Refusal = Exclude<Result, { kind: 'saved' }>
@@ -29,12 +38,13 @@ const inputsOf = (values: RecordDetail['values'], names: string[]): Values =>
   Object.fromEntries(names.map((name) => [name, values[name]?.value ?? null]))
 
 /** Takes the focus as it opens, which only the reader does. */
-export default function CellEditor({ slug, field, record, locale, label, onClose }: CellEditorProps) {
+export default function CellEditor({ slug, field, record, locale, label, onClose, explicit = false, ref }: CellEditorProps) {
   const id = useId()
   const names = inputNames(field)
   const [seen] = useState(() => inputsOf(record.values, names))
   const [values, setValues] = useState(seen)
   const [answer, setAnswer] = useState<Result>()
+  const [picked, setPicked] = useState<Option>()
   const { save, busy } = useEditField(slug, record.key)
   const box = useRef<HTMLDivElement>(null)
   const notice = useNotice()
@@ -54,32 +64,44 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
   const letGo = useUnsaved(differ(values, seen), undefined, undefined, onItsWay)
   // A toggle that can be left unset is a select too.
   const chosen = field.kind === 'select' || field.kind === 'toggle'
-  const input = () => box.current?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')
+  const input = () => box.current?.querySelector<HTMLElement>('input, select, textarea, [role=combobox]')
 
   const close = (result: Result | undefined) => {
     closed.current = true
     onClose(result)
   }
 
-  const send = async (next: Values, was: Values) => {
-    if (busy) return
-    if (!differ(next, was)) return close(answer?.kind === 'moved' ? answer : undefined)
+  // Asked again while a save is on its way, save answers with that one.
+  const send = async (next: Values, was: Values): Promise<boolean> => {
+    if (closed.current) return true
+    if (!differ(next, was)) {
+      close(answer?.kind === 'moved' ? answer : undefined)
+
+      return true
+    }
     sent.current = next
     refused.current = undefined
     setAnswer(undefined)
     saving.current = true
     const answered = await save(field, next, was)
     saving.current = false
-    if (answered.kind === 'saved') return close(answered)
+    if (answered.kind === 'saved') {
+      if (!closed.current) close(answered)
+
+      return true
+    }
     refused.current = answered
     if (here.current) setAnswer(answered)
     else tell(answered)
+
+    return false
   }
 
   const tell = (result: Refusal) => {
-    const message = result.kind === 'moved' ? m('movedNow', { value: inWords(field, inputsOf(result.values, names), locale) }) : result.message
+    const message = result.kind === 'moved' ? m('movedNow', { value: inWords(field, result.values, locale) }) : result.message
     notice(m('editNotSaved', { what: label, message }), { asks: true })
   }
+  useImperativeHandle(ref, () => ({ finish: () => send(values, seen) }))
   // The row or the page can go while the refusal shows, which takes it along.
   const gone = useEffectEvent(() => {
     here.current = false
@@ -98,6 +120,9 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
     // Focus alone leaves a partly hidden input where it is.
     control.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     if (control instanceof HTMLInputElement) return control.select()
+    // A long text is added to more often than it is replaced.
+    if (control instanceof HTMLTextAreaElement) return control.setSelectionRange(control.value.length, control.value.length)
+    if (!(control instanceof HTMLSelectElement)) return
     try {
       control.showPicker()
     } catch {
@@ -114,11 +139,17 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
       refused.current = undefined
       setAnswer(undefined)
     }
-    if (chosen && !stepping.current) void send(next, seen)
+    if (chosen && !explicit && !stepping.current) void send(next, seen)
   }
 
   const keys = (event: KeyboardEvent) => {
-    const control = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement
+    // A picker's list is elsewhere on the page, and its keys are its own.
+    if (!box.current?.contains(event.target as Node)) return
+    // In a long text Enter starts a line, and saving takes Control or Command.
+    const control =
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLSelectElement ||
+      (event.target instanceof HTMLTextAreaElement && (event.ctrlKey || event.metaKey))
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -142,14 +173,14 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
   }
 
   const theirs = answer?.kind === 'moved' ? inputsOf(answer.values, names) : undefined
-  const told = theirs && inWords(field, theirs, locale)
+  const told = answer?.kind === 'moved' ? inWords(field, answer.values, locale) : undefined
   const wrong = answer?.kind === 'invalid' && !answer.elsewhere ? [answer.message] : undefined
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the keys and the focus are the input's inside
     <div
       ref={box}
-      onBlur={leave}
+      onBlur={explicit ? undefined : leave}
       onKeyDown={keys}
       onPointerDown={() => (stepping.current = false)}
       aria-busy={busy}
@@ -157,6 +188,12 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
     >
       {/* Scrolled into view with room for the focus ring, however a browser rounds. */}
       <div className="relative [&_:is(input,select,textarea)]:scroll-mx-1">
+        {/* A relationship's button is named by what stands here. */}
+        {field.kind === 'belongs_to' && (
+          <span id={`${id}-label`} className="sr-only">
+            {label}
+          </span>
+        )}
         <Control
           field={field}
           id={id}
@@ -169,8 +206,11 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
           onLeave={() => {}}
           creating={false}
           slug={slug}
-          related={undefined}
-          onPick={() => {}}
+          related={picked ?? record.values[field.name]}
+          onPick={(option) => {
+            if (option) setPicked(option)
+            change(field.name, option?.value ?? '')
+          }}
         />
         {busy && (
           <span className={`pointer-events-none absolute inset-y-0 grid place-items-center [animation:wh-wait_0s_300ms_backwards] ${chosen ? 'end-8' : 'end-2.5'}`}>
@@ -178,6 +218,16 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
           </span>
         )}
       </div>
+      {explicit && answer?.kind !== 'moved' && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" aria-disabled={busy || undefined} onClick={() => void send(values, seen)}>
+            {m('save')}
+          </Button>
+          <Button variant="quiet" aria-disabled={busy || undefined} onClick={() => !busy && close(undefined)}>
+            {m('cancel')}
+          </Button>
+        </div>
+      )}
       {answer && answer.kind !== 'saved' && (
         // Pressing here leaves the focus in the input, which would save on leaving.
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -217,7 +267,7 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
                       toForm.current = true
                       letGo()
                     }}
-                    href={`/${slug}/${encodeURIComponent(record.key)}`} className="rounded-sm font-medium underline underline-offset-2">
+                    href={`/${slug}/${encodeURIComponent(record.key)}/edit`} className="rounded-sm font-medium underline underline-offset-2">
                     {m('openForm')}
                   </Link>
                 )}
@@ -228,14 +278,4 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
       )}
     </div>
   )
-}
-
-/** A value as the cell would write it. */
-function inWords(field: FormField, values: Values, locale: string): string {
-  const value = values[field.name]
-  if (value === undefined || value === null || value === '') return m('empty')
-  if (field.kind === 'toggle') return m(value === 'true' ? 'yes' : 'no')
-  if (field.kind === 'select') return field.options?.find((option) => option.value === value)?.label ?? value
-
-  return field.kind === 'number' || field.kind === 'decimal' ? formatNumber(value, locale) : value
 }

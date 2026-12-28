@@ -23,6 +23,14 @@ export function ReadValue({ field, values, locale }: { field: FormField; values:
   return <span dir="auto">{written(field, value, values, locale)}</span>
 }
 
+/** The same words, where only text can stand. */
+export function inWords(field: FormField, values: RecordDetail['values'], locale: string): string {
+  const input = values[field.name]
+  if (input?.hidden) return m('hiddenRecord')
+
+  return input?.value ? written(field, input.value, values, locale) : m('empty')
+}
+
 function written(field: FormField, value: string, values: RecordDetail['values'], locale: string): string {
   switch (field.kind) {
     case 'toggle':
