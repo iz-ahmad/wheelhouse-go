@@ -258,7 +258,9 @@ func relatedRecords(ctx context.Context, c Column, columns []string, keys []any)
 		return nil, err
 	}
 
-	return c.Related.Source.ByKeys(ctx, c.Related.Visible(ctx), c.Relation.OwnerKey, columns, keys)
+	// A label that went blank would look like lost data, so one in the trash
+	// is still named.
+	return c.Related.Source.WithTrash().ByKeys(ctx, c.Related.Visible(ctx), c.Relation.OwnerKey, columns, keys)
 }
 
 // foreignKey is empty when the record points at nothing.
