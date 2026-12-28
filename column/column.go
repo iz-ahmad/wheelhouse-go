@@ -15,6 +15,7 @@ package column
 import (
 	"context"
 	"maps"
+	"slices"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 )
@@ -98,6 +99,30 @@ func (c Column) Editable() Column {
 	return c
 }
 
+// Sum adds up the column under the list, over every record that matches and
+// not only the page shown. Numbers and money only; money is added per currency.
+func (c Column) Sum() Column { return c.totalled("sum") }
+
+// Avg averages it, rounded half away from zero. Numbers and money only.
+func (c Column) Avg() Column { return c.totalled("avg") }
+
+// Min shows the smallest value. Numbers, money and dates.
+func (c Column) Min() Column { return c.totalled("min") }
+
+// Max shows the largest value. Numbers, money and dates.
+func (c Column) Max() Column { return c.totalled("max") }
+
+// Count shows how many records have a value.
+func (c Column) Count() Column { return c.totalled("count") }
+
+func (c Column) totalled(of string) Column {
+	if !slices.Contains(c.spec.Totals, of) {
+		c.spec.Totals = append(slices.Clone(c.spec.Totals), of)
+	}
+
+	return c
+}
+
 // Since shows how long ago a date was, such as "3 days ago".
 func (c Column) Since() Column {
 	c.spec.Since = true
@@ -159,6 +184,7 @@ func (c Column) Spec() spec.Column {
 	out := c.spec
 	out.Tones = maps.Clone(out.Tones)
 	out.Labels = maps.Clone(out.Labels)
+	out.Totals = slices.Clone(out.Totals)
 
 	return out
 }
