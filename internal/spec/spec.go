@@ -23,6 +23,8 @@ type Column struct {
 	Sortable, Searchable bool
 	Since                bool
 	Editable             bool
+	// Totals are "sum", "avg", "min", "max" and "count", in the order asked.
+	Totals []string
 	// Hidden leaves the column out until a reader turns it on.
 	Hidden   bool
 	Currency string
