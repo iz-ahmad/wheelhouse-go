@@ -1,6 +1,7 @@
 package wheelhouse
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -150,10 +151,14 @@ func (p *Panel[U]) runSelection(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	// The built-in delete sits where an action would; no action may have its name.
+	// The panel's own sit where an action would; no action may have their names.
 	name := r.PathValue("action")
+	own := map[string]func(context.Context, screens.Selection) (screens.Report, error){"delete": s.DeleteBulk}
+	if s.Trash {
+		own["restore"], own["force-delete"] = s.RestoreBulk, s.ForceDeleteBulk
+	}
 	a, ok := s.Action(name)
-	if name != "delete" && (!ok || a.Page) {
+	if own[name] == nil && (!ok || a.Page) {
 		return web.Abort(http.StatusNotFound)
 	}
 	sel, invalid := selection(r)
@@ -163,8 +168,8 @@ func (p *Panel[U]) runSelection(r *web.Request) *web.Response {
 
 	var report screens.Report
 	var err error
-	if name == "delete" {
-		report, err = s.DeleteBulk(r, sel)
+	if run := own[name]; run != nil {
+		report, err = run(r, sel)
 	} else {
 		report, err = s.RunBulk(r, a, sel)
 	}
