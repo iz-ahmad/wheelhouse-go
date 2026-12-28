@@ -15,9 +15,14 @@ interface Notice {
   asks: boolean
   /** Where to go about it. */
   link?: { href: string; label: string }
+  /** What can be done about it, such as taking it back. It stays longer. */
+  action?: { label: string; run: () => void }
 }
 
-type Say = (text: string | undefined, options?: { asks: boolean; link?: Notice['link'] }) => void
+type Say = (text: string | undefined, options?: { asks: boolean; link?: Notice['link']; action?: Notice['action'] }) => void
+
+// Long enough to read the notice and reach its button.
+const acting = 8000
 
 const Said = createContext<{ notice: Notice | undefined; lasts: number; close: () => void }>({ notice: undefined, lasts: 0, close: () => {} })
 const Saying = createContext<Say>(() => {})
@@ -34,7 +39,11 @@ export function Notices({ lasts, children }: { lasts: number; children: ReactNod
   // Called after moving to the page the notice belongs to.
   const say = useCallback<Say>((text, options) => {
     said.current += 1
-    setNotice(text === undefined ? undefined : { id: said.current, text, at: window.location.pathname, asks: options?.asks ?? false, link: options?.link })
+    setNotice(
+      text === undefined
+        ? undefined
+        : { id: said.current, text, at: window.location.pathname, asks: options?.asks ?? false, link: options?.link, action: options?.action },
+    )
   }, [])
 
   useEffect(() => {
@@ -90,15 +99,16 @@ function Toast({ notice, leaving, lasts, close, onGone }: ToastProps) {
   // The time runs only while nobody is reading or using it.
   const stays = leaving || notice.asks || lasts === 0 || pointed || focused
   const Drawn = notice.asks ? InfoIcon : CircleCheckIcon
+  const time = notice.action ? Math.max(lasts, acting) : lasts
 
   useEffect(() => {
     if (stays) {
       return
     }
-    const timer = setTimeout(leave, lasts)
+    const timer = setTimeout(leave, time)
 
     return () => clearTimeout(timer)
-  }, [lasts, stays])
+  }, [time, stays])
 
   useEffect(() => {
     if (!leaving || !card.current) {
@@ -131,6 +141,20 @@ function Toast({ notice, leaving, lasts, close, onGone }: ToastProps) {
         <Link href={notice.link.href} className="shrink-0 rounded-sm font-medium underline underline-offset-2">
           {notice.link.label}
         </Link>
+      )}
+      {notice.action && (
+        <button
+          type="button"
+          onClick={() => {
+            // The button leaves with its notice.
+            document.querySelector<HTMLElement>('#main h1')?.focus()
+            close()
+            notice.action?.run()
+          }}
+          className="shrink-0 cursor-pointer rounded-sm font-medium underline underline-offset-2"
+        >
+          {notice.action.label}
+        </button>
       )}
       <button
         type="button"
