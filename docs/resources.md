@@ -141,6 +141,27 @@ Rows can be ticked to delete them together, or to run an [action](actions.md#sel
 
 `Meta.Count` shows the number of records in the menu. `Meta.SkipTotal` lists pages without counting them, for very large tables.
 
+## Editing in the list
+
+`Editable` lets a value be changed where the list shows it:
+
+```go
+func (Inventory) Table() []column.Column {
+	return []column.Column{
+		column.Text("name").Sortable().Searchable().Editable(),
+		column.Badge("status").Editable(),
+		column.Boolean("active").Editable(),
+		column.Number("stock").Editable(),
+	}
+}
+```
+
+The form's field for the same column says how the value is edited and checked, with its label, options and rules. It works for `field.Toggle`, `Select`, `Text`, `Email`, `Number` and `Decimal`. Startup stops when the form has no such field, the field is `ReadOnly`, `OnlyOnCreate` or of another kind, the column belongs to a relationship, or the policy has no `Update`. A derived table has no editable columns: write `Table` to have them.
+
+A toggle is a switch that saves at once. Another cell opens an editor: Enter saves, Escape cancels, and leaving it with a changed value saves. A select saves as soon as something is chosen. An editable title stays a link to its record, with a pencil beside it.
+
+An edit is a save of the form with one field changed, so the same `Update` ability, scope, rules and hooks apply. The value the person saw is sent along: if it was changed since, nothing is written, and they keep the new one or use theirs. Changes to the record's other fields don't matter. When a change needs something in another field, the cell says so and links to the form. A row that no longer matches the list leaves it, and a notice says so.
+
 ## Filters
 
 A list can be narrowed by the columns of its table, without any code:

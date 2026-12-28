@@ -85,6 +85,18 @@ func (Products) Filters() []filter.Filter {
 	}
 }
 
+// Inventory is the table of "Editing in the list".
+type Inventory struct{ resource.Base[models.Product] }
+
+func (Inventory) Table() []column.Column {
+	return []column.Column{
+		column.Text("name").Sortable().Searchable().Editable(),
+		column.Badge("status").Editable(),
+		column.Boolean("active").Editable(),
+		column.Number("stock").Editable(),
+	}
+}
+
 type Posts struct{ resource.Base[models.Post] }
 
 func (Posts) Tabs() []tab.Tab {
@@ -169,6 +181,10 @@ func TestTheGuidesResourcesStart(t *testing.T) {
 		"written out": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.AllowAll = true
 			cfg.Resources = []resource.Resource{Products{}, Categories{}, Posts{}}
+		},
+		"edited in the list": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.AllowAll = true
+			cfg.Resources = []resource.Resource{Inventory{}, Categories{}}
 		},
 		"with only a policy": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.Resources = []resource.Resource{Categories{}}
