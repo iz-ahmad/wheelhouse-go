@@ -104,9 +104,19 @@ const states: State[] = [
       await shows(page, 'Check the form')
     },
   },
-  { name: 'record with a long name', path: '/products/17' },
-  { name: 'second tab', path: '/products/1', reach: (page) => page.getByRole('tab', { name: 'Stock' }).click() },
-  { name: 'open picker', path: '/products/1', reach: (page) => page.getByRole('combobox', { name: /^Category/ }).click() },
+  { name: 'record with a long name', path: '/products/17/edit' },
+  { name: 'detail page', path: '/products/4' },
+  { name: 'detail page with a long name', path: '/products/17' },
+  {
+    name: 'detail editor',
+    path: '/products/4',
+    reach: async (page) => {
+      await button(page, 'Edit Price').click()
+      await expect(page.getByRole('textbox', { name: 'Price', exact: true })).toBeFocused()
+    },
+  },
+  { name: 'second tab', path: '/products/1/edit', reach: (page) => page.getByRole('tab', { name: 'Stock' }).click() },
+  { name: 'open picker', path: '/products/1/edit', reach: (page) => page.getByRole('combobox', { name: /^Category/ }).click() },
   {
     name: 'open row menu',
     path: '/products',
@@ -117,7 +127,7 @@ const states: State[] = [
   },
   {
     name: 'action question',
-    path: '/products/4',
+    path: '/products/4/edit',
     reach: async (page) => {
       await button(page, 'Actions').click()
       await page.getByRole('menuitem', { name: 'Archive' }).click()
@@ -126,7 +136,7 @@ const states: State[] = [
   },
   {
     name: 'action form',
-    path: '/products/4',
+    path: '/products/4/edit',
     reach: async (page) => {
       await button(page, 'Actions').click()
       await page.getByRole('menuitem', { name: 'Move to category' }).click()
@@ -181,7 +191,7 @@ const states: State[] = [
   { name: 'not found', path: '/nothing/1' },
   {
     name: 'delete dialog',
-    path: '/products/17',
+    path: '/products/17/edit',
     reach: async (page) => {
       await button(page, 'Delete').click()
       await expect(page.getByRole('alertdialog')).toBeVisible()
@@ -189,7 +199,7 @@ const states: State[] = [
   },
   {
     name: 'leave dialog',
-    path: '/products/1',
+    path: '/products/1/edit',
     reach: async (page) => {
       await name(page).fill('Changed')
       await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Products' }).click()
@@ -198,7 +208,7 @@ const states: State[] = [
   },
   {
     name: 'conflict dialog',
-    path: '/products/1',
+    path: '/products/1/edit',
     reach: async (page) => {
       await answerSaves(page, 409, (current) => {
         const record = current as { values: Record<string, { value: string }> }
@@ -213,7 +223,7 @@ const states: State[] = [
   },
   {
     name: 'lost session',
-    path: '/products/1',
+    path: '/products/1/edit',
     reach: async (page) => {
       await answerSaves(page, 401, () => ({ message: 'Unauthenticated.' }))
       await name(page).fill('Changed')
@@ -223,7 +233,7 @@ const states: State[] = [
   },
   {
     name: 'draft offer',
-    path: '/products/1',
+    path: '/products/1/edit',
     reach: async (page) => {
       await name(page).fill('Half done')
       await shows(page, 'Draft saved')
