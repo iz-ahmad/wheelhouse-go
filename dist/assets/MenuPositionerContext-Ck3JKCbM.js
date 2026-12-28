@@ -1,0 +1,1 @@
+import{q as e}from"./inertValue-BMUw0Hb7.js";import{en as t,rn as n}from"./main-m6hPAdb7.js";var r=n(t(),1),i=r.createContext(void 0);function a(){let t=r.useContext(i);if(t===void 0)throw Error(e(33));return t}export{a as n,i as t};
