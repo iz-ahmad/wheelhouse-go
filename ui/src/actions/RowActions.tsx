@@ -1,6 +1,7 @@
-import { EllipsisVerticalIcon, Trash2Icon } from 'lucide-react'
+import { EllipsisVerticalIcon, RotateCcwIcon, Trash2Icon } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { type ApiAction, useRecord } from '../api/queries'
+import { ApiError } from '../api/client'
+import { type ApiAction, useRecord, useTrashed } from '../api/queries'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
 import type { MenuEntry } from './ActionMenu'
@@ -15,15 +16,19 @@ interface Props {
   /** The resource's actions; the record says which apply. */
   actions: ApiAction[]
   onPick: (action: ApiAction, title: string, from: HTMLElement | null) => void
-  onDelete: (title: string, from: HTMLElement | null) => void
+  onDelete: (title: string, from: HTMLElement | null, restorable: boolean) => void
+  /** Set for a row of the trash, which only restoring and deleting apply to. */
+  trash?: { onRestore: (title: string) => void } | undefined
   /** Called when the row leaves with the focus. */
   onLost: () => void
 }
 
 /** What may be done to a row's record, read when the menu is pointed at or opened. */
-export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, onLost }: Props) {
+export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, trash, onLost }: Props) {
   const [wanted, setWanted] = useState(false)
-  const record = useRecord(slug, recordKey, !wanted)
+  const live = useRecord(slug, recordKey, !wanted || trash !== undefined)
+  const binned = useTrashed(slug, recordKey, !wanted || trash === undefined)
+  const record = trash ? binned : live
   const box = useRef<HTMLSpanElement>(null)
   const lost = useRef(onLost)
   useLayoutEffect(() => {
@@ -41,7 +46,31 @@ export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, o
   const offered = (): MenuEntry[] => {
     // What was read before may offer what no longer applies.
     const found = record.isFetching ? undefined : record.data
-    if (!found) return [{ label: (!record.isFetching && record.error?.message) || m('loading') }]
+    if (!found) {
+      const gone = trash !== undefined && record.error instanceof ApiError && record.error.status === 404
+
+      return [{ label: (!record.isFetching && (gone ? m('goneFromTrash', { name }) : record.error?.message)) || m('loading') }]
+    }
+    if (trash) {
+      const binnedEntries: MenuEntry[] = []
+      if (found.can_restore) {
+        binnedEntries.push({
+          label: m('restore'),
+          icon: <RotateCcwIcon aria-hidden="true" className="size-4 shrink-0" />,
+          pick: () => trash.onRestore(found.title),
+        })
+      }
+      if (found.can_force_delete) {
+        binnedEntries.push({
+          label: m('forceDelete'),
+          icon: <Trash2Icon aria-hidden="true" className="size-4 shrink-0" />,
+          danger: true,
+          pick: (from) => onDelete(found.title, from, false),
+        })
+      }
+
+      return binnedEntries.length > 0 ? binnedEntries : [{ label: m('nothingToDo') }]
+    }
     const allowed = actions
       .filter((action) => found.actions.includes(action.name))
       .map((action) => entry(action, (from) => onPick(action, found.title, from)))
@@ -50,7 +79,7 @@ export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, o
         label: m('delete'),
         icon: <Trash2Icon aria-hidden="true" className="size-4 shrink-0" />,
         danger: true,
-        pick: (from) => onDelete(found.title, from),
+        pick: (from) => onDelete(found.title, from, found.can_restore ?? false),
       })
     }
 

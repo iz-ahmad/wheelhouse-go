@@ -15,6 +15,7 @@ export interface SelectionBarProps {
   /** The actions that run on many records. */
   actions: ApiAction[]
   canDelete: boolean
+  deleteLabel: string
   locale: string
   onAll: () => void
   onClear: () => void
@@ -24,7 +25,7 @@ export interface SelectionBarProps {
 }
 
 /** What may be done to the records picked on a list. It floats at the bottom. */
-export default function SelectionBar({ selection, matches, actions, canDelete, locale, onAll, onClear, onPick, onDelete }: SelectionBarProps) {
+export default function SelectionBar({ selection, matches, actions, canDelete, deleteLabel, locale, onAll, onClear, onPick, onDelete }: SelectionBarProps) {
   const number = (value: number) => new Intl.NumberFormat(locale).format(value)
   const selected = count(selection)
 
@@ -49,7 +50,7 @@ export default function SelectionBar({ selection, matches, actions, canDelete, l
         {canDelete && (
           <button type="button" className={`${buttonClass()} text-danger`} onClick={(event) => onDelete(event.currentTarget)}>
             <Trash2Icon aria-hidden="true" className="size-4" />
-            {m('delete')}
+            {deleteLabel}
           </button>
         )}
         <Button variant="quiet" onClick={onClear}>
