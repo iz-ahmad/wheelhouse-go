@@ -396,6 +396,8 @@ export interface components {
             value: string;
         };
         ApiColumn: {
+            /** @description A toggle changed here also offers not set. */
+            blank: boolean;
             /** @description The form's field that changes it here, or empty. */
             edits: string;
             help: string;
