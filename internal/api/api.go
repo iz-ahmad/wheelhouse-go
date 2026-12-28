@@ -64,6 +64,10 @@ type Resource struct {
 	PageActions []Action `json:"page_actions" required:"true" nullable:"false" description:"Those the user may run, on no record."`
 	CanDelete   bool     `json:"can_delete" required:"true" description:"Whether records may be deleted; the record says which."`
 	BulkDelete  bool     `json:"bulk_delete" required:"true" description:"Whether a selection may be deleted."`
+
+	Trash          bool `json:"trash" required:"true" description:"Whether deleting moves a record to the trash, the last tab."`
+	CanRestore     bool `json:"can_restore" required:"true" description:"Whether records may be restored; the record says which."`
+	CanForceDelete bool `json:"can_force_delete" required:"true" description:"Whether records in the trash may be deleted for good."`
 }
 
 type Filter struct {
@@ -238,7 +242,11 @@ type RecordDetail struct {
 	CanUpdate bool                 `json:"can_update" required:"true"`
 	CanDelete bool                 `json:"can_delete" required:"true"`
 	Actions   []string             `json:"actions" required:"true" nullable:"false" description:"The actions the user may run on it now."`
-	Cells     map[string]Cell      `json:"cells,omitempty" nullable:"false" description:"What the detail page shows, by column; left out without one."`
+
+	CanRestore     bool            `json:"can_restore" required:"true" description:"Whether it may be taken out of the trash, or put back there after deleting."`
+	CanForceDelete bool            `json:"can_force_delete" required:"true"`
+	DeletedAt      *string         `json:"deleted_at,omitempty" description:"When it was moved to the trash; left out for a live record."`
+	Cells          map[string]Cell `json:"cells,omitempty" nullable:"false" description:"What the detail page shows, by column; left out without one."`
 }
 
 type FormValue struct {
@@ -462,6 +470,9 @@ func Operations() []Operation {
 		{Method: http.MethodPut, Path: "/resources/{resource}/records/{key}", ID: "update", Summary: "Save a record.", Request: KeyRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid}},
 		{Method: http.MethodPatch, Path: "/resources/{resource}/records/{key}", ID: "editField", Summary: "Change one field of a record.", Request: KeyRequest{}, Body: FieldEdit{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid}},
 		{Method: http.MethodDelete, Path: "/resources/{resource}/records/{key}", ID: "delete", Summary: "Delete a record.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/trash/{key}", ID: "trashed", Summary: "Read a record in the trash.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/trash/{key}/restore", ID: "restore", Summary: "Take a record out of the trash.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid}},
+		{Method: http.MethodDelete, Path: "/resources/{resource}/trash/{key}", ID: "forceDelete", Summary: "Delete a record in the trash for good.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/options/{field}", ID: "options", Summary: "Search the records a relationship may point at.", Request: OptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/actions/{action}/form", ID: "actionForm", Summary: "Describe what an action asks for.", Request: ActionRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/actions/{action}/options/{field}", ID: "actionOptions", Summary: "Search the records an action's field may point at.", Request: ActionOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},

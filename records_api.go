@@ -148,6 +148,43 @@ func (p *Panel[U]) remove(r *web.Request) *web.Response {
 	return web.NoContent()
 }
 
+func (p *Panel[U]) trashed(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	record, err := s.Trashed(r, r.PathValue("key"))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(recordDetail(r, record))
+}
+
+func (p *Panel[U]) restore(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	if err := s.Restore(r, r.PathValue("key")); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.NoContent()
+}
+
+func (p *Panel[U]) forceDelete(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	if err := s.ForceDelete(r, r.PathValue("key")); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.NoContent()
+}
+
 func (p *Panel[U]) options(r *web.Request) *web.Response {
 	s, refused := p.screen(r)
 	if refused != nil {
@@ -179,6 +216,7 @@ func recordDetail(r *web.Request, record screens.Record) api.RecordDetail {
 	out := api.RecordDetail{
 		Key: record.Key, Title: record.Title, Version: record.Version, Values: formValues(record.Values),
 		CanUpdate: record.MayUpdate, CanDelete: record.MayDelete, Actions: append([]string{}, record.Actions...),
+		CanRestore: record.MayRestore, CanForceDelete: record.MayForceDelete, DeletedAt: record.DeletedAt,
 	}
 	if record.Cells != nil {
 		out.Cells = apiCells(r, record.Cells)

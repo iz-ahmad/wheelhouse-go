@@ -231,6 +231,9 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"update":      p.update,
 		"editField":   p.editField,
 		"delete":      p.remove,
+		"trashed":     p.trashed,
+		"restore":     p.restore,
+		"forceDelete": p.forceDelete,
 		"options":     p.options,
 
 		"actionForm":    p.actionForm,
