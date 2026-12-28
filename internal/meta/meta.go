@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -58,6 +59,17 @@ func (m *Model) Column(name string) (Column, bool) {
 	}
 
 	return m.Columns[i], true
+}
+
+// DeletedAt is the column that says a record is in the trash: a time that can
+// be empty, called deleted_at.
+func (m *Model) DeletedAt() (Column, bool) {
+	c, ok := m.Column("deleted_at")
+	if !ok || !c.Nullable || ValueType(c.Type) != reflect.TypeFor[time.Time]() {
+		return Column{}, false
+	}
+
+	return c, true
 }
 
 func (m *Model) Relation(name string) (Relation, bool) {
