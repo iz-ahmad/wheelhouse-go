@@ -35,6 +35,12 @@ products.Edit(mine.ID, "stock", wheelhousetest.Values{"stock": 12}).AssertOK()
 
 It takes the field and its inputs. An input you don't give, such as an amount's currency, keeps the record's value.
 
+`AssertShows` checks what a record shows on [its own page](resources.md#a-page-to-read-a-record-on), written as a person reads it: a badge by its label, money with its currency, and an empty value as `""`:
+
+```go
+products.AssertShows(mine.ID, "price", "49.90 EUR")
+```
+
 `AssertTotal` checks a [total under the list](resources.md#totals-under-the-list):
 
 ```go
