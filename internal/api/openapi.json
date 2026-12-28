@@ -200,6 +200,10 @@
       },
       "ApiColumn": {
         "properties": {
+          "edits": {
+            "description": "The form's field that changes it here, or empty.",
+            "type": "string"
+          },
           "help": {
             "type": "string"
           },
@@ -241,7 +245,8 @@
           "help",
           "sortable",
           "since",
-          "hidden"
+          "hidden",
+          "edits"
         ],
         "type": "object"
       },
@@ -334,6 +339,39 @@
         },
         "required": [
           "message"
+        ],
+        "type": "object"
+      },
+      "ApiFieldEdit": {
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "By input name.",
+            "type": "object"
+          },
+          "was": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "The same inputs, as they were shown.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "field",
+          "values",
+          "was"
         ],
         "type": "object"
       },
@@ -2390,6 +2428,103 @@
           }
         },
         "summary": "Read a record."
+      },
+      "patch": {
+        "operationId": "editField",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiFieldEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRecordDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Change one field of a record."
       },
       "put": {
         "operationId": "update",
