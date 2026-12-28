@@ -111,7 +111,7 @@ test('Enter straight after typing doesn’t open an old result', async ({ page, 
 })
 
 test('leaving a changed form from the palette asks first', async ({ page, ownServer }) => {
-  await open(page, ownServer, '/admin/products/1')
+  await open(page, ownServer, '/admin/products/1/edit')
   const name = page.getByRole('textbox', { name: /^Name/ })
   await name.fill('Half written')
   await summon(page)
@@ -124,7 +124,7 @@ test('leaving a changed form from the palette asks first', async ({ page, ownSer
   await question.getByRole('button', { name: 'Stay' }).click()
   await expect(question).toHaveCount(0)
   await expect(name).toHaveValue('Half written')
-  expect(path(page)).toBe('/admin/products/1')
+  expect(path(page)).toBe('/admin/products/1/edit')
 })
 
 test('see all opens the list with the search', async ({ page, ownServer }) => {
