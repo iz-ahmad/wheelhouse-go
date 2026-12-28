@@ -11,7 +11,7 @@ import { Text } from './fields/Text'
 import { offersNotSet, Toggle } from './fields/Toggle'
 import { inputNames } from './state'
 
-type Props = ControlProps & {
+export type InputProps = ControlProps & {
   creating: boolean
   slug: string
   /** What is known of the record a relationship points at. */
@@ -21,7 +21,8 @@ type Props = ControlProps & {
   source?: OptionSource | undefined
 }
 
-function Control(props: Props) {
+/** The input for the field's kind, without its label. */
+export function Control(props: InputProps) {
   switch (props.field.kind) {
     case 'number':
     case 'decimal':
@@ -45,7 +46,7 @@ function Control(props: Props) {
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** One field: its label, its input, what helps to fill it and what is wrong with it. */
-export function Field(props: Omit<Props, 'describedBy'>) {
+export function Field(props: Omit<InputProps, 'describedBy'>) {
   const { field, id, errorOf, creating } = props
   const help = [field.help, field.kind === 'datetime' ? m('timeZone', { zone: zone() }) : ''].filter(Boolean).join(' ')
   const errors = inputNames(field).flatMap((name) => errorOf(name) ?? [])
