@@ -1,4 +1,5 @@
-// Package layout arranges the fields of a form:
+// Package layout arranges the fields of a form, and the columns of a resource's
+// Detail, the page a record is read on:
 //
 //	layout.Tabs(
 //		layout.Tab("General", layout.Grid(2, field.Text("name"), field.Email("email"))),
