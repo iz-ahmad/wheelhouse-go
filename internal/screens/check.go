@@ -57,6 +57,7 @@ func (b builder) screen() *Screen {
 	s.Sort = b.sort(s.Sort)
 	var listed []column.Column
 	s.Columns, listed = b.columns()
+	b.totalled(s)
 	if !s.Written.Table {
 		for _, c := range listed {
 			s.derivedTable = append(s.derivedTable, c.Spec())
