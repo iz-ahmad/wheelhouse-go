@@ -280,6 +280,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Total the columns that ask for it. */
+        get: operations["totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/views": {
         parameters: {
             query?: never;
@@ -410,6 +427,8 @@ export interface components {
             /** @description Show how long ago the date was. */
             since: boolean;
             sortable: boolean;
+            /** @description What the footer shows of it: sum, avg, min, max or count. */
+            totals: string[];
         };
         ApiColumnChoice: {
             /** @description By column name: true shows one. */
@@ -675,6 +694,27 @@ export interface components {
             counts: {
                 [key: string]: number;
             };
+        };
+        ApiTotal: {
+            /** @description Some currencies were left out. */
+            more: boolean;
+            /** @enum {string} */
+            of: "sum" | "avg" | "min" | "max" | "count";
+            /** @description One, or one for each currency. */
+            values: components["schemas"]["ApiTotalValue"][];
+        };
+        ApiTotalValue: {
+            currency?: string;
+            decimals?: null | number;
+            /** @description Null when there is nothing to total. */
+            value: null | string;
+        };
+        ApiTotals: {
+            data: {
+                [key: string]: components["schemas"]["ApiTotal"][];
+            };
+            /** @description The search engine didn't answer, so these are of plain text matches. */
+            search_fallback: boolean;
         };
         ApiUser: {
             email: string;
@@ -1884,6 +1924,71 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    totals: {
+        parameters: {
+            query?: {
+                search?: string;
+                /** @description A tab's name. */
+                tab?: string;
+                /** @description Each name:value, repeated. A range is name:from..to. */
+                filter?: string[];
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTotals"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
