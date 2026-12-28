@@ -76,8 +76,8 @@ github.com/yudai/gojsondiff v1.0.0 h1:27cbfqXLVEJ1o8I6v3y9lg8Ydm53EKqHXAOMxEGlCO
 github.com/yudai/gojsondiff v1.0.0/go.mod h1:AY32+k2cwILAkW1fbgxQ5mUmMiZFgLIV+FBNExI05xg=
 github.com/yudai/golcs v0.0.0-20170316035057-ecda9a501e82 h1:BHyfKlQyqbsFN5p3IfnEUduWvb9is428/nNb5L3U01M=
 github.com/yudai/golcs v0.0.0-20170316035057-ecda9a501e82/go.mod h1:lgjkn3NuSvDfVJdfcVVdX+jpBxNmX4rDAzaS45IcYoM=
-go.laravel.com v0.6.0 h1:7qghcZLHWJHNJ1PaHqPj5v8CTaC+FQiJnMbsFSTk0wg=
-go.laravel.com v0.6.0/go.mod h1:QzxHXuBvUW8gLcJ753XzIhzcuzzp+rL06e+AnFAw4Ms=
+go.laravel.com v0.7.0 h1:fFlyc8vwxRQnZEjjN63NQ51SdZOgBTXl6gbSVOH4daE=
+go.laravel.com v0.7.0/go.mod h1:QzxHXuBvUW8gLcJ753XzIhzcuzzp+rL06e+AnFAw4Ms=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
 go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
 go.opentelemetry.io/otel v1.47.0 h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM=
