@@ -49,9 +49,11 @@ const numeric = new Set<Column['kind']>(['number', 'decimal', 'money'])
 // A phone is too narrow to hold it there as well as them and the menu.
 const pinned = 'sm:first:sticky first:start-0 first:z-1 first:bg-inherit'
 const beside = 'sm:[&:nth-child(2)]:sticky [&:nth-child(2)]:start-11 [&:nth-child(2)]:z-1 [&:nth-child(2)]:bg-inherit'
-const atStart = 'sticky start-0 z-1 w-11 min-w-11 bg-inherit border-b border-line p-0 select-none'
+const stuckStart = 'sticky start-0 z-1 bg-inherit'
+const stuckEnd = 'sticky end-0 z-1 bg-inherit'
+const atStart = `${stuckStart} w-11 min-w-11 border-b border-line p-0 select-none`
 // And the menu's, at the other end.
-const atEnd = 'sticky end-0 z-1 w-px bg-inherit border-b border-line'
+const atEnd = `${stuckEnd} w-px border-b border-line`
 const box = 'size-4 cursor-pointer accent-mark'
 
 export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, menu, pick, totals, editing, ref }: Props) {
@@ -205,7 +207,7 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
           </tbody>
         )}
         {records && totals && (
-          <Totals {...totals} columns={columns} locale={locale} first={first} pick={pick !== undefined} menu={menu !== undefined} />
+          <Totals {...totals} columns={columns} locale={locale} first={first} pick={pick && stuckStart} menu={menu && stuckEnd} />
         )}
       </table>
       {!records && <output className="sr-only">{m('loading')}</output>}

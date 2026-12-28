@@ -17,9 +17,12 @@ export interface Footer {
   locale: string
   /** What keeps the first column in sight. */
   first: string
-  /** Whether rows have a checkbox and a menu, which the row below leaves room for. */
-  pick: boolean
-  menu: boolean
+  /**
+   * For rows with a checkbox or a menu, whose column the row below leaves empty:
+   * what keeps it in place as theirs is.
+   */
+  pick: string | undefined
+  menu: string | undefined
 }
 
 const labels: Record<Total['of'], MessageKey> = {
@@ -37,7 +40,7 @@ export function Totals({ columns, data, error, onRetry, name, locale, first, pic
     return (
       <tfoot>
         <tr className="bg-hover">
-          <td colSpan={columns.length + Number(pick) + Number(menu)} className="border-t border-line px-4 py-2">
+          <td colSpan={columns.length + (pick ? 1 : 0) + (menu ? 1 : 0)} className="border-t border-line px-4 py-2">
             {/* In sight however far the table is scrolled. */}
             <div role="alert" className="sticky start-4 flex w-fit flex-wrap items-center gap-3">
               <span>{m('totalsFailed')}</span>
@@ -52,7 +55,7 @@ export function Totals({ columns, data, error, onRetry, name, locale, first, pic
   return (
     <tfoot>
       <tr className="bg-hover align-top">
-        {pick && <td aria-hidden="true" className="border-t border-line" />}
+        {pick && <Empty kept={pick} />}
         {columns.map((column, index) => {
           const lines = data
             ? data[column.name]?.map((total) => <Lines key={total.of} total={total} locale={locale} />)
@@ -73,10 +76,16 @@ export function Totals({ columns, data, error, onRetry, name, locale, first, pic
             </td>
           )
         })}
-        {menu && <td aria-hidden="true" className="border-t border-line" />}
+        {menu && <Empty kept={menu} />}
       </tr>
     </tfoot>
   )
+}
+
+// Heard as a cell too, or the totals after it would be under the wrong column.
+function Empty({ kept }: { kept: string }) {
+  // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- it holds a column's place
+  return <td className={`border-t border-line ${kept}`} />
 }
 
 function Lines({ total, locale }: { total: Total; locale: string }) {
