@@ -176,6 +176,10 @@ func migrations() []db.Migration {
 					t.Timestamps()
 					t.Timestamp("deleted_at").Nullable()
 				}),
+				schema.Create(ctx, "pins", func(t *schema.Blueprint) {
+					t.ID()
+					t.ForeignID("note_id").Constrained()
+				}),
 			)
 		},
 	}}
