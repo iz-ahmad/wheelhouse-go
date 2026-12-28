@@ -8,11 +8,11 @@ import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
 import { PageSkeleton } from '../ui/Skeleton'
 import { Tips } from '../ui/Tips'
-import { Page, type PageContext } from './context'
+import { type Crumb, Page, type PageContext } from './context'
 import { LeaveGuard } from './LeaveGuard'
 import { NoticeArea, Notices } from './Notices'
 import { useOnDemand } from './onDemand'
-import { lastSegment, samePath } from './path'
+import { samePath, segment } from './path'
 import { SearchButton } from './SearchButton'
 import { Brand, Menu } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -50,7 +50,7 @@ export function Shell({ config, meta, retried }: Props) {
     landing: location === '/' && meta.navigation[0] ? `/${meta.navigation[0].slug}` : location,
     moved: retried,
   })
-  const [crumb, setCrumb] = useState<string>()
+  const [crumb, setCrumb] = useState<Crumb>()
   const [page] = useState<PageContext>(() => ({ brand: meta.brand, visitRef, owner: { path: config.path, user: meta.user.id }, setCrumb }))
 
   useEffect(() => {
@@ -136,7 +136,12 @@ export function Shell({ config, meta, retried }: Props) {
                   <Route path="/:resource/new">{({ resource }) => <CreatePage key={resource} slug={resource} locale={meta.locale} />}</Route>
                   <Route path="/:resource/:key">
                     {({ resource }) => (
-                      <RecordPage key={location} slug={resource} recordKey={lastSegment()} items={meta.navigation} locale={meta.locale} />
+                      <RecordPage key={location} slug={resource} recordKey={segment()} items={meta.navigation} locale={meta.locale} />
+                    )}
+                  </Route>
+                  <Route path="/:resource/:key/edit">
+                    {({ resource }) => (
+                      <RecordPage key={location} editing slug={resource} recordKey={segment(1)} items={meta.navigation} locale={meta.locale} />
                     )}
                   </Route>
                   <Route>

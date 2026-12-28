@@ -2,6 +2,12 @@ import { createContext, type RefObject, useContext, useEffect, useRef, useCallba
 import { useLocation } from 'wouter'
 import { draftKey } from '../form/draft'
 
+/** What the breadcrumb ends with. With an address, it leads there from the form. */
+export interface Crumb {
+  text: string
+  href?: string | undefined
+}
+
 export interface PageContext {
   brand: string
   /** Where the reader landed, and whether they have moved since. */
@@ -9,7 +15,7 @@ export interface PageContext {
   /** The panel's path and the user's ID, which keep drafts apart. */
   owner: { path: string; user: string }
   /** What the breadcrumb ends with, below a resource. */
-  setCrumb: (text: string | undefined) => void
+  setCrumb: (crumb: Crumb | undefined) => void
 }
 
 export const Page = createContext<PageContext>({
@@ -43,14 +49,14 @@ export function useHeading(title: string | undefined) {
   return heading
 }
 
-export function useCrumb(text: string | undefined) {
+export function useCrumb(text: string | undefined, href?: string) {
   const { setCrumb } = useContext(Page)
 
   useEffect(() => {
-    setCrumb(text)
+    setCrumb(text === undefined ? undefined : { text, href })
 
     return () => setCrumb(undefined)
-  }, [text, setCrumb])
+  }, [text, href, setCrumb])
 }
 
 /** Where a form's draft is kept, or undefined for a resource that keeps none. */

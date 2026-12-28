@@ -19,6 +19,7 @@ export type RecordDetail = components['schemas']['ApiRecordDetail']
 export type ApiAction = components['schemas']['ApiAction']
 export type ActionResult = components['schemas']['ApiActionResult']
 type Inputs = components['schemas']['ApiInputs']
+export type DetailSchema = components['schemas']['ApiDetail']
 /** Where a picker's records come from: a form, a filter or an action's form. */
 export type OptionSource = 'options' | 'filters' | { action: string }
 
@@ -185,6 +186,16 @@ export function useSavePreferences() {
     // One at a time, so the last choice is the one kept.
     scope: { id: 'preferences' },
     mutationFn: (preferences: Preferences) => api.put('/preferences', preferences),
+  })
+}
+
+/** The page a resource's records are read on. */
+export function useDetail(slug: string) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['detail', slug],
+    queryFn: ({ signal }) => api.get('/resources/{resource}/detail', { params: { resource: slug }, signal }),
   })
 }
 
