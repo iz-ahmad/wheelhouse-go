@@ -173,3 +173,38 @@ test('totals of another search than the rows are asked for again, then left out'
   await page.waitForLoadState('networkidle')
   expect(asked).toBe(2)
 })
+
+test('totals that can’t be read again don’t stay under newer rows', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 500/)
+  await open(page, ownServer, '/products?search=Jute+rug')
+  await expect(footer(page)).toContainText('Sum 39')
+  await page.route(totalsOf, (route) => route.fulfill({ status: 500, json: { message: 'Server Error' } }))
+
+  await page.getByRole('button', { name: 'Edit Stock for Jute rug, 39', exact: true }).click()
+  const input = page.getByRole('textbox', { name: 'Stock for Jute rug', exact: true })
+  await expect(input).toHaveValue('39')
+  await input.fill('12')
+  await input.press('Enter')
+
+  await expect(page.getByText('Totals couldn’t be loaded.')).toBeVisible()
+  await expect(page.getByRole('table')).not.toContainText('Sum 39')
+  await page.unroute(totalsOf)
+  await button(page, 'Retry').click()
+  await expect(footer(page)).toContainText('Sum 12')
+})
+
+test('the totals’ row keeps to the columns above it while the list is scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 740 })
+  await open(page, undefined)
+  await expect(footer(page)).toContainText('All 128 products')
+  const columns = page.getByRole('columnheader')
+  const cells = footer(page).getByRole('cell')
+  // One for each column, also to someone who hears the table.
+  await expect(cells).toHaveCount((await columns.count()) - 1)
+
+  await page.getByRole('region', { name: 'Products' }).evaluate((area) => area.scrollBy(120, 0))
+
+  const x = async (cell: typeof cells) => (await cell.boundingBox())!.x
+  expect(await x(cells.first())).toBeCloseTo(await x(columns.first()), 0)
+  expect(await x(cells.last())).toBeCloseTo(await x(columns.last()), 0)
+})
