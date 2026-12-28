@@ -11,13 +11,16 @@ export type Result =
   | { kind: 'moved'; values: RecordDetail['values'] }
   | { kind: 'failed'; message: string }
 
+/** What names a field and its inputs. */
+type Saved = Pick<FormField, 'name' | 'currency_input'>
+
 /** Saves one field of a record. A save asked for while one is under way is that one. */
 export function useEditField(slug: string, key: string) {
   const send = useEditRecord(slug, key)
   const flight = useRef<Promise<Result>>(undefined)
   const [busy, setBusy] = useState(false)
 
-  const save = (field: FormField, values: Values, was: Values): Promise<Result> => {
+  const save = (field: Saved, values: Values, was: Values): Promise<Result> => {
     if (!flight.current) {
       setBusy(true)
       flight.current = send
@@ -38,7 +41,7 @@ export function useEditField(slug: string, key: string) {
   return { save, busy }
 }
 
-function refused(error: unknown, field: FormField): Result {
+function refused(error: unknown, field: Saved): Result {
   if (!(error instanceof ApiError)) throw error
   if (error.status === 409) {
     return { kind: 'moved', values: (error.body as components['schemas']['ApiFieldConflict']).values }
