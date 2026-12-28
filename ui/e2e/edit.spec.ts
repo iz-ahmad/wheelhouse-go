@@ -230,7 +230,7 @@ test('a change that needs another field leads to the form', async ({ page, ownSe
 
   await expect(page.getByRole('alert')).toContainText(message)
   await page.getByRole('link', { name: 'Open the form' }).click()
-  await expect(page).toHaveURL(/\/admin\/products\/4$/)
+  await expect(page).toHaveURL(/\/admin\/products\/4\/edit$/)
 })
 
 test('a record that may not be changed offers no way to edit', async ({ page, ownServer }) => {
