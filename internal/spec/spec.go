@@ -22,6 +22,7 @@ type Column struct {
 	Kind                 Kind
 	Sortable, Searchable bool
 	Since                bool
+	Editable             bool
 	// Hidden leaves the column out until a reader turns it on.
 	Hidden   bool
 	Currency string
