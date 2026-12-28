@@ -17,8 +17,8 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 )
 
-// Measure is what to compute of one column: any of "sum", "min", "max" and
-// "count". A count is always computed.
+// Measure is what to compute of one column: any of "sum", "avg", "min", "max"
+// and "count". A count is always computed, and an average needs the sum.
 type Measure struct {
 	Column string
 	// Unit is the column that says which currency each row is in, or "".
@@ -143,7 +143,8 @@ func summed[T any](ctx context.Context, b *model.Builder[T], described *meta.Mod
 		default:
 			continue
 		}
-		if slices.Contains(m.Of, "sum") && (column.Family == meta.Number || column.Family == meta.Decimal) {
+		added := slices.Contains(m.Of, "sum") || slices.Contains(m.Of, "avg")
+		if added && (column.Family == meta.Number || column.Family == meta.Decimal) {
 			sum := any((*numeric.Decimal)(nil))
 			if inexact {
 				sum = (*float64)(nil)
@@ -158,9 +159,9 @@ func summed[T any](ctx context.Context, b *model.Builder[T], described *meta.Mod
 		}
 	}
 	if unit != "" {
-		query = query.WhereNotNull(described.Table+"."+measures[0].Column).
-			GroupBy(described.Table+"."+unit).
-			OrderByRaw("count("+quoted(measures[0].Column)+") desc").
+		query = query.WhereNotNull(described.Table + "." + measures[0].Column).
+			GroupBy(described.Table + "." + unit).
+			OrderByRaw("count(" + quoted(measures[0].Column) + ") desc").
 			OrderByRaw(quoted(unit)).
 			Limit(units)
 	}
