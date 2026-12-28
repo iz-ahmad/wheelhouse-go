@@ -196,6 +196,13 @@ test('support lists its own customers and is refused suppliers', async ({ page, 
 
 test('every kind of value has words', async ({ page }) => {
   await signIn(page, 'admin')
+  // The sample's Active is a switch: here it is a value only read.
+  await page.route('**/api/v1/resources/suppliers', async (route) => {
+    const response = await route.fetch()
+    const resource = await response.json()
+    const columns = resource.columns.map((column: { edits: string }) => ({ ...column, edits: '' }))
+    await route.fulfill({ response, json: { ...resource, columns } })
+  })
   await page.route('**/resources/suppliers/records*', (route) =>
     route.fulfill({
       json: {
@@ -265,8 +272,8 @@ test('the list works from the keyboard', async ({ page, browserName }) => {
   await expect(rows(page)).toHaveCount(25)
   const focused = page.locator(':focus')
   const tabTo = async (target: ReturnType<Page['getByRole']>) => {
-    // Each row is three stops: its checkbox, its link and its menu.
-    for (let i = 0; i < 120; i++) {
+    // Each row is six stops: its checkbox, its link, three editable cells and its menu.
+    for (let i = 0; i < 200; i++) {
       if (await target.evaluate((element) => element === document.activeElement)) {
         break
       }
@@ -662,7 +669,7 @@ test('a date reached with Tab keeps its tooltip while the table scrolls to it', 
   await open(page)
   await expect(rows(page)).toHaveCount(25)
 
-  await rows(page).first().getByRole('link').focus()
+  await rows(page).first().getByRole('button', { name: /^Edit Stock for / }).focus()
   await page.keyboard.press('Tab')
 
   await expect(rows(page).first().getByRole('button', { name: '2 hours ago' })).toBeFocused()
