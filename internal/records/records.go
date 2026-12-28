@@ -138,7 +138,7 @@ func (s source[T]) apply(ctx context.Context, q *model.Builder[T], change Scope,
 	// Some reads would drop the choice and every write does, so a record of
 	// one database would be saved in another.
 	if meta.PicksConnection(changed) {
-		return nil, fmt.Errorf("wheelhouse: "+what+" picks a database with On, which the panel can't follow: put the connection on the request's context with db.Connection", s.ModelType())
+		return nil, fmt.Errorf("wheelhouse: "+what+" picks a database with On, which the panel can't follow: it reads and writes everything on the database of the request's context. Remove On, or move the whole panel with db.Connection", s.ModelType())
 	}
 
 	return s.enclose(ctx, q, changed.Reorder())
