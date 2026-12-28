@@ -107,7 +107,7 @@ func (s source[T]) query(ctx context.Context, scope Scope) (*model.Builder[T], e
 		return nil, fmt.Errorf("wheelhouse: no scope for %s: a list needs a policy's Scope or AllRecords", s.ModelType())
 	}
 
-	return s.apply(ctx, model.Query[T](), scope, "policy for %s: Scope returned nil")
+	return s.apply(ctx, model.Query[T](), scope, "policy for %s: Scope")
 }
 
 // narrowed is query with a tab applied, which can't widen what the scope allows.
@@ -117,15 +117,15 @@ func (s source[T]) narrowed(ctx context.Context, scope, narrow Scope) (*model.Bu
 		return q, err
 	}
 
-	return s.apply(ctx, q, narrow, "tab for %s: its query returned nil")
+	return s.apply(ctx, q, narrow, "tab for %s: its query")
 }
 
-func (s source[T]) apply(ctx context.Context, q *model.Builder[T], change Scope, failed string) (*model.Builder[T], error) {
+func (s source[T]) apply(ctx context.Context, q *model.Builder[T], change Scope, what string) (*model.Builder[T], error) {
 	var failure error
 	changed := q.Scope(func(q *model.Builder[T]) *model.Builder[T] {
 		narrowed, ok := change(q).(*model.Builder[T])
 		if !ok || narrowed == nil {
-			failure = fmt.Errorf("wheelhouse: "+failed+": return the query it was given", s.ModelType())
+			failure = fmt.Errorf("wheelhouse: "+what+" returned nil: return the query it was given", s.ModelType())
 
 			return q
 		}
@@ -134,6 +134,11 @@ func (s source[T]) apply(ctx context.Context, q *model.Builder[T], change Scope,
 	})
 	if failure != nil {
 		return nil, failure
+	}
+	// Some reads would drop the choice and every write does, so a record of
+	// one database would be saved in another.
+	if meta.PicksConnection(changed) {
+		return nil, fmt.Errorf("wheelhouse: "+what+" picks a database with On, which the panel can't follow: put the connection on the request's context with db.Connection", s.ModelType())
 	}
 
 	return s.enclose(ctx, q, changed.Reorder())
