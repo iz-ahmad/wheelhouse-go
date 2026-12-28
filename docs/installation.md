@@ -4,7 +4,7 @@ For an application on [Laravel Go](https://go.laravel.com). wheelhouse-go is in 
 
 ## Requirements
 
-- Go 1.27 or later and Laravel Go 0.6.0 or later.
+- Go 1.27 or later and Laravel Go 0.7.0 or later.
 - SQLite, PostgreSQL, MySQL or MariaDB.
 - [Session authentication](https://go.laravel.com/docs/authentication) in `bootstrap/app.go`, with a user model in `models/`. A new application has both.
 
