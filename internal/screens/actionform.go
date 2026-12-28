@@ -32,9 +32,10 @@ var inputKinds = map[spec.FieldKind]struct {
 // actionForm ties an action's fields, which have no columns behind them.
 func (b builder) actionForm(s *Screen, node spec.Node, built []*Screen) *Form {
 	root := node.Clone()
-	var inputs []*spec.Field
-	b.walk(&root, nil, &inputs)
+	inputs, fieldsOnly := b.fields(&root)
 	switch {
+	case !fieldsOnly:
+		return nil
 	case len(inputs) == 0:
 		b.add("Form: it has no fields.", "Add one, or leave Form out.")
 

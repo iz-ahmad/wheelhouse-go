@@ -78,8 +78,10 @@ func (b builder) form(s *Screen, built []*Screen) {
 	}
 	root := node.Node()
 
-	var inputs []*spec.Field
-	b.walk(&root, nil, &inputs)
+	inputs, fieldsOnly := b.fields(&root)
+	if !fieldsOnly {
+		return
+	}
 	if len(inputs) == 0 {
 		b.add("Form: it has no fields.", "Add one, or remove the method.")
 
@@ -112,7 +114,9 @@ func (b builder) form(s *Screen, built []*Screen) {
 		form.Fields = append(form.Fields, field)
 	}
 	b.conditions(form, inputs)
-	b.units(s, form)
+	if _, table := b.resource.(tabled); table {
+		b.units("Form", "Table", s.Columns, form)
+	}
 	if _, table := b.resource.(tabled); ok && !table {
 		matchColumns(s, form)
 	}
@@ -152,29 +156,37 @@ func (b builder) startingFields(s *Screen, built []*Screen) []field.Field {
 	return fields
 }
 
-// walk checks the layout and collects its fields in reading order.
-func (b builder) walk(n, parent *spec.Node, inputs *[]*spec.Field) {
-	if n.Field != nil {
-		*inputs = append(*inputs, n.Field)
+// arranged is what a layout is of, for what is said about it.
+type arranged struct{ source, whole, leaf string }
+
+var (
+	inAForm = arranged{"Form", "form", "field"}
+	onAPage = arranged{"Detail", "page", "column"}
+)
+
+// walk checks the layout and collects its fields and columns in reading order.
+func (b builder) walk(n, parent *spec.Node, of arranged, leaves *[]*spec.Node) {
+	if n.Field != nil || n.Column != nil {
+		*leaves = append(*leaves, n)
 
 		return
 	}
 	switch {
 	case n.Kind == "side" && (parent == nil || parent.Kind != "stack"):
-		b.add("Form: layout.Side goes only directly in the form's outermost layout.Stack.", "")
+		b.add(fmt.Sprintf("%s: layout.Side goes only directly in the %s's outermost layout.Stack.", of.source, of.whole), "")
 	case n.Kind == "grid" && (n.Columns < 1 || n.Columns > 4):
-		b.add(fmt.Sprintf("Form: layout.Grid(%d, …) has 1 to 4 columns.", n.Columns), "")
+		b.add(fmt.Sprintf("%s: layout.Grid(%d, …) has 1 to 4 columns.", of.source, n.Columns), "")
 	}
-	// An empty form is said once, about the whole of it.
+	// An empty layout is said once, about the whole of it.
 	if len(n.Children) == 0 && parent != nil {
-		b.add(fmt.Sprintf("Form: a layout.%s has nothing in it.", words(n.Kind)), "Add a field, or remove it.")
+		b.add(fmt.Sprintf("%s: a layout.%s has nothing in it.", of.source, words(n.Kind)), fmt.Sprintf("Add a %s, or remove it.", of.leaf))
 	}
 	titles := map[string]bool{}
 	for i := range n.Children {
 		child := &n.Children[i]
 		if child.Kind == "tab" {
 			if titles[child.Title] {
-				b.add(fmt.Sprintf("Form: two tabs are titled %q.", child.Title), "Rename one.")
+				b.add(fmt.Sprintf("%s: two tabs are titled %q.", of.source, child.Title), "Rename one.")
 			}
 			titles[child.Title] = true
 		}
@@ -183,8 +195,28 @@ func (b builder) walk(n, parent *spec.Node, inputs *[]*spec.Field) {
 		if parent != nil && n.Kind == "stack" {
 			above = &spec.Node{Kind: "nested"}
 		}
-		b.walk(child, above, inputs)
+		b.walk(child, above, of, leaves)
 	}
+}
+
+// fields checks a form's layout and collects its fields in reading order. It
+// reports false for a layout with a column in it, which leaves the rest too
+// little to judge as a whole form.
+func (b builder) fields(root *spec.Node) ([]*spec.Field, bool) {
+	var leaves []*spec.Node
+	b.walk(root, nil, inAForm, &leaves)
+	var fields []*spec.Field
+	for _, leaf := range leaves {
+		if c := leaf.Column; c != nil {
+			b.add(fmt.Sprintf("Form: it holds column.%s(%q).", constructor(c.Kind), c.Name),
+				fmt.Sprintf("Use field.%s there.", fieldConstructors[fieldFor[c.Kind]]))
+
+			continue
+		}
+		fields = append(fields, leaf.Field)
+	}
+
+	return fields, len(fields) == len(leaves)
 }
 
 // tieField finds what a field names and checks that its options fit it.
@@ -663,12 +695,9 @@ func circle(fields []Field, reads map[string][]string) []string {
 
 // An amount read one way in the list and written another would be stored many
 // times too large or small.
-func (b builder) units(s *Screen, form *Form) {
-	if _, ok := b.resource.(tabled); !ok {
-		return
-	}
+func (b builder) units(said, source string, columns []Column, form *Form) {
 	for _, f := range form.Fields {
-		for _, c := range s.Columns {
+		for _, c := range columns {
 			if c.Kind != spec.Money || c.Relation != nil || c.Field.Name != f.Column.Name {
 				continue
 			}
@@ -676,13 +705,13 @@ func (b builder) units(s *Screen, form *Form) {
 			// A column with no currency of its own is reported by the table.
 			case c.Currency == nil && c.Column.Currency == "":
 			case f.Kind == spec.NumberField:
-				b.add(fmt.Sprintf("Form: %s would read and write minor units, but Table shows %q as money.", call(f.Field), f.Name),
+				b.add(fmt.Sprintf("%s: %s would read and write minor units, but %s shows %q as money.", said, call(f.Field), source, f.Name),
 					fmt.Sprintf("Use field.Money(%q).Currency(%q).", f.Name, c.Column.Currency))
 			case f.Kind != spec.MoneyField:
 			case c.Cents != f.Cents:
-				b.add(fmt.Sprintf("Form: %q is Cents in one of Table and Form, but not in both.", f.Name), "Add Cents to both, or remove it.")
+				b.add(fmt.Sprintf("%s: %q is Cents in one of %s and Form, but not in both.", said, f.Name, source), "Add Cents to both, or remove it.")
 			case f.Currency == nil && len(f.Currencies) == 1 && f.Currencies[0] != c.Column.Currency:
-				b.add(fmt.Sprintf("Form: %q is in %s in Table and in %s in Form.", f.Name, c.Column.Currency, f.Currencies[0]), "Give both the same Currency.")
+				b.add(fmt.Sprintf("%s: %q is in %s in %s and in %s in Form.", said, f.Name, c.Column.Currency, source, f.Currencies[0]), "Give both the same Currency.")
 			}
 		}
 	}

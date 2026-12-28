@@ -63,12 +63,14 @@ func clone[T any](value *T) *T {
 	return &out
 }
 
-// Node is a part of a form's layout: a field, or a box of further nodes.
+// Node is a part of a layout: a form's field, a detail page's column, or a box
+// of further nodes.
 type Node struct {
-	Kind     string // field, stack, grid, section, tabs, tab, side
+	Kind     string // field, column, stack, grid, section, tabs, tab, side
 	Title    string
 	Columns  int
 	Field    *Field
+	Column   *Column
 	Children []Node
 }
 
@@ -76,6 +78,10 @@ func (n Node) Clone() Node {
 	if n.Field != nil {
 		field := n.Field.Clone()
 		n.Field = &field
+	}
+	if n.Column != nil {
+		column := n.Column.Clone()
+		n.Column = &column
 	}
 	n.Children = slices.Clone(n.Children)
 	for i := range n.Children {

@@ -181,10 +181,12 @@ func (c Column) Display(show func(ctx context.Context, value any) string) Column
 
 // Spec is the column as the panel reads it.
 func (c Column) Spec() spec.Column {
-	out := c.spec
-	out.Tones = maps.Clone(out.Tones)
-	out.Labels = maps.Clone(out.Labels)
-	out.Totals = slices.Clone(out.Totals)
+	return c.spec.Clone()
+}
 
-	return out
+// Node lets a column stand in a resource's Detail, the page a record is read on.
+func (c Column) Node() spec.Node {
+	column := c.Spec()
+
+	return spec.Node{Kind: "column", Column: &column}
 }

@@ -106,7 +106,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	if err != nil {
 		return List{}, err
 	}
-	related, err := s.related(ctx, page.Records)
+	related, err := s.related(ctx, s.Columns, page.Records)
 	if err != nil {
 		return List{}, err
 	}
@@ -118,15 +118,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	list.Tab = shown.Name()
 	for i, record := range page.Records {
 		value := reflect.ValueOf(record).Elem()
-		row := Row{Key: keyOf(value, s.Model.Key), Cells: map[string]Cell{}}
-		for _, c := range s.Columns {
-			from := value
-			if c.Relation != nil {
-				from = related[c.Relation.Name][foreignKey(s.Model, value, c.Relation)]
-			}
-			row.Cells[c.Name] = cell(ctx, c, from)
-		}
-		list.Rows[i] = row
+		list.Rows[i] = Row{Key: keyOf(value, s.Model.Key), Cells: s.cells(ctx, s.Columns, value, related)}
 	}
 
 	return list, nil
@@ -179,11 +171,26 @@ func (s *Screen) order(requested string) (sort, column string, desc bool) {
 	return s.Sort, name, desc
 }
 
+// cells are what the columns show of a record, with the related records read
+// for it.
+func (s *Screen) cells(ctx context.Context, columns []Column, record reflect.Value, related map[string]map[string]reflect.Value) map[string]Cell {
+	out := map[string]Cell{}
+	for _, c := range columns {
+		from := record
+		if c.Relation != nil {
+			from = related[c.Relation.Name][foreignKey(s.Model, record, c.Relation)]
+		}
+		out[c.Name] = cell(ctx, c, from)
+	}
+
+	return out
+}
+
 // related reads each relationship's records for a page in one query, keyed by
 // the column the foreign keys point at.
-func (s *Screen) related(ctx context.Context, page []any) (map[string]map[string]reflect.Value, error) {
+func (s *Screen) related(ctx context.Context, shown []Column, page []any) (map[string]map[string]reflect.Value, error) {
 	found := map[string]map[string]reflect.Value{}
-	for _, c := range s.Columns {
+	for _, c := range shown {
 		if c.Relation == nil || found[c.Relation.Name] != nil {
 			continue
 		}
@@ -210,7 +217,7 @@ func (s *Screen) related(ctx context.Context, page []any) (map[string]map[string
 			return nil, err
 		}
 		var columns []string
-		for _, other := range s.Columns {
+		for _, other := range shown {
 			if other.Relation != nil && other.Relation.Name == c.Relation.Name {
 				columns = append(columns, other.Field.Name)
 				if other.Currency != nil {

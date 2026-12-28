@@ -30,6 +30,8 @@ type Record struct {
 	MayUpdate, MayDelete bool
 	// Actions are the names of those the user may run on the record now.
 	Actions []string
+	// Cells are what the resource's Detail shows, and nil without one.
+	Cells map[string]Cell
 }
 
 // Stale is a save of a record that was changed after it was read.
@@ -93,6 +95,14 @@ func (s *Screen) describe(ctx context.Context, record any) (Record, error) {
 			}
 			out.Values[f.Name] = input
 		}
+	}
+
+	if s.Detail != nil {
+		related, err := s.related(ctx, s.Detail.Columns, []any{record})
+		if err != nil {
+			return Record{}, err
+		}
+		out.Cells = s.cells(ctx, s.Detail.Columns, value, related)
 	}
 
 	var err error

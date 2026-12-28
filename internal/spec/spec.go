@@ -2,7 +2,11 @@
 // the code that builds screens agree on it.
 package spec
 
-import "context"
+import (
+	"context"
+	"maps"
+	"slices"
+)
 
 type Kind string
 
@@ -33,4 +37,13 @@ type Column struct {
 	Tones   map[any]string
 	Labels  map[any]string
 	Display func(ctx context.Context, value any) string
+}
+
+// Clone is a copy that shares nothing with c.
+func (c Column) Clone() Column {
+	c.Tones = maps.Clone(c.Tones)
+	c.Labels = maps.Clone(c.Labels)
+	c.Totals = slices.Clone(c.Totals)
+
+	return c
 }

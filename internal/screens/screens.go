@@ -43,6 +43,8 @@ type Screen struct {
 	Tabs    []tab.Tab
 	// Form is nil for a resource with no form.
 	Form *Form
+	// Detail is nil for a resource whose records open on the form.
+	Detail *Detail
 	// Actions are what can be done with the records, as the resource lists them.
 	Actions []Action
 	// pages are every resource's slug.
@@ -145,7 +147,6 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 	var built []*Screen
 	var builders []builder
 	slugs := map[string]string{}
-	wheres := map[*Screen]string{}
 
 	for i, r := range resources {
 		where := fmt.Sprintf("Config.Resources[%d]", i)
@@ -189,37 +190,18 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		s.allowAll = opts.AllowAll
 		built = append(built, s)
 		builders = append(builders, b)
-		wheres[s] = where
 	}
 
-	for _, s := range built {
-		for i, c := range s.Columns {
-			if c.Relation == nil {
-				continue
-			}
-			// The first resource of the model decides who sees its names.
-			at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Type == c.Relation.Related })
-			if at >= 0 {
-				s.Columns[i].Related = built[at]
-				continue
-			}
-			related, err := meta.Of(c.Relation.Related)
-			if err != nil {
-				continue
-			}
-			if at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Table == related.Table }); at >= 0 {
-				found.Add(wheres[s], fmt.Sprintf("Table: %q reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
-					c.Name, related.Table, related.Type, built[at].Model.Type),
-					fmt.Sprintf("Point the relationship at %s.", built[at].Model.Type))
-			}
-		}
+	for i, b := range builders {
+		b.relate("Table", built[i].Columns, built)
 	}
 	// After the loop above, because a picker needs the related screen.
 	for i, b := range builders {
 		b.filters(built[i], built)
 		b.tabs(built[i])
 		b.form(built[i], built)
-		b.edits(built[i])
+		b.edits(built[i], "Table", built[i].Columns, true)
+		b.detail(built[i], built)
 		b.actions(built[i], opts, built)
 	}
 	pages := make([]string, len(built))
@@ -231,6 +213,30 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 	}
 
 	return built
+}
+
+// relate finds whose rules show each related column.
+func (b builder) relate(source string, columns []Column, built []*Screen) {
+	for i, c := range columns {
+		if c.Relation == nil {
+			continue
+		}
+		// The first resource of the model decides who sees its names.
+		at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Type == c.Relation.Related })
+		if at >= 0 {
+			columns[i].Related = built[at]
+			continue
+		}
+		related, err := meta.Of(c.Relation.Related)
+		if err != nil {
+			continue
+		}
+		if at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Table == related.Table }); at >= 0 {
+			b.add(fmt.Sprintf("%s: %q reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
+				source, c.Name, related.Table, related.Type, built[at].Model.Type),
+				fmt.Sprintf("Point the relationship at %s.", built[at].Model.Type))
+		}
+	}
 }
 
 // MayViewAny returns nil, a *auth.Denial, or why it couldn't be decided.
@@ -338,6 +344,7 @@ func (b builder) checkMethods() {
 		{"Meta", "resource.Meta", reflect.TypeFor[described]()},
 		{"Table", "[]column.Column", reflect.TypeFor[tabled]()},
 		{"Form", "layout.Node", reflect.TypeFor[formed]()},
+		{"Detail", "layout.Node", reflect.TypeFor[detailed]()},
 		{"Policy", "policy.Policy", reflect.TypeFor[guarded]()},
 		{"Filters", "[]filter.Filter", reflect.TypeFor[filtering]()},
 		{"Tabs", "[]tab.Tab", reflect.TypeFor[tabbing]()},
