@@ -190,12 +190,13 @@ export function useSavePreferences() {
 }
 
 /** The page a resource's records are read on. */
-export function useDetail(slug: string) {
+export function useDetail(slug: string, enabled = true) {
   const api = useApi()
 
   return useQuery({
     queryKey: ['detail', slug],
     queryFn: ({ signal }) => api.get('/resources/{resource}/detail', { params: { resource: slug }, signal }),
+    enabled,
   })
 }
 
@@ -236,9 +237,20 @@ export function useRecord(slug: string, key: string, frozen: boolean) {
   })
 }
 
+/** One record in the trash, to read. */
+export function useTrashed(slug: string, key: string, frozen: boolean) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['trashed', slug, key],
+    queryFn: ({ signal }) => api.get('/resources/{resource}/trash/{key}', { params: { resource: slug, key }, signal }),
+    enabled: !frozen,
+  })
+}
+
 // What a write may have changed, wherever it is shown.
 function changed(queries: QueryClient) {
-  for (const name of ['records', 'totals', 'counts', 'tabs', 'record', 'options']) {
+  for (const name of ['records', 'totals', 'counts', 'tabs', 'record', 'trashed', 'options']) {
     void queries.invalidateQueries({ queryKey: [name] })
   }
   forgetFound(queries)
@@ -311,12 +323,37 @@ export function useDelete(slug: string, key: string) {
   return useMutation({
     mutationFn: () => api.delete('/resources/{resource}/records/{key}', { params: { resource: slug, key } }),
     // Not the record itself: it is still on screen, and asking for it again would answer 404.
-    onSuccess: () => {
-      for (const name of ['records', 'totals', 'counts', 'tabs', 'options']) {
-        void queries.invalidateQueries({ queryKey: [name] })
-      }
-      forgetFound(queries)
-    },
+    onSuccess: () => removed(queries),
+  })
+}
+
+// What a deleted record was shown in.
+function removed(queries: QueryClient) {
+  for (const name of ['records', 'totals', 'counts', 'tabs', 'options']) {
+    void queries.invalidateQueries({ queryKey: [name] })
+  }
+  forgetFound(queries)
+}
+
+export function useRestoreRecord(slug: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (key: string) =>
+      api.post('/resources/{resource}/trash/{key}/restore', undefined, { params: { resource: slug, key } }),
+    // A refused one too: what is on screen may be out of date.
+    onSettled: () => changed(queries),
+  })
+}
+
+export function useForceDelete(slug: string, key: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => api.delete('/resources/{resource}/trash/{key}', { params: { resource: slug, key } }),
+    onSuccess: () => removed(queries),
   })
 }
 
