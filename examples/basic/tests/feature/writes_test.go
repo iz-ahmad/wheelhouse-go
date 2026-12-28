@@ -107,6 +107,10 @@ func TestARecordCanBeMadeReadChangedAndDeleted(t *testing.T) {
 			records.Update(made[0], wheelhousetest.Values{"name": "Renamed"}).AssertOK()
 			client.AssertDatabaseHas(resource, map[string]any{"id": made[0], "name": "Renamed"})
 			records.Delete(made[0]).AssertNoContent()
+			// A product waits in the trash.
+			if resource == "products" {
+				records.AssertTrashed(made[0]).ForceDelete(made[0]).AssertNoContent()
+			}
 			client.AssertDatabaseMissing(resource, map[string]any{"id": made[0]})
 		})
 	}
