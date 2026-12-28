@@ -54,8 +54,8 @@ func (b builder) actions(s *Screen, opts Options, built []*Screen) {
 		switch {
 		case !slugPattern.MatchString(a.Name):
 			b.add(fmt.Sprintf("Actions: the name %q can't be used in a URL.", a.Name), "Use lowercase words with dashes, such as mark-paid.")
-		case a.Name == "delete":
-			b.add(`Actions: "delete" is the panel's own.`, "Give it another name.")
+		case a.Name == "delete" || s.Trash && (a.Name == "restore" || a.Name == "force-delete"):
+			b.add(fmt.Sprintf("Actions: %q is the panel's own.", a.Name), "Give it another name.")
 		case seen[a.Name]:
 			b.add(fmt.Sprintf("Actions: two are named %q.", a.Name), "Rename one.")
 		}
