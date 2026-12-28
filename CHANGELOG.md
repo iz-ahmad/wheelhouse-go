@@ -6,6 +6,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
+- Editing in a list: `Editable()` on a column lets its value be changed where it is shown, as a switch or in an editor, by the form's rules and never over a change the person didn't see. `wheelhousetest` has `Edit`. See `docs/resources.md`.
 - Actions: `Actions` on a resource, with `action.Each` for a record and `action.Page` for none, their own `Can`, `When` and form, runs over selections and over all that match, and deleting a selection, which `Meta.NoBulkDelete` turns off. The panel offers them on a record's page, in each row's menu, for the rows selected in a list, in the list's header and in the command palette, which also opens the form for a new record. They run over the API and from `wheelhousetest` too. See `docs/actions.md`.
 - Search with Meilisearch or Typesense for a resource with `Meta.EngineSearch`: typo-tolerant, best match first, always within the policy's scope, and the database's search when the service is down. `wheelhouse:doctor` checks the setup. See `docs/search.md`.
 - A command palette, opened with `Ctrl+K`, `⌘K` or the top bar's Search button, which finds pages and the records of every resource the user may open. `Meta.NoGlobalSearch` leaves a resource out. See `docs/search.md`.
