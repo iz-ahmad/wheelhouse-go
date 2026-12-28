@@ -3,6 +3,7 @@ package wheelhouse_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	laravel "go.laravel.com"
@@ -28,7 +29,7 @@ func Example_signIn() {
 		m.Web.Append(auth.Session[testapp.User]{Username: "name"})
 		m.Web.Append(auth.Session[testapp.User]{RememberFor: 30 * 24 * time.Hour})
 	}
-	_ = []laravel.UserProvider{laravel.Users[testapp.User](suspendedOut{})}
+	_ = []laravel.UserProvider{laravel.Users[suspendable](suspendedOut{})}
 }
 
 func challengeForm(r *web.Request) *web.Response {
@@ -56,16 +57,39 @@ func challenge(r *web.Request) *web.Response {
 	return auth.RedirectIntended("/")
 }
 
-type suspendedOut struct{ auth.ModelUsers[testapp.User] }
+// suspendable is the guide's models.User, with its suspended_at column.
+type suspendable struct {
+	model.Model
+	ID            int64
+	Name          string
+	Email         string
+	Password      string
+	RememberToken *string
+	SuspendedAt   *time.Time
+}
 
-func (suspendedOut) Find(ctx context.Context, id string) (*testapp.User, error) {
-	user, err := model.Query[testapp.User]().WhereNull("suspended_at").Find(ctx, id)
+func (suspendable) TableName() string        { return "users" }
+func (u suspendable) AuthIdentifier() string { return strconv.FormatInt(u.ID, 10) }
+func (u suspendable) AuthPassword() string   { return u.Password }
+
+func (u suspendable) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+
+	return *u.RememberToken
+}
+
+type suspendedOut struct{ auth.ModelUsers[suspendable] }
+
+func (suspendedOut) Find(ctx context.Context, id string) (*suspendable, error) {
+	user, err := model.Query[suspendable]().WhereNull("suspended_at").Find(ctx, id)
 
 	return &user, err
 }
 
-func (suspendedOut) FindForLogin(ctx context.Context, email string) (*testapp.User, error) {
-	user, err := model.Query[testapp.User]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
+func (suspendedOut) FindForLogin(ctx context.Context, email string) (*suspendable, error) {
+	user, err := model.Query[suspendable]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
 
 	return &user, err
 }
