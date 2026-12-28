@@ -74,6 +74,21 @@ func (Products) Form() layout.Node {
 	)
 }
 
+func (Products) Detail() layout.Node {
+	return layout.Stack(
+		layout.Section("Product", layout.Grid(2,
+			column.Text("name").Editable(),
+			column.Text("category.name").Label("Category").Editable(),
+			column.Money("price").Editable(),
+			column.Text("description").Editable(),
+		)),
+		layout.Side(
+			column.Badge("status").Editable(),
+			column.DateTime("created_at").Since(),
+		),
+	)
+}
+
 func (Products) Filters() []filter.Filter {
 	return []filter.Filter{
 		filter.Select("status"),
