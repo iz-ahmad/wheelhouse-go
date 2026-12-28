@@ -87,14 +87,14 @@ func (s source[T]) Totals(ctx context.Context, q Query, measures []Measure, unit
 	return out, nil
 }
 
-// once reads each record of b one time: a scope that joins and asks for
-// distinct rows would otherwise be added up row by row.
+// once makes a row of each record of b: a scope that groups, or that joins and
+// asks for distinct rows, would otherwise be totalled by group or by joined row.
 func (s source[T]) once(ctx context.Context, b *model.Builder[T], key string) (*model.Builder[T], error) {
 	statement, _, err := b.ToSQL(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("wheelhouse: reading the query of %s: %w", s.ModelType(), err)
 	}
-	if !strings.HasPrefix(statement, "select distinct ") {
+	if !strings.HasPrefix(statement, "select distinct ") && !strings.Contains(statement, " group by ") {
 		return b, nil
 	}
 
