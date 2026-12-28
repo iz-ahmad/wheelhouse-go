@@ -90,6 +90,14 @@ func (c Column) Searchable() Column {
 	return c
 }
 
+// Editable lets the value be changed in place, by the rules of the form's
+// field for the same column.
+func (c Column) Editable() Column {
+	c.spec.Editable = true
+
+	return c
+}
+
 // Since shows how long ago a date was, such as "3 days ago".
 func (c Column) Since() Column {
 	c.spec.Since = true
