@@ -3,6 +3,7 @@ package wheelhouse_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -212,5 +213,32 @@ func TestAnEditsShapeIsChecked(t *testing.T) {
 	}
 	if found, err := model.Query[testapp.Product]().Find(client.Context(), product.ID); err != nil || found.Stock != 2 || found.Name != "Saw" {
 		t.Errorf("got %+v, %v", found, err)
+	}
+}
+
+type Survey struct {
+	model.Model
+	ID       int64
+	Answered *bool
+	Public   bool
+}
+
+type surveys struct{ resource.Base[Survey] }
+
+func (surveys) Table() []column.Column {
+	return []column.Column{column.Boolean("answered").Editable(), column.Boolean("public").Editable()}
+}
+
+func TestAColumnSaysWhetherItsToggleCanBeLeftUnset(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{surveys{}})
+
+	var blank []bool
+	for _, c := range get[api.Resource](t, client, "/resources/surveys").Columns {
+		blank = append(blank, c.Blank)
+	}
+	if !slices.Equal(blank, []bool{true, false}) {
+		t.Errorf("got %v", blank)
 	}
 }
