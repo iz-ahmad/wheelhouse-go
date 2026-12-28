@@ -9,14 +9,14 @@ import { count, none as nothingPicked, type Row, type Selection, toggle, toggleP
 import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
 import { ApiError } from '../api/client'
-import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useMatching, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
+import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useMatching, useRecords, useResource, useTabCounts, useTotals, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
 import { Chips } from '../list/Chips'
 import { Columns } from '../list/Columns'
 import { shownColumn } from '../list/columns'
 import { chipText } from '../list/filters'
 import { Filters } from '../list/Filters'
-import { formatRange } from '../list/format'
+import { formatNumber, formatRange } from '../list/format'
 import { ListTable } from '../list/ListTable'
 import { chosen, firstPage, type ListState, nextSort, readState, viewQuery, withFilter, writeState } from '../list/listState'
 import { Pagination } from '../list/Pagination'
@@ -73,6 +73,25 @@ export default function List({ slug, items, locale }: Props) {
   // The view last opened, which the list may since have moved on from.
   const [last, setLast] = useState<number>()
 
+  // Waiting for the reader's choice keeps the columns from jumping. Only the first
+  // answer is waited for: a failed one is asked for again while the list is up.
+  const columns = views.isFetched ? resource.data?.columns.filter((column, index) => shownColumn(column, index, choice)) : undefined
+  // Totals are asked for only while a column that has them is in sight.
+  const totalled = columns?.some((column) => column.totals.length > 0) ?? false
+  const totals = useTotals(slug, state, resource.data?.filters, totalled)
+  // Totals of other rows never stand under these.
+  const outdated = records.data?.narrowed !== totals.narrowed || (totals.isFetching && totals.dataUpdatedAt < records.dataUpdatedAt)
+  const summed = outdated ? undefined : totals.data
+  // The search service may answer the list and not the totals: they are left
+  // out, and asked for once more.
+  const odd = state.search !== '' && summed !== undefined && records.data !== undefined && summed.search_fallback !== records.data.search_fallback
+  const askedAgain = useRef<string>(undefined)
+  useEffect(() => {
+    if (odd && !totals.isFetching && askedAgain.current !== totals.narrowed) {
+      askedAgain.current = totals.narrowed
+      void totals.refetch()
+    }
+  })
   const matched = useMatching(state, resource.data?.filters)
   // A selection is for the list it was made on: it lasts across pages and
   // sorting, and ends when the tab, search or filters change.
@@ -170,9 +189,6 @@ export default function List({ slug, items, locale }: Props) {
     setLast(selected.id)
   }
   const page = records.data
-  // Waiting for the reader's choice keeps the columns from jumping. Only the first
-  // answer is waited for: a failed one is asked for again while the list is up.
-  const columns = views.isFetched ? resource.data?.columns.filter((column, index) => shownColumn(column, index, choice)) : undefined
   const offered = resource.data?.filters ?? []
   // What the server says it used, and the address still asks for.
   const chips = (page?.filters ?? []).flatMap((applied) => {
@@ -223,6 +239,24 @@ export default function List({ slug, items, locale }: Props) {
   const address = (key: string) => `/${slug}/${encodeURIComponent(key)}`
   const canView = resource.data?.can_view
   const busy = waiting || records.isPlaceholderData
+  const footer =
+    totalled && !odd && page && resource.data
+      ? {
+          data: summed?.data,
+          error: outdated ? null : totals.error,
+          name:
+            page.total === null
+              ? m('totalsMatching')
+              : page.total === 1
+                ? m('totalsOne', { count: 1, name: inSentence(resource.data.singular, locale) })
+                : m('totalsAll', { count: formatNumber(String(page.total), locale), name: inSentence(resource.data.label, locale) }),
+          onRetry: () => {
+            // The button goes away while the next try runs.
+            table.current?.focus()
+            void totals.refetch()
+          },
+        }
+      : undefined
   const offers = canView && resource.data && (resource.data.actions.length > 0 || resource.data.can_delete) ? resource.data.actions : undefined
   const toTable = () => (table.current ?? heading.current)?.focus()
   const menu =
@@ -420,6 +454,7 @@ export default function List({ slug, items, locale }: Props) {
                 onOpen={canView ? (key) => navigate(address(key)) : undefined}
                 menu={menu}
                 pick={pick}
+                totals={footer}
               />
             </div>
             {!waiting && (
