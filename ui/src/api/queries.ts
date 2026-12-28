@@ -88,6 +88,9 @@ function useToday(): Date {
   return new Date(useSyncExternalStore(unchanging, () => new Date().toDateString()))
 }
 
+// What a list leaves out, whatever its page and order.
+const narrowing = (query: { tab: string; search: string; filter: string[] }) => JSON.stringify([query.tab, query.search, query.filter])
+
 /**
  * The rows last seen stay until the next ones arrive. A filtered list is asked
  * for once the filters on offer are known.
@@ -111,9 +114,28 @@ export function useRecords(slug: string, state: ListState, offered: ApiFilter[] 
     queryFn: async ({ signal }) => ({
       ...(await api.get('/resources/{resource}/records', { params: { resource: slug }, query, signal })),
       readAt: Date.now(),
+      narrowed: narrowing(query),
     }),
     placeholderData: keepPreviousData,
   })
+}
+
+/**
+ * The totals of every record the list matches, whatever the page and order. Old
+ * ones are never kept: they would stand under rows they don't add up.
+ */
+export function useTotals(slug: string, state: ListState, offered: ApiFilter[] | undefined, enabled: boolean) {
+  const api = useApi()
+  const today = useToday()
+  const query = { search: state.search, tab: state.tab, filter: forApi(state.filters, offered ?? [], today) }
+
+  const totals = useQuery({
+    enabled: enabled && (offered !== undefined || Object.keys(state.filters).length === 0),
+    queryKey: ['totals', slug, query],
+    queryFn: ({ signal }) => api.get('/resources/{resource}/totals', { params: { resource: slug }, query, signal }),
+  })
+
+  return { ...totals, narrowed: narrowing(query) }
 }
 
 /** What a list shows, as a run over all of it asks for it. */
@@ -205,7 +227,7 @@ export function useRecord(slug: string, key: string, frozen: boolean) {
 
 // What a write may have changed, wherever it is shown.
 function changed(queries: QueryClient) {
-  for (const name of ['records', 'counts', 'tabs', 'record', 'options']) {
+  for (const name of ['records', 'totals', 'counts', 'tabs', 'record', 'options']) {
     void queries.invalidateQueries({ queryKey: [name] })
   }
   forgetFound(queries)
@@ -279,7 +301,7 @@ export function useDelete(slug: string, key: string) {
     mutationFn: () => api.delete('/resources/{resource}/records/{key}', { params: { resource: slug, key } }),
     // Not the record itself: it is still on screen, and asking for it again would answer 404.
     onSuccess: () => {
-      for (const name of ['records', 'counts', 'tabs', 'options']) {
+      for (const name of ['records', 'totals', 'counts', 'tabs', 'options']) {
         void queries.invalidateQueries({ queryKey: [name] })
       }
       forgetFound(queries)
