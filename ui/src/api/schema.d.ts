@@ -439,6 +439,13 @@ export interface components {
             };
             message: string;
         };
+        ApiFieldConflict: {
+            message: string;
+            /** @description What the field's inputs have now. */
+            values: {
+                [key: string]: components["schemas"]["ApiFormValue"];
+            };
+        };
         ApiFieldEdit: {
             field: string;
             /** @description By input name. */
@@ -1753,7 +1760,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiConflict"];
+                    "application/json": components["schemas"]["ApiFieldConflict"];
                 };
             };
             /** @description Unprocessable Entity */
