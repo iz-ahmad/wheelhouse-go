@@ -269,6 +269,17 @@ const outside = (page: Page) =>
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+async function fits(page: Page, widths: number[]) {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 720 })
+    for (const dir of ['ltr', 'rtl']) {
+      await page.evaluate((to) => (document.documentElement.dir = to), dir)
+      await expect.poll(() => outside(page), { message: `outside at ${width} ${dir}` }).toEqual([])
+      expect(await sideways(page), `sideways at ${width} ${dir}`).toBeLessThanOrEqual(0)
+    }
+  }
+}
+
 for (const state of states) {
   test(`${state.name} fits the window`, async ({ page, problems }) => {
     problems.allowConsole(/status of (401|403|404|409|422|500)/)
@@ -281,13 +292,23 @@ for (const state of states) {
     await expect(page.getByRole('heading').first()).toBeVisible()
     await state.reach?.(page)
 
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 720 })
-      for (const dir of ['ltr', 'rtl']) {
-        await page.evaluate((to) => (document.documentElement.dir = to), dir)
-        await expect.poll(() => outside(page), { message: `outside at ${width} ${dir}` }).toEqual([])
-        expect(await sideways(page), `sideways at ${width} ${dir}`).toBeLessThanOrEqual(0)
-      }
-    }
+    await fits(page, widths)
   })
 }
+
+// A record in the trash takes a server of its own.
+test('the trash and a record in it fit the window', async ({ page, ownServer }) => {
+  await page.setViewportSize({ width: 360, height: 720 })
+  await signIn(page, 'admin', ownServer)
+  for (const key of [4, 17]) {
+    const deleted = await page.request.delete(`${ownServer}/admin/api/v1/resources/products/records/${key}`, {
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    })
+    expect(deleted.status()).toBe(204)
+  }
+  for (const path of ['/products?tab=trash', '/products/trash/4', '/products/trash/17']) {
+    await page.goto(`${ownServer}/admin${path}`)
+    await expect(page.getByRole('heading').first()).toBeVisible()
+    await fits(page, [360, 768, 1280])
+  }
+})
