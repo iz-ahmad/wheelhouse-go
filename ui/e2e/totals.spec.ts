@@ -130,7 +130,10 @@ test('hiding the columns hides their totals and asks for none', async ({ page, o
   await panel.getByRole('checkbox', { name: 'Stock', exact: true }).uncheck()
   await expect(footer(page)).not.toContainText('Sum 8')
   await expect(footer(page)).toContainText('Average')
-  const saved = page.waitForResponse((response) => response.request().method() === 'PUT')
+  // Choices are saved after the last click, so the first one's answer may still be coming.
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'PUT' && response.request().postDataJSON()?.columns?.price === false,
+  )
   await panel.getByRole('checkbox', { name: 'Price', exact: true }).uncheck()
   await expect(footer(page)).toHaveCount(0)
   await saved
