@@ -79,9 +79,10 @@ export default function List({ slug, items, locale }: Props) {
   // Totals are asked for only while a column that has them is in sight.
   const totalled = columns?.some((column) => column.totals.length > 0) ?? false
   const totals = useTotals(slug, state, resource.data?.filters, totalled)
-  // Totals of other rows never stand under these.
+  // Totals of other rows never stand under these, nor does the last answer
+  // stand in for one that didn't come.
   const outdated = records.data?.narrowed !== totals.narrowed || (totals.isFetching && totals.dataUpdatedAt < records.dataUpdatedAt)
-  const summed = outdated ? undefined : totals.data
+  const summed = outdated || totals.isError ? undefined : totals.data
   // The search service may answer the list and not the totals: they are left
   // out, and asked for once more.
   const odd = state.search !== '' && summed !== undefined && records.data !== undefined && summed.search_fallback !== records.data.search_fallback
