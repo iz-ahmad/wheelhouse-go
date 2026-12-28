@@ -30,6 +30,7 @@ Decision records, one for each choice that was hard to make:
 - [013. Filters, tabs, saved views and columns](adr/013-filters-and-views.md)
 - [014. Searching with a search engine](adr/014-search.md)
 - [015. Actions](adr/015-actions.md)
+- [016. Editing in place](adr/016-editing-in-place.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved
