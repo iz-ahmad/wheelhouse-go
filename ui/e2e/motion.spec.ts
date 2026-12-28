@@ -193,6 +193,9 @@ test('nothing moves for someone who asked for less motion', async ({ page, ownSe
   await page.getByRole('button', { name: 'Columns' }).click()
   await expect(page.getByRole('dialog', { name: 'Columns' })).toBeVisible()
   await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Edit Stock for / }).first().click()
+  await expect(page.getByRole('textbox', { name: /^Stock for / })).toBeFocused()
+  await page.keyboard.press('Escape')
 
   expect(await moves(page)).toEqual([])
 })
