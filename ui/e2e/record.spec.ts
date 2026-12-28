@@ -20,17 +20,23 @@ async function record(page: Page, server: string, key: number): Promise<Detail['
   return ((await response.json()) as Detail).values
 }
 
+// A product opens on the page it is read on, which leads to its form.
+async function edit(page: Page, title: string) {
+  await page.getByRole('link', { name: title }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
+}
+
 // A save, not the live check of one field.
 const saving = (request: Request) => request.method() === 'PUT' && !request.headers()['precognition']
 
-async function open(page: Page, server: string, path = '/products/1') {
+async function open(page: Page, server: string, path = '/products/1/edit') {
   await signIn(page, 'admin', server)
   await page.goto(`${server}/admin${path}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
 test('deleting asks first, and says what happened', async ({ page, ownServer }) => {
-  await open(page, ownServer, '/products/2')
+  await open(page, ownServer, '/products/2/edit')
 
   await button(page, 'Delete').click()
 
@@ -136,13 +142,13 @@ test('a record someone else deleted keeps the form, and says so', async ({ page,
 
 test('leaving with changes asks once', async ({ page, ownServer }) => {
   await open(page, ownServer, '/products')
-  await page.getByRole('link', { name: 'Cast iron skillet' }).click()
+  await edit(page, 'Cast iron skillet')
   await name(page).fill('Changed')
   const stays = async () => {
     await expect(dialog(page)).toContainText('Leave without saving?')
     await dialog(page).getByRole('button', { name: 'Stay' }).click()
     await expect(dialog(page)).toHaveCount(0)
-    expect(new URL(page.url()).pathname).toBe('/admin/products/1')
+    expect(new URL(page.url()).pathname).toBe('/admin/products/1/edit')
     await expect(name(page)).toHaveValue('Changed')
   }
 
@@ -164,16 +170,18 @@ test('leaving with changes asks once', async ({ page, ownServer }) => {
 
   await page.goBack()
   await dialog(page).getByRole('button', { name: 'Leave' }).click()
-  await expect(heading(page, 'Products')).toBeVisible()
-  expect(new URL(page.url()).pathname).toBe('/admin/products')
+  // Back leads to where the form was opened from.
+  await expect(page.getByRole('main').getByRole('link', { name: 'Edit', exact: true })).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/admin/products/1')
+  await crumb(page, 'Products').click()
 
-  await page.getByRole('link', { name: 'Cast iron skillet' }).click()
+  await edit(page, 'Cast iron skillet')
   await name(page).fill('Changed')
   await crumb(page, 'Products').click()
   await dialog(page).getByRole('button', { name: 'Leave' }).click()
   await expect(heading(page, 'Products')).toBeVisible()
 
-  await page.getByRole('link', { name: 'Cast iron skillet' }).click()
+  await edit(page, 'Cast iron skillet')
   await name(page).fill('Kept')
   await button(page, 'Save').click()
   await expect(notice(page, 'Changes saved.')).toBeVisible()
@@ -187,6 +195,7 @@ test('creating and deleting never ask', async ({ page, ownServer }) => {
   await page.getByRole('combobox', { name: 'Status' }).selectOption('live')
   await button(page, 'Create').click()
   await expect(heading(page, 'Ash stool')).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
 
   await name(page).fill('Changed, then deleted')
   await button(page, 'Delete').click()
@@ -310,7 +319,7 @@ test('a failed save keeps the form', async ({ page, ownServer, problems }) => {
 
 test('saving a new name leaves the focus where it was', async ({ page, ownServer }) => {
   await open(page, ownServer, '/products')
-  await page.getByRole('link', { name: 'Cast iron skillet' }).click()
+  await edit(page, 'Cast iron skillet')
   await name(page).fill('Renamed')
 
   await name(page).press('Enter')
