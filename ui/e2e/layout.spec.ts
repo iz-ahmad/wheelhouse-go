@@ -40,6 +40,15 @@ const states: State[] = [
     },
   },
   {
+    name: 'totals that failed',
+    path: '/products',
+    reach: async (page) => {
+      await page.route('**/resources/products/totals*', (route) => route.fulfill({ status: 500, json: { message: 'Server Error' } }))
+      await page.reload()
+      await shows(page, 'Totals couldn’t be loaded.')
+    },
+  },
+  {
     name: 'open views',
     path: '/products',
     reach: async (page) => {
@@ -252,7 +261,7 @@ const sideways = (page: Page) => page.evaluate(() => document.documentElement.sc
 
 for (const state of states) {
   test(`${state.name} fits the window`, async ({ page, problems }) => {
-    problems.allowConsole(/status of (401|403|404|409|422)/)
+    problems.allowConsole(/status of (401|403|404|409|422|500)/)
     const widths = state.widths ?? [360, 768, 1280]
     await page.setViewportSize({ width: widths[0]!, height: 720 })
     if (state.who !== 'guest') {
