@@ -239,6 +239,7 @@ jobs:
   e2e:
     name: e2e ${{ matrix.project }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
