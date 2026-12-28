@@ -2,6 +2,7 @@ package column_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/iz-ahmad/wheelhouse-go/column"
@@ -72,5 +73,19 @@ func TestTheOtherOptions(t *testing.T) {
 
 	if !got.Since || !got.Cents || got.Currency != "EUR" || got.Display == nil || got.Display(context.Background(), nil) != "shown" {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestEachTotalIsAskedForOnce(t *testing.T) {
+	t.Parallel()
+
+	stock := column.Number("stock").Sum()
+	all := stock.Avg().Sum().Min().Max().Count()
+
+	if got := all.Spec().Totals; !slices.Equal(got, []string{"sum", "avg", "min", "max", "count"}) {
+		t.Errorf("got %q", got)
+	}
+	if got := stock.Spec().Totals; !slices.Equal(got, []string{"sum"}) {
+		t.Errorf("the first was changed: %q", got)
 	}
 }
