@@ -23,6 +23,7 @@ type PathsWith<Method extends string> = {
 type GetPath = PathsWith<'get'>
 type PostPath = PathsWith<'post'>
 type PutPath = PathsWith<'put'>
+type PatchPath = PathsWith<'patch'>
 type DeletePath = PathsWith<'delete'>
 
 type Operation<P extends keyof paths, Method extends keyof paths[P]> = NonNullable<paths[P][Method]>
@@ -57,6 +58,7 @@ export interface Api {
   get<P extends GetPath>(path: P, options?: GetOptions<P>): Promise<Answered<Operation<P, 'get'>, 200>>
   post<P extends PostPath>(path: P, body: BodyOf<Operation<P, 'post'>>, options?: SendOptions<Operation<P, 'post'>>): Promise<Posted<Operation<P, 'post'>>>
   put<P extends PutPath>(path: P, body: BodyOf<Operation<P, 'put'>>, options?: SendOptions<Operation<P, 'put'>>): Promise<Saved<Operation<P, 'put'>>>
+  patch<P extends PatchPath>(path: P, body: BodyOf<Operation<P, 'patch'>>, options?: SendOptions<Operation<P, 'patch'>>): Promise<Saved<Operation<P, 'patch'>>>
   delete<P extends DeletePath>(path: P, options?: SendOptions<Operation<P, 'delete'>>): Promise<void>
 }
 
@@ -125,6 +127,7 @@ export function createApi(apiBase: string, timeout = 20_000): Api {
     },
     post: (path, content, options) => write('POST', path, content, options as SendOptions<object>) as never,
     put: (path, content, options) => write('PUT', path, content, options as SendOptions<object>) as never,
+    patch: (path, content, options) => write('PATCH', path, content, options as SendOptions<object>) as never,
     delete: (path, options) => write('DELETE', path, undefined, options as SendOptions<object>) as never,
   }
 }
