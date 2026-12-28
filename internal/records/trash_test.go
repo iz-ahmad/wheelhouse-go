@@ -292,3 +292,55 @@ func TestASQLNullTimeGoesToTheTrashAndBack(t *testing.T) {
 		}
 	}
 }
+
+// tagged is a note that a search engine keeps an index of.
+type tagged struct {
+	model.Model
+	ID        int64
+	Title     string `search:"text"`
+	DeletedAt *time.Time
+}
+
+func (tagged) TableName() string { return "notes" }
+
+// An index still holds what was moved to the trash.
+func TestAnEngineCantBringATrashedRecordBack(t *testing.T) {
+	t.Parallel()
+
+	s := withEngine(t, "meilisearch")
+	ctx := s.Context()
+	for _, title := range []string{"lamp one", "lamp two"} {
+		n := testapp.Note{Title: title}
+		if err := model.Create(ctx, &n); err != nil {
+			t.Fatal(err)
+		}
+		s.engine.keys = append(s.engine.keys, strconv.FormatInt(n.ID, 10))
+		if title == "lamp two" {
+			if err := model.Update(ctx, &n, db.Values{"deleted_at": thrownAway}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	source := records.Of[tagged]().Kept("deleted_at")
+
+	for _, ranked := range []bool{true, false} {
+		q := records.Query{
+			Scope: records.Everything, Columns: []string{"title"}, Search: "lamp", SearchIn: []string{"title"},
+			Engine: "meilisearch", ByRank: ranked, Sort: "id", Key: "id", Page: pagination.Page{Number: 1, Size: 10},
+		}
+		page, err := source.List(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := source.Matching(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Records) != 1 || page.Records[0].(*tagged).Title != "lamp one" || n != 1 {
+			t.Errorf("ranked %t: got %d records and %d matching", ranked, len(page.Records), n)
+		}
+	}
+	if len(s.engine.asked) == 0 {
+		t.Error("the engine was never asked")
+	}
+}

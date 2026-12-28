@@ -96,7 +96,7 @@ func withEngine(t *testing.T, name string) *searching {
 		laraveltest.Env(map[string]string{"SEARCH_ENGINE": name}),
 		laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
 			options.SearchEngines = map[string]search.Engine{name: s.engine}
-			options.Searchable = []any{shelf{}, handle{}, device{}}
+			options.Searchable = []any{shelf{}, handle{}, device{}, tagged{}}
 			options.Errors = web.Errors{Report: func(_ context.Context, err error) {
 				s.mu.Lock()
 				defer s.mu.Unlock()
