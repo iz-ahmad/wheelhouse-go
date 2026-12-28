@@ -2,7 +2,7 @@ import { LoaderCircleIcon } from 'lucide-react'
 import { type FocusEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import type { FormField, RecordDetail } from '../api/queries'
-import { Control } from '../form/Field'
+import { Control, helpOf } from '../form/Field'
 import type { Option } from '../form/fields/BelongsTo'
 import { inWords } from '../form/ReadValue'
 import { inputNames, sameValue, type Values } from '../form/state'
@@ -20,6 +20,8 @@ export interface CellEditorProps {
   locale: string
   /** What the input is called. */
   label: string
+  /** What a notice calls it, where the label doesn't say whose it is. */
+  what?: string
   /** With what the server answered, or nothing when there was nothing to send. */
   onClose: (result: Result | undefined) => void
   /** Saved only when asked to, with buttons that ask. A list's cell saves on leaving. */
@@ -38,7 +40,7 @@ const inputsOf = (values: RecordDetail['values'], names: string[]): Values =>
   Object.fromEntries(names.map((name) => [name, values[name]?.value ?? null]))
 
 /** Takes the focus as it opens, which only the reader does. */
-export default function CellEditor({ slug, field, record, locale, label, onClose, explicit = false, ref }: CellEditorProps) {
+export default function CellEditor({ slug, field, record, locale, label, what = label, onClose, explicit = false, ref }: CellEditorProps) {
   const id = useId()
   const names = inputNames(field)
   const [seen] = useState(() => inputsOf(record.values, names))
@@ -99,7 +101,7 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
 
   const tell = (result: Refusal) => {
     const message = result.kind === 'moved' ? m('movedNow', { value: inWords(field, result.values, locale) }) : result.message
-    notice(m('editNotSaved', { what: label, message }), { asks: true })
+    notice(m('editNotSaved', { what, message }), { asks: true })
   }
   useImperativeHandle(ref, () => ({ finish: () => send(values, seen) }))
   // The row or the page can go while the refusal shows, which takes it along.
@@ -145,6 +147,8 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
   const keys = (event: KeyboardEvent) => {
     // A picker's list is elsewhere on the page, and its keys are its own.
     if (!box.current?.contains(event.target as Node)) return
+    // A select's open picker is inside the editor, and Escape closes only that. A list's cell has nothing typed to lose.
+    if (explicit && event.key === 'Escape' && event.target instanceof HTMLOptionElement) return
     // In a long text Enter starts a line, and saving takes Control or Command.
     const control =
       event.target instanceof HTMLInputElement ||
@@ -175,6 +179,8 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
   const theirs = answer?.kind === 'moved' ? inputsOf(answer.values, names) : undefined
   const told = answer?.kind === 'moved' ? inWords(field, answer.values, locale) : undefined
   const wrong = answer?.kind === 'invalid' && !answer.elsewhere ? [answer.message] : undefined
+  // A list's header says what its column is, and it edits no time.
+  const help = explicit ? helpOf(field) : ''
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the keys and the focus are the input's inside
@@ -200,7 +206,7 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
           values={values}
           label={label}
           readOnly={busy}
-          describedBy={answer ? `${id}-answer` : undefined}
+          describedBy={[help && `${id}-help`, answer && `${id}-answer`].filter(Boolean).join(' ') || undefined}
           errorOf={(name) => (name === field.name ? wrong : undefined)}
           onChange={change}
           onLeave={() => {}}
@@ -218,6 +224,11 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
           </span>
         )}
       </div>
+      {help && (
+        <p id={`${id}-help`} className="text-[0.8125rem] text-muted wrap-anywhere">
+          {help}
+        </p>
+      )}
       {explicit && answer?.kind !== 'moved' && (
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" aria-disabled={busy || undefined} onClick={() => void send(values, seen)}>
@@ -252,7 +263,8 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
                     close(answer)
                   }}
                 >
-                  {m('keepThat', { value: told })}
+                  {/* A button doesn't wrap, and the whole value is written above it. */}
+                  {told.length > 40 ? m('useTheirs') : m('keepThat', { value: told })}
                 </Button>
               </div>
             </>
