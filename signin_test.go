@@ -23,6 +23,7 @@ import (
 	"go.laravel.com/middleware"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
+	"go.laravel.com/validation"
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
@@ -949,13 +950,43 @@ func TestKeepMeSignedInWaitsForTheCode(t *testing.T) {
 	answer(client, user.TwoFactor.Value.CurrentCode(client.Context())).AssertCookiePresent("remember_web")
 }
 
+// refusing is an application's user provider that turns a login away in its
+// own words.
+type refusing struct{ auth.ModelUsers[testapp.User] }
+
+func (refusing) FindForLogin(context.Context, string) (*testapp.User, error) {
+	return nil, &web.InputError{Fields: validation.Errors{{Field: "email", Messages: []string{"Your account needs attention."}}}}
+}
+
+func TestAnApplicationsOwnRefusalIsNotAWrongPassword(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Users = []laravel.UserProvider{laravel.Users[testapp.User](refusing{})}
+	}))
+	client.Get("/admin/login")
+	events := eventtest.New(client)
+
+	enter(client, "ana@example.com", password).AssertRedirect("/admin/login").AssertGuest()
+
+	client.Get("/admin/login").AssertDontSee("These credentials do not match our records.")
+	if got := events.Dispatched[auth.LoginFailed[testapp.User]](); len(got) != 0 {
+		t.Errorf("got %d failures", len(got))
+	}
+}
+
 func TestTheFrameworksLimitReadsLikeOurs(t *testing.T) {
 	t.Parallel()
 
 	elsewhere := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
 		options.Routes.Web = func(route *routing.Router, _ *config.Config) {
 			route.Middleware(auth.Session[testapp.User]{}).Post("/host/check", func(r *web.Request) *web.Response {
-				if _, err := auth.Validate[testapp.User](r, "ana@example.com", "wrong"); err != nil {
+				_, err := auth.Validate[testapp.User](r, "ana@example.com", "wrong")
+				// Later releases answer a wrong password with an input error. The
+				// limit's own answer holds one too, inside a *web.Error.
+				_, limited := errors.AsType[*web.Error](err)
+				_, wrong := errors.AsType[*web.InputError](err)
+				if err != nil && (limited || !wrong) {
 					return web.Fail(err)
 				}
 

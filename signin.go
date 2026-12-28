@@ -144,8 +144,11 @@ func (p *Panel[U]) signIn(r *web.Request) *web.Response {
 		if limited, ok := errors.AsType[*web.Error](err); ok && limited.Status == http.StatusTooManyRequests {
 			return p.again(&web.InputError{Fields: validation.Errors{{Field: "login", Messages: []string{limited.Message}}}}, form.Login)
 		}
-
-		return web.Fail(err)
+		// Laravel Go's next release answers a wrong password with an input error
+		// that wraps its cause. Any other error isn't about the password.
+		if invalid, ok := errors.AsType[*web.InputError](err); !ok || errors.Unwrap(invalid) == nil {
+			return web.Fail(err)
+		}
 	}
 	if user == nil {
 		announce(r, auth.LoginFailed[U]{Login: login})
