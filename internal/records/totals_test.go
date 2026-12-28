@@ -99,11 +99,16 @@ func TestTotalsAreOfTheListsRows(t *testing.T) {
 		return q.(*model.Builder[testapp.Product]).Join("products as twin", "status", "=", "twin.status").Distinct()
 	}
 
+	grouped := func(q any) any {
+		return q.(*model.Builder[testapp.Product]).Join("products as twin", "status", "=", "twin.status").GroupBy("products.id")
+	}
+
 	for what, q := range map[string]records.Query{
 		"everything": {Scope: records.Everything},
 		"an OrWhere": {Scope: orScope},
 		"a union":    {Scope: union},
 		"a distinct": {Scope: twins},
+		"a group by": {Scope: grouped},
 		"a tab":      {Scope: orScope, Narrow: apples},
 		"a filter":   {Scope: records.Everything, Matches: []records.Match{{Column: "stock", From: int64(2), To: int64(5)}}},
 		"a search":   {Scope: records.Everything, Search: "ap", SearchIn: []string{"name"}},
