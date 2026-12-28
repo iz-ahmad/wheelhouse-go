@@ -497,11 +497,31 @@ test('the delete question fades out before the list replaces it', async ({ page,
   const question = page.getByRole('alertdialog')
   await expect.poll(started(page, 'alertdialog opacity')).toBe(1)
 
-  await question.getByRole('button', { name: 'Delete' }).click()
+  await question.getByRole('button', { name: 'Move to trash' }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
-  await expect(page.getByText('Product deleted.')).toBeVisible()
+  await expect(page.getByText(/ is in the trash\.$/)).toBeVisible()
   expect(await started(page, 'alertdialog opacity')()).toBe(2)
+})
+
+test('the question to delete for good fades out before the list replaces it', async ({ page, ownServer }) => {
+  await openProduct(page, ownServer)
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Products' }).getByRole('link', { name: 'Trash' }).click()
+  await page.getByRole('table').getByRole('link').first().click()
+  await page.getByRole('main').getByRole('button', { name: 'Delete for good' }).click()
+  const question = page.getByRole('alertdialog')
+  await expect(question).toBeVisible()
+  await settled(page)
+  const times = () => started(page, 'alertdialog opacity')()
+  const before = await times()
+
+  await question.getByRole('button', { name: 'Delete for good' }).click()
+
+  await expect(page.getByText(/ is deleted for good\.$/)).toBeVisible()
+  expect(await times()).toBe(before + 1)
 })
 
 test('the open list of a select moves in and out', async ({ page, browserName }) => {
