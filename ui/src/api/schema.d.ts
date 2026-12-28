@@ -314,6 +314,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/trash/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a record in the trash. */
+        get: operations["trashed"];
+        put?: never;
+        post?: never;
+        /** Delete a record in the trash for good. */
+        delete: operations["forceDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resources/{resource}/trash/{key}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a record out of the trash. */
+        post: operations["restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/views": {
         parameters: {
             query?: never;
@@ -631,11 +666,16 @@ export interface components {
             /** @description The actions the user may run on it now. */
             actions: string[];
             can_delete: boolean;
+            can_force_delete: boolean;
+            /** @description Whether it may be taken out of the trash, or put back there after deleting. */
+            can_restore: boolean;
             can_update: boolean;
             /** @description What the detail page shows, by column; left out without one. */
             cells?: {
                 [key: string]: components["schemas"]["ApiCell"];
             };
+            /** @description When it was moved to the trash; left out for a live record. */
+            deleted_at?: null | string;
             key: string;
             title: string;
             /** @description By input name. */
@@ -669,6 +709,10 @@ export interface components {
             can_create: boolean;
             /** @description Whether records may be deleted; the record says which. */
             can_delete: boolean;
+            /** @description Whether records in the trash may be deleted for good. */
+            can_force_delete: boolean;
+            /** @description Whether records may be restored; the record says which. */
+            can_restore: boolean;
             /** @description Whether a title may link to its record. */
             can_view: boolean;
             columns: components["schemas"]["ApiColumn"][];
@@ -688,6 +732,8 @@ export interface components {
             sort: string;
             /** @description A list opens on the first. */
             tabs: components["schemas"]["ApiTab"][];
+            /** @description Whether deleting moves a record to the trash, the last tab. */
+            trash: boolean;
         };
         ApiSearchGroup: {
             hits: components["schemas"]["ApiSearchHit"][];
@@ -2046,6 +2092,176 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiTotals"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    trashed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A record's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiRecordDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    forceDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A record's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A record's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {
