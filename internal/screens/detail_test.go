@@ -234,6 +234,28 @@ func TestADetailShowsARecord(t *testing.T) {
 	}
 }
 
+// A list cuts long text. The page it is read on shows all of it.
+func TestADetailShowsALongTextWhole(t *testing.T) {
+	t.Parallel()
+
+	r := shown{products: allOfProduct(), page: page(
+		column.Text("name").Display(func(_ context.Context, v any) string { return fmt.Sprintf("%v", v) }),
+		column.Text("description"),
+	).page}
+	w := serveWrites(t, []resource.Resource{r, resource.Of[testapp.Category]()})
+
+	long := strings.Repeat("é", 900)
+	product := kept(strings.Repeat("n", 400))
+	product.Description = &long
+	key := stored(t, w.form, product)
+
+	got := cellsOf(w.record(t, key).Cells)
+	want := []string{"description=" + long, "name=" + strings.Repeat("n", 400)}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %d cells of %d and %d bytes", len(got), len(got[0]), len(got[len(got)-1]))
+	}
+}
+
 func TestADetailNeverShowsASecret(t *testing.T) {
 	t.Parallel()
 
