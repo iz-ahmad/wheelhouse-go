@@ -104,12 +104,6 @@ func TestTotalsAreWrittenAsTheColumnShowsThem(t *testing.T) {
 		"stock avg 0.80", "stock max 2", "stock sum 4",
 		"weight avg 1.33",
 	}
-	for i, line := range got {
-		// PostgreSQL and MySQL keep the column's three places.
-		if line == "weight avg 1.333" {
-			got[i] = "weight avg 1.33"
-		}
-	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
 	}
@@ -242,5 +236,23 @@ func TestATotalSaysHowItIsWritten(t *testing.T) {
 	want := map[string]string{"price sum": "money", "price count": "number", "weight max": "decimal", "stock avg": "number"}
 	if !maps.Equal(got, want) {
 		t.Errorf("got %v", got)
+	}
+}
+
+// PostgreSQL and MySQL answer with a decimal column's own places, zeros and
+// all, and SQLite without them: an average is rounded alike.
+func TestAnAverageOfDecimalsKeepsThePlacesItsSumNeeds(t *testing.T) {
+	t.Parallel()
+
+	for weights, want := range map[string]string{"1 1 2": "1.33", "1.125 1 2": "1.375", "0.5 0.5": "0.50"} {
+		a := start(t)
+		for i, weight := range strings.Fields(weights) {
+			create(t, a, weighed("p"+strconv.Itoa(i), 0, 1, "EUR", weight))
+		}
+		s := screen(t, totalledProducts{columns: []column.Column{column.Decimal("weight").Avg()}})
+
+		if got := lines(t, a, s, screens.Request{}); !slices.Equal(got, []string{"weight avg " + want}) {
+			t.Errorf("%s: got %q", weights, got)
+		}
 	}
 }
