@@ -1,6 +1,8 @@
 package screens_test
 
 import (
+	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -209,5 +211,36 @@ func TestATotalThatCannotBeStopsTheStart(t *testing.T) {
 		if got := startupProblems(r, true); !strings.Contains(got, want) {
 			t.Errorf("got %q, want %q", got, want)
 		}
+	}
+}
+
+// A column with Display is told to the interface as text, so a total says for
+// itself how its value is written.
+func TestATotalSaysHowItIsWritten(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	create(t, a, weighed("a", 2, 100, "EUR", "1.5"))
+	shown := func(context.Context, any) string { return "shown" }
+	s := screen(t, totalledProducts{columns: []column.Column{
+		column.Money("price").Display(shown).Sum().Count(),
+		column.Decimal("weight").Max(),
+		column.Number("stock").Display(shown).Avg(),
+	}})
+
+	totals, _, err := s.Totals(a.ctx, screens.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]string{}
+	for name, list := range totals {
+		for _, total := range list {
+			got[name+" "+total.Of] = string(total.Kind)
+		}
+	}
+	want := map[string]string{"price sum": "money", "price count": "number", "weight max": "decimal", "stock avg": "number"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v", got)
 	}
 }
