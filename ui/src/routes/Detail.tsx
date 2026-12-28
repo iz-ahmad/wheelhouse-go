@@ -53,17 +53,20 @@ export default function DetailPage({ slug, recordKey, items, locale }: Props) {
   const status = failure instanceof ApiError ? failure.status : 0
   const label = items.find((item) => item.slug === slug)?.label ?? slug
   const loaded = record.data && detail.data && form.data ? record.data.title : undefined
-  // An action still at work keeps a vanished record's page up.
-  const gone = status === 404 && !actions.busy
-  const title = gone ? undefined : status === 403 ? m('denied', { name: label }) : loaded
+  // An open editor holds what was typed, so the page stays under it, and saving says what is wrong.
+  const held = editing !== undefined
+  // An action still at work keeps a vanished record's page up too.
+  const gone = status === 404 && !actions.busy && !held
+  const denied = status === 403 && !held
+  const title = gone ? undefined : denied ? m('denied', { name: label }) : loaded
   const heading = useHeading(title)
-  useCrumb(status === 403 ? undefined : title)
+  useCrumb(denied ? undefined : title)
 
   if (gone) {
     return <NotFound />
   }
   // What is on screen outlasts a server that can't answer for a while.
-  if (status === 403 || !record.data || !detail.data || !form.data) {
+  if (denied || !record.data || !detail.data || !form.data) {
     return (
       <Unshown
         status={status}
@@ -102,7 +105,11 @@ export default function DetailPage({ slug, recordKey, items, locale }: Props) {
         onEdit={mayChange && field && used.has(field.name) ? () => void edit(name) : undefined}
         editor={
           editing === name && field && Editor
-            ? { Editor, props: { slug, field, record: record.data, locale, label: column.label }, handle: editor }
+            ? {
+                Editor,
+                props: { slug, field, record: record.data, locale, label: column.label, what: m('editorFor', { column: column.label, name: record.data.title }) },
+                handle: editor,
+              }
             : undefined
         }
         onClose={(result) => {
