@@ -62,6 +62,7 @@ func Examine(ctx context.Context, s Subject) []Finding {
 			out = append(out, Finding{Level: Warning, Where: screen.Slug, What: "records can't be created: " + why})
 		}
 	}
+	out = append(out, trashedUsers(s)...)
 	if s.App.App.Env == config.Production {
 		out = append(out, production(s.App)...)
 	}
@@ -89,6 +90,22 @@ func panel(s Subject) []Finding {
 	}
 
 	return out
+}
+
+// The panel hides a user it moved to the trash, but the application's own
+// provider decides who signs in.
+func trashedUsers(s Subject) []Finding {
+	for _, screen := range s.Screens {
+		if screen.Trash && s.User != nil && screen.Model.Type == s.User.Type {
+			return []Finding{{
+				Level: Warning, Where: screen.Model.Table,
+				What: "deleting a user here moves it to the trash, but it can still sign in unless your user provider refuses it.",
+				Fix:  `Leave out rows with deleted_at in the provider. See "Users in the trash" in docs/sign-in.md.`,
+			}}
+		}
+	}
+
+	return nil
 }
 
 // unchecked reports whether an exception covers one of the panel's writes.
