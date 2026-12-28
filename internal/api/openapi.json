@@ -342,6 +342,25 @@
         ],
         "type": "object"
       },
+      "ApiFieldConflict": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApiFormValue"
+            },
+            "description": "What the field's inputs have now.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "message",
+          "values"
+        ],
+        "type": "object"
+      },
       "ApiFieldEdit": {
         "properties": {
           "field": {
@@ -2507,7 +2526,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiConflict"
+                  "$ref": "#/components/schemas/ApiFieldConflict"
                 }
               }
             },
