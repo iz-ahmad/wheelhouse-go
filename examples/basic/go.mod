@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/iz-ahmad/wheelhouse-go v0.0.0
-	go.laravel.com v0.6.0
+	go.laravel.com v0.7.0
 )
 
 require (

@@ -2,7 +2,7 @@ module github.com/iz-ahmad/wheelhouse-go
 
 go 1.27
 
-require go.laravel.com v0.6.0
+require go.laravel.com v0.7.0
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect

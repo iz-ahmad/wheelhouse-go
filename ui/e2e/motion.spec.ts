@@ -340,6 +340,8 @@ const openServer = () => process.env.E2E_OPEN_URL as string
 async function movesInAndOut(page: Page, what: string, popup: Locator, close: () => Promise<void>) {
   await expect(popup).toBeVisible()
   await expect.poll(started(page, what)).toBe(1)
+  // Closed before the way in has advanced, there is nothing to move out.
+  await settled(page)
   await close()
   await expect(popup).toHaveCount(0)
   expect(await started(page, what)()).toBe(2)
