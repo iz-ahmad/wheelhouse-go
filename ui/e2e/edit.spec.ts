@@ -33,7 +33,12 @@ const stock = async (page: Page, server: string) => (await values(page, server))
 /** Chooses as a person would, from the open list where the browser draws one. */
 async function choose(page: Page, column: string, label: string, value: string) {
   const option = page.getByRole('option', { name: label, exact: true })
-  await (await option.isVisible() ? option.click() : choice(page, column).selectOption(value))
+  // A browser that draws the list opens it just after the select appears.
+  const opened = await option.waitFor({ timeout: 2000 }).then(
+    () => true,
+    () => false,
+  )
+  await (opened ? option.click() : choice(page, column).selectOption(value))
 }
 
 /** The values that were sent, one for each save. */
@@ -319,6 +324,7 @@ test('a session that ends during an edit loses nothing', async ({ page, ownServe
 test('only the keyboard', async ({ page, ownServer }) => {
   await open(page, ownServer)
   await cell(page, 'Stock', '39').focus()
+  await shot(page, 'edit', 'pencil')
 
   await page.keyboard.press('Enter')
   await expect(input(page, 'Stock')).toBeFocused()
@@ -375,6 +381,7 @@ test('a save refused after moving on is still said', async ({ page, ownServer, p
   answer()
 
   await expect(page.getByText('Stock for Jute rug wasn’t saved: Too low.')).toBeVisible()
+  await shot(page, 'edit', 'not_saved')
 })
 
 test('a save whose answer is lost shows what the server has', async ({ page, ownServer, problems }) => {
@@ -409,6 +416,7 @@ test('a field this record doesn’t use offers no editing', async ({ page, ownSe
 
   await expect(cell(page, 'Stock', '39')).toBeDisabled()
   await expect(page.getByText('This field isn’t used for this record.')).toBeVisible()
+  await shot(page, 'edit', 'unused_field')
   await expect(input(page, 'Stock')).toHaveCount(0)
 })
 
@@ -446,6 +454,7 @@ test('a toggle that can be left unset is chosen from three', async ({ page, ownS
 
   const select = page.getByRole('combobox', { name: 'Active for Oakworks' })
   await expect(select.locator('option')).toHaveText(['Not set', 'Yes', 'No'])
+  await shot(page, 'edit', 'unset_toggle')
   await expect(active(page)).toHaveCount(0)
   await select.selectOption('false')
 
@@ -461,9 +470,54 @@ test('a switch that needs another field leads to the form', async ({ page, ownSe
   )
 
   await active(page).click()
+  await expect(page.getByRole('link', { name: 'Open the form' })).toBeVisible()
+  await shot(page, 'edit', 'switch_form')
   await page.getByRole('link', { name: 'Open the form' }).click()
 
   await expect(page).toHaveURL(/\/admin\/suppliers\/1$/)
+})
+
+test('Escape before the editor is there leaves the cell as it was', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**' + record, async (route) => {
+    await held
+    await route.continue()
+  })
+  await cell(page, 'Stock', '39').focus()
+  await page.keyboard.press('Enter')
+
+  await page.keyboard.press('Escape')
+  const answered = page.waitForResponse((response) => response.url().endsWith(record))
+  release()
+  await answered
+
+  await expect(cell(page, 'Stock', '39')).not.toHaveAttribute('aria-busy')
+  await expect(cell(page, 'Stock', '39')).toBeFocused()
+  await expect(input(page, 'Stock')).toHaveCount(0)
+})
+
+test('pencils make a list no wider where a pointer can hover', async ({ page, ownServer, isMobile }) => {
+  test.skip(isMobile, 'a finger needs the pencil drawn in a place of its own')
+  // Narrow enough that every column is as tight as it gets.
+  await page.setViewportSize({ width: 900, height: 800 })
+  await open(page, ownServer, '/products')
+  const width = () => page.getByRole('table').evaluate((table) => table.scrollWidth)
+  await expect(cell(page, 'Stock', '39')).toBeVisible()
+  const editable = await width()
+  await page.route('**/api/v1/resources/products', async (route) => {
+    const response = await route.fetch()
+    const resource = await response.json()
+    const columns = resource.columns.map((column: { edits: string }) => ({ ...column, edits: '' }))
+    await route.fulfill({ response, json: { ...resource, columns } })
+  })
+
+  await page.reload()
+
+  await expect(page.getByRole('link', { name: 'Jute rug', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0)
+  expect(await width()).toBe(editable)
 })
 
 test('an editor in the last column of a phone stays inside the scroll area', async ({ page, ownServer }) => {
