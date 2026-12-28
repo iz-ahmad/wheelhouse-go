@@ -28,6 +28,9 @@ type Screen struct {
 	Slug, Label, Icon, Group string
 	Count, SkipTotal         bool
 	NoBulkDelete             bool
+	// Trash says deleting moves a record to the trash. Source leaves out what
+	// is there.
+	Trash bool
 	// Sort is a column's name, with "-" in front for descending.
 	Sort    string
 	Columns []Column
