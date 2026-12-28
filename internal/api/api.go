@@ -31,6 +31,10 @@ type NavigationItem struct {
 	Icon  string `json:"icon" required:"true"`
 	Group string `json:"group" required:"true" description:"The menu's heading, or empty."`
 	Count bool   `json:"count" required:"true" description:"Whether to show how many records there are."`
+
+	Singular  string   `json:"singular" required:"true" description:"What one record is called."`
+	CanCreate bool     `json:"can_create" required:"true"`
+	Actions   []Action `json:"actions" required:"true" nullable:"false" description:"The page actions the user may run."`
 }
 
 type Preferences struct {
@@ -54,6 +58,10 @@ type Resource struct {
 	Columns    []Column `json:"columns" required:"true" nullable:"false"`
 	Filters    []Filter `json:"filters" required:"true" nullable:"false" description:"Those the user may use."`
 	Tabs       []Tab    `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
+
+	Actions     []Action `json:"actions" required:"true" nullable:"false" description:"What may be done to a record; the record says which apply."`
+	PageActions []Action `json:"page_actions" required:"true" nullable:"false" description:"Those the user may run, on no record."`
+	BulkDelete  bool     `json:"bulk_delete" required:"true" description:"Whether a selection may be deleted."`
 }
 
 type Filter struct {
@@ -194,6 +202,7 @@ type RecordDetail struct {
 	Values    map[string]FormValue `json:"values" required:"true" nullable:"false" description:"By input name."`
 	CanUpdate bool                 `json:"can_update" required:"true"`
 	CanDelete bool                 `json:"can_delete" required:"true"`
+	Actions   []string             `json:"actions" required:"true" nullable:"false" description:"The actions the user may run on it now."`
 }
 
 type FormValue struct {
@@ -277,6 +286,81 @@ type SearchResults struct {
 	Missing []string      `json:"missing" required:"true" nullable:"false" description:"The resources that couldn't be searched."`
 }
 
+// Action is something a resource can do beyond reading and writing records.
+type Action struct {
+	Name    string `json:"name" required:"true"`
+	Label   string `json:"label" required:"true"`
+	Icon    string `json:"icon" required:"true"`
+	Confirm string `json:"confirm" required:"true" description:"What to ask before it runs, or empty."`
+	Danger  bool   `json:"danger" required:"true"`
+	Form    bool   `json:"form" required:"true" description:"Whether it asks for inputs."`
+	Bulk    bool   `json:"bulk" required:"true" description:"Whether it runs on a selection."`
+}
+
+type ActionResult struct {
+	Message string `json:"message" required:"true"`
+	To      string `json:"to" required:"true" description:"A page of the panel, such as products/12, a path on this site, or empty."`
+}
+
+// Selection names the records to act on: _keys or _matching, never both. An
+// action's inputs sit beside them.
+type Selection struct {
+	Keys     []string  `json:"_keys,omitempty" maxItems:"100"`
+	Matching *Matching `json:"_matching,omitempty"`
+}
+
+// Matching is every record a list shows.
+type Matching struct {
+	Tab    string   `json:"tab,omitempty"`
+	Search string   `json:"search,omitempty" maxLength:"100"`
+	Filter []string `json:"filter,omitempty" maxItems:"100"`
+	Count  int      `json:"count" required:"true" maximum:"10000" description:"How many there were when the person confirmed."`
+	Left   int      `json:"left" required:"true" description:"How many of them are still to do."`
+	After  string   `json:"after,omitempty" maxLength:"255" description:"The next of the last answer."`
+}
+
+type BulkResult struct {
+	Done          int           `json:"done" required:"true"`
+	NotApplicable int           `json:"not_applicable" required:"true"`
+	Gone          int           `json:"gone" required:"true"`
+	Failures      []BulkFailure `json:"failures" required:"true" nullable:"false"`
+	Handled       int           `json:"handled" required:"true" description:"How many records this part dealt with."`
+	Rest          []string      `json:"rest" required:"true" nullable:"false" description:"Keys sent and not reached in time."`
+	Next          string        `json:"next" required:"true" description:"Send as after to go on with all that match, or empty."`
+	Stopped       bool          `json:"stopped" required:"true" description:"An unexpected error ended the run."`
+}
+
+type BulkFailure struct {
+	Key     string `json:"key" required:"true"`
+	Title   string `json:"title" required:"true" description:"Empty for a record the user may not view."`
+	Message string `json:"message" required:"true"`
+}
+
+// Recounted is the answer to a run over all that match when their number is
+// no longer the one confirmed.
+type Recounted struct {
+	Message string `json:"message" required:"true"`
+	Count   int    `json:"count" required:"true"`
+}
+
+type ActionRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Action   string `path:"action" required:"true" description:"An action's name."`
+}
+
+type RecordActionRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Key      string `path:"key" required:"true" description:"A record's key."`
+	Action   string `path:"action" required:"true" description:"An action's name."`
+}
+
+type ActionOptionsRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Action   string `path:"action" required:"true" description:"An action's name."`
+	Field    string `path:"field" required:"true" description:"A relationship field's name."`
+	Search   string `query:"search" maxLength:"100"`
+}
+
 // ErrorBody has the framework's error shape.
 type ErrorBody struct {
 	Message string              `json:"message" required:"true"`
@@ -319,6 +403,11 @@ func Operations() []Operation {
 		{Method: http.MethodPut, Path: "/resources/{resource}/records/{key}", ID: "update", Summary: "Save a record.", Request: KeyRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid}},
 		{Method: http.MethodDelete, Path: "/resources/{resource}/records/{key}", ID: "delete", Summary: "Delete a record.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/options/{field}", ID: "options", Summary: "Search the records a relationship may point at.", Request: OptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/actions/{action}/form", ID: "actionForm", Summary: "Describe what an action asks for.", Request: ActionRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/actions/{action}/options/{field}", ID: "actionOptions", Summary: "Search the records an action's field may point at.", Request: ActionOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/records/{key}/actions/{action}", ID: "runAction", Summary: "Run an action on a record.", Request: RecordActionRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: ActionResult{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}", ID: "startAction", Summary: "Run a page action.", Request: ActionRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: ActionResult{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}/selection", ID: "runSelection", Summary: "Run an action, or delete, on many records.", Request: ActionRequest{}, Body: Selection{}, Status: ok, Response: BulkResult{}, Errors: []int{missing, stale, invalid, http.StatusServiceUnavailable}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/tabs", ID: "tabCounts", Summary: "Count the records of each tab.", Request: ResourceRequest{}, Status: ok, Response: TabCounts{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/filters/{filter}/options", ID: "filterOptions", Summary: "Search the records a filter may narrow by.", Request: FilterOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/views", ID: "views", Summary: "Read the user's saved views and column choices.", Request: ResourceRequest{}, Status: ok, Response: Views{}, Errors: []int{missing}},

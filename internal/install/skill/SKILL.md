@@ -14,6 +14,7 @@ ls "$(go list -m -f '{{.Dir}}' github.com/iz-ahmad/wheelhouse-go)/docs"
 | For | Read |
 | --- | --- |
 | Lists, columns, filters, tabs, forms, fields, layouts, policies, brand and translation | `resources.md` |
+| Actions, on one record, on many and on none | `actions.md` |
 | Who may open the panel, and signing in | `sign-in.md` |
 | `wheelhouse:make-user`, `wheelhouse:make-resource`, `wheelhouse:doctor` | `commands.md` |
 | What the installer changed, and doing it by hand | `installation.md` |
@@ -48,6 +49,8 @@ func (Posts) Policy() policy.Policy {
 
 A list searches its `Searchable` columns in the database. `Meta.EngineSearch` uses Meilisearch or Typesense instead, and needs `search:"text"` tags and the model in `Searchable`. `Ctrl+K` searches every resource that has a `Searchable` column; `Meta.NoGlobalSearch` leaves one out.
 
+`Actions` adds what people do besides editing: `action.Each` on a record and `action.Page` on none, each with `Can` where the resource has a policy. A function's own `model.Query` isn't scoped.
+
 A list filters by its main columns without any code. `Filters` chooses the filters instead, and `Tabs` splits the list.
 
 ## Rules
@@ -55,6 +58,7 @@ A list filters by its main columns without any code. `Filters` chooses the filte
 - The panel is closed until `Config.CanAccess` allows someone. Don't widen it to make an error go away.
 - `Config.AllowAll` lets everyone who may open the panel do everything with a resource that has no policy. Write a policy for each resource before anyone but admins gets in.
 - An ability left nil refuses everyone.
+- In an action, use the `ctx` it is given, and hold mail and HTTP calls with `db.AfterCommit`.
 - A tab, a filter or a hidden column is not a permission. Keep records from people with `Scope`, and leave a column they mustn't see out of `Table`.
 - Columns, fields and relationships are named by strings and checked at startup. Fix what the startup error names.
 - Never show a password, token or other secret. Tag such a field `json:"-"`.

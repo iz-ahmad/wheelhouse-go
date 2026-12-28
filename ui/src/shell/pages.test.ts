@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { NavigationItem } from '../api/queries'
 import { inMenuOrder, matchingPages } from './pages'
 
-const page = (label: string, group = ''): NavigationItem => ({ slug: label.toLowerCase(), label, group, icon: 'table', count: false })
+const page = (label: string, group = ''): NavigationItem => ({
+  slug: label.toLowerCase(),
+  label,
+  singular: label,
+  group,
+  icon: 'table',
+  count: false,
+  can_create: false,
+  actions: [],
+})
 const labels = (items: NavigationItem[]) => items.map((item) => item.label)
 const items = [page('Products', 'Shop'), page('Categories'), page('Cafés', 'Places'), page('Customers', 'People'), page('Orders', 'Shop')]
 

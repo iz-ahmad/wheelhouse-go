@@ -6,7 +6,8 @@
 //	cfg.Resources = []resource.Resource{resource.Of[models.Post]()}
 //
 // To change what the panel derives from the model, embed [Base] and write any
-// of Meta, Table and Policy:
+// of Meta, Table, Form, Filters, Tabs and Policy, and Actions for what else can
+// be done with the records:
 //
 //	type Posts struct{ resource.Base[models.Post] }
 //
@@ -39,6 +40,8 @@ type Meta struct {
 	Count bool
 	// SkipTotal lists pages without counting, for very large tables.
 	SkipTotal bool
+	// NoBulkDelete leaves deleting to one record at a time.
+	NoBulkDelete bool
 	// NoDrafts keeps what is typed into this resource's forms out of the
 	// browser's storage.
 	NoDrafts bool

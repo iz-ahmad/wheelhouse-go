@@ -18,19 +18,23 @@ func (p *Panel[U]) form(r *web.Request) *web.Response {
 		return refused
 	}
 
+	return web.JSON(described(r, s, s.Form, !s.NoDrafts))
+}
+
+func described(r *web.Request, s *screens.Screen, form *screens.Form, drafts bool) api.Form {
 	out := api.Form{
-		Singular: translated(r, s.Singular), Drafts: !s.NoDrafts,
+		Singular: translated(r, s.Singular), Drafts: drafts,
 		Fields: []api.FormField{}, Layout: api.FormNode{Kind: "stack"},
 	}
-	if s.Form == nil {
-		return web.JSON(out)
+	if form == nil {
+		return out
 	}
-	for _, f := range s.Form.Fields {
+	for _, f := range form.Fields {
 		out.Fields = append(out.Fields, formField(r, f))
 	}
-	out.Layout = formNode(r, s.Form.Root)
+	out.Layout = formNode(r, form.Root)
 
-	return web.JSON(out)
+	return out
 }
 
 func formField(r *web.Request, f screens.Field) api.FormField {
@@ -155,7 +159,7 @@ func picked(options []screens.Option, more bool) *web.Response {
 func detail(record screens.Record) api.RecordDetail {
 	out := api.RecordDetail{
 		Key: record.Key, Title: record.Title, Version: record.Version, Values: map[string]api.FormValue{},
-		CanUpdate: record.MayUpdate, CanDelete: record.MayDelete,
+		CanUpdate: record.MayUpdate, CanDelete: record.MayDelete, Actions: append([]string{}, record.Actions...),
 	}
 	for name, v := range record.Values {
 		out.Values[name] = api.FormValue{Value: v.Value, Label: v.Label, Hidden: v.Hidden}

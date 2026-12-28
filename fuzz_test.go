@@ -7,12 +7,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/model"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/action"
 	"github.com/iz-ahmad/wheelhouse-go/filter"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -143,4 +145,80 @@ func FuzzListParameters(f *testing.F) {
 			}
 		}
 	})
+}
+
+// FuzzSelection sends what a run over every match is asked with.
+func FuzzSelection(f *testing.F) {
+	now := &current{TB: f}
+	var seen []string
+	var mu sync.Mutex
+	client := testapp.New(now, wheelhouse.New(func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.Resources = []resource.Resource{fuzzedActions{seen: func(key string) {
+			mu.Lock()
+			defer mu.Unlock()
+			seen = append(seen, key)
+		}}, teamCategories{}}
+	}))
+	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
+	if err := model.Create(client.Context(), &user); err != nil {
+		f.Fatal(err)
+	}
+	var visible []string
+	for _, stock := range []int64{1, 50, 100, 500} {
+		product := goods("p")
+		product.Stock, product.Active = stock, true
+		if err := model.Create(client.Context(), product); err != nil {
+			f.Fatal(err)
+		}
+		if stock < 100 {
+			visible = append(visible, strconv.FormatInt(product.ID, 10))
+		}
+	}
+	client = client.ActingAs(&user).WithHeader("Sec-Fetch-Site", "same-origin")
+
+	f.Add("", "stock:..1000", "stock:1..", "", "any", 2, 2)
+	f.Add("p%_", "active:true", "nope:1", "0", "nope", 4, 100)
+	f.Add("\x00\xff", "stock:..\x00", "status", "-1", "", -1, -1)
+	f.Add("' or 1=1 --", "stock:%27%20or%201=1..", "active:maybe", "99999999999999999999", "all", 10001, 1<<62)
+
+	f.Fuzz(func(t *testing.T, search, one, two, after, chosen string, count, left int) {
+		now.TB = t
+		mu.Lock()
+		seen = nil
+		mu.Unlock()
+		// A JSON body can't hold other bytes.
+		for _, value := range []*string{&search, &one, &two, &after, &chosen} {
+			*value = strings.ToValidUTF8(*value, "?")
+		}
+		asked := map[string]any{"search": search, "tab": chosen, "filter": []string{one, two}, "count": count, "left": left, "after": after}
+
+		res := client.PostJSON("/admin/api/v1/resources/products/actions/note/selection", map[string]any{"_matching": asked})
+
+		switch res.Status {
+		case http.StatusOK, http.StatusUnprocessableEntity, http.StatusConflict:
+		default:
+			t.Fatalf("%v answers %d: %s", asked, res.Status, res.Body)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, key := range seen {
+			if !slices.Contains(visible, key) {
+				t.Fatalf("%v ran on %s, outside the scope", asked, key)
+			}
+		}
+	})
+}
+
+type fuzzedActions struct {
+	fuzzedProducts
+	seen func(key string)
+}
+
+func (a fuzzedActions) Actions() []action.Action {
+	return []action.Action{action.Each("note", func(_ context.Context, p *testapp.Product, _ action.Input) (action.Result, error) {
+		a.seen(strconv.FormatInt(p.ID, 10))
+
+		return action.Result{}, nil
+	}).Can(func(*testapp.Product) auth.Ability[testapp.User] { return everyone() })}
 }

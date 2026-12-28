@@ -1,0 +1,175 @@
+# Actions
+
+An action is something people do with a resource's records besides editing them: publish a product, refund an order, import prices.
+
+wheelhouse-go is in development: actions run over the panel's API and from `wheelhousetest`. The panel's buttons for them aren't built yet.
+
+## Write one
+
+A resource has the actions its `Actions` method returns:
+
+```go
+func (Products) Actions() []action.Action {
+	return []action.Action{
+		action.Each("publish", publish).Can(editor).When(isDraft),
+		action.Each("restock", restock).Single().Can(editor).
+			Form(field.Number("quantity").Label("How many arrived").Required().Min(1)),
+		action.Page("mark-sold-out", markSoldOut).Danger().Can(editors).
+			Confirm("Every product with none in stock will be marked out of stock."),
+	}
+}
+
+func publish(ctx context.Context, p *models.Product, _ action.Input) (action.Result, error) {
+	return action.Result{}, model.Update(ctx, p, db.Values{"status": models.Live})
+}
+```
+
+There are two kinds:
+
+| Made with | Runs on | Offered |
+| --- | --- | --- |
+| `action.Each` | One record at a time, inside a transaction that has it locked | On the record, in its row and for a selection |
+| `action.Page` | No record | On the list |
+
+`Single` keeps an `Each` action off selections. Both kinds take `Label`, `Icon`, `Form`, `Danger`, which marks what can't be taken back, and `Confirm`, which sets the question to ask first. A name is lowercase words with dashes, and `delete` is the panel's own. A resource has at most 20 actions.
+
+Use the `ctx` your function is given for every call. It carries the user and the record's transaction.
+
+## Who may run it
+
+`Can` says who. A resource with a policy needs it on each action, or the application doesn't start. With `Config.AllowAll` and no policy, anyone who may open the panel may run an action without one.
+
+```go
+func editor(*models.Product) auth.Ability[models.User] { return editors() }
+
+func editors() auth.Ability[models.User] {
+	return func(_ context.Context, user *models.User) error { return auth.Allow(user.IsAdmin) }
+}
+```
+
+`When` says which records an action applies to:
+
+```go
+func isDraft(p *models.Product) bool { return p.Status == models.Draft }
+```
+
+For every run, the server finds the record within the policy's `Scope`, asks `View`, `Can` and `When`, and checks the input. Then it opens the transaction, locks the record and asks again before your function runs.
+
+That is what makes a second run harmless: after a double click, or two people pressing the same button, the second finds that the action no longer applies. An action without `When` can run twice.
+
+## Ask for input
+
+`Form` takes the same fields and layouts as a record's [form](resources.md#change-the-form), at most 20 fields:
+
+```go
+func restock(ctx context.Context, p *models.Product, in action.Input) (action.Result, error) {
+	arrived, err := in.Get[int64]("quantity")
+	if err != nil {
+		return action.Result{}, err
+	}
+
+	return action.Result{}, model.Update(ctx, p, db.Values{"stock": p.Stock + arrived})
+}
+```
+
+`Get` returns the field as its type, and the zero value when it was left empty. `Has` tells the two apart.
+
+| Field | `Get` with |
+| --- | --- |
+| `field.Text`, `field.Textarea`, `field.Email` | `string` |
+| `field.Number` | `int64` |
+| `field.Decimal` | `numeric.Decimal` |
+| `field.Toggle` | `bool` |
+| `field.Date` | `date.Date` |
+| `field.DateTime` | `time.Time` |
+| `field.Select` | The type of its options |
+| `field.BelongsTo` | The type of the foreign key |
+
+A `BelongsTo` names one of the model's relationships, and offers and takes only the records its policy shows. `Unique`, `ReadOnly`, `OnlyOnCreate` and `field.Money` belong to a record's form and can't be used here.
+
+To test a function by itself, make its input with `action.NewInput`.
+
+## Answer
+
+An `action.Result` says what to show and where to go:
+
+```go
+func unpublish(ctx context.Context, p *models.Product, _ action.Input) (action.Result, error) {
+	if p.Stock > 0 {
+		return action.Result{}, action.Refuse("It still has stock to sell.")
+	}
+
+	return action.Result{Message: "Back to draft.", To: "products"}, model.Update(ctx, p, db.Values{"status": models.Draft})
+}
+```
+
+- An empty `Message` says that the action is done, such as "Publish: done."
+- `To` is a page of the panel, such as `products/12`, or a path on this site, such as `/invoices/3`. Anything else is an error.
+- `action.Refuse` is an answer to the person, who reads it, translated when the application has the words.
+- What the database refuses, such as a name that is taken, is said in the panel's words.
+- An error that carries a 4xx status, as many of the framework's do, shows its message and isn't reported.
+- Any other error is reported, and the person sees nothing of it.
+
+An error of any kind rolls the record's transaction back. A page action has no transaction: open one with `db.Transaction` where its writes belong together.
+
+## Mail and other outside work
+
+A deadlock runs your function again, and an error rolls its writes back, but neither can take back a sent mail. Hold such work until the transaction commits:
+
+```go
+func announce(ctx context.Context, p *models.Product, _ action.Input) (action.Result, error) {
+	if err := model.Update(ctx, p, db.Values{"status": models.Live}); err != nil {
+		return action.Result{}, err
+	}
+
+	return action.Result{}, db.AfterCommit(ctx, func(ctx context.Context) error {
+		return mailArrival(ctx, p.ID)
+	})
+}
+```
+
+If it fails then, the change stays and the error is reported.
+
+## Selections
+
+An `Each` action without `Single` can run on many records. Each gets its own transaction and the same checks, so one that refuses doesn't stop the rest. The answer says how many were done, how many were skipped because the action didn't apply or they were gone, and which refused, with the reason. An unexpected error stops the run.
+
+The records are either picked, or all that a list matches. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It isn't offered with `Meta.SkipTotal`, or while the search service is down.
+
+A request takes at most 100 records and starts no new one after 5 seconds, and a run takes at most 10,000.
+
+Deleting a selection is built in where the policy lets people delete. `Meta.NoBulkDelete` removes it.
+
+## Your own queries aren't scoped
+
+The panel finds the record within the policy's `Scope`. What your function reads or writes itself is not scoped: `model.Query` sees every row. Narrow it yourself:
+
+```go
+func clearSoldOut(ctx context.Context, _ action.Input) (action.Result, error) {
+	_, err := model.Query[models.Category]().
+		WhereEq("team_id", teamID(ctx)).
+		WhereEq("name", "Sold out").
+		Delete(ctx)
+
+	return action.Result{}, err
+}
+```
+
+A write on a query like this one runs no model hooks or events.
+
+The panel also doesn't check that a record is still in scope after your function changed it. If moving it to another team mustn't be possible, refuse it in the function.
+
+## Test it
+
+[`wheelhousetest`](testing.md#actions) runs actions as a user would, through the same checks:
+
+```go
+products := wheelhousetest.As(t, client, &editor).Resource("products")
+products.AssertActions(draft.ID, "publish", "restock")
+products.Act("restock", draft.ID, wheelhousetest.Values{"quantity": 3}).AssertOK()
+products.Start("mark-sold-out", nil).AssertOK()
+products.ActOn("publish", []any{draft.ID, theirs.ID}, nil).AssertDone(1).AssertSkipped(1)
+products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(0)
+```
+
+A record outside the user's scope is skipped. For your own queries, run the action and then check that another team's records are as they were.

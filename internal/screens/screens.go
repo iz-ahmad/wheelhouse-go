@@ -27,6 +27,7 @@ import (
 type Screen struct {
 	Slug, Label, Icon, Group string
 	Count, SkipTotal         bool
+	NoBulkDelete             bool
 	// Sort is a column's name, with "-" in front for descending.
 	Sort    string
 	Columns []Column
@@ -42,6 +43,10 @@ type Screen struct {
 	Tabs    []tab.Tab
 	// Form is nil for a resource with no form.
 	Form *Form
+	// Actions are what can be done with the records, as the resource lists them.
+	Actions []Action
+	// pages are every resource's slug.
+	pages []string
 	// CreateOff is why nothing can be created, or empty.
 	CreateOff string
 	// Written says which screens the resource wrote, rather than leaving them
@@ -61,7 +66,12 @@ type Screen struct {
 type Catalog struct {
 	// Slugs are every resource's, and Searched those the palette looks in.
 	Slugs, Searched []string
+	// Actions are by resource slug.
+	Actions map[string]ActionNames
 }
+
+// ActionNames are a resource's actions, by what they run on.
+type ActionNames struct{ Records, Pages []string }
 
 // Column is a column of a list, tied to the model's fields.
 type Column struct {
@@ -206,6 +216,14 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		b.filters(built[i], built)
 		b.tabs(built[i])
 		b.form(built[i], built)
+		b.actions(built[i], opts, built)
+	}
+	pages := make([]string, len(built))
+	for i, s := range built {
+		pages[i] = s.Slug
+	}
+	for _, s := range built {
+		s.pages = pages
 	}
 
 	return built
@@ -297,10 +315,12 @@ type builder struct {
 	found    *problems.List
 	// Methods already reported as never called.
 	reported map[string]bool
+	// What is being checked, put before each problem.
+	prefix string
 }
 
 func (b builder) add(what, fix string) {
-	b.found.Add(b.where, what, fix)
+	b.found.Add(b.where, b.prefix+what, fix)
 }
 
 // A method with the right name and the wrong shape compiles and is never
@@ -317,6 +337,7 @@ func (b builder) checkMethods() {
 		{"Policy", "policy.Policy", reflect.TypeFor[guarded]()},
 		{"Filters", "[]filter.Filter", reflect.TypeFor[filtering]()},
 		{"Tabs", "[]tab.Tab", reflect.TypeFor[tabbing]()},
+		{"Actions", "[]action.Action", reflect.TypeFor[acting]()},
 	} {
 		if t.Implements(method.wanted) {
 			continue

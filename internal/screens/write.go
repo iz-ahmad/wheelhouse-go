@@ -28,6 +28,8 @@ type Record struct {
 	Version              string
 	Values               map[string]Value
 	MayUpdate, MayDelete bool
+	// Actions are the names of those the user may run on the record now.
+	Actions []string
 }
 
 // Stale is a save of a record that was changed after it was read.
@@ -97,7 +99,10 @@ func (s *Screen) describe(ctx context.Context, record any) (Record, error) {
 	if out.MayUpdate, err = allowed(s.MayUpdate(ctx, record)); err != nil {
 		return Record{}, err
 	}
-	out.MayDelete, err = allowed(s.MayDelete(ctx, record))
+	if out.MayDelete, err = allowed(s.MayDelete(ctx, record)); err != nil {
+		return Record{}, err
+	}
+	out.Actions, err = s.OfferedActions(ctx, record)
 
 	return out, err
 }
@@ -253,10 +258,24 @@ func (s *Screen) mayEdit(ctx context.Context, record any) error {
 
 // Delete removes a record the user may delete.
 func (s *Screen) Delete(ctx context.Context, key string) error {
-	err := db.TransactionWithAttempts(ctx, writeAttempts, func(ctx context.Context) error {
+	_, err := s.delete(ctx, key)
+
+	return err
+}
+
+// delete is Delete, naming the record for a report when the user may view it.
+func (s *Screen) delete(ctx context.Context, key string) (title string, err error) {
+	err = db.TransactionWithAttempts(ctx, writeAttempts, func(ctx context.Context) error {
 		record, err := s.Source.Find(ctx, s.Visible(ctx), key, true)
 		if err != nil {
 			return err
+		}
+		view, err := allowed(s.MayView(ctx, record))
+		if err != nil {
+			return err
+		}
+		if view {
+			title = s.titleOf(record)
 		}
 		if err := s.MayDelete(ctx, record); err != nil {
 			return err
@@ -265,10 +284,10 @@ func (s *Screen) Delete(ctx context.Context, key string) error {
 		return s.Source.Delete(ctx, record)
 	})
 	if err != nil {
-		return refusal(ctx, err, true, nil)
+		return title, refusal(ctx, err, true, nil)
 	}
 
-	return nil
+	return title, nil
 }
 
 // unchanged is nil while the record is still at the version.
@@ -427,14 +446,23 @@ func (s *Screen) keyed(ctx context.Context, key string) ([]Option, bool, error) 
 // Options are the records a relationship's picker offers, and whether there
 // are more.
 func (s *Screen) Options(ctx context.Context, name, search string) ([]Option, bool, error) {
+	return picks(ctx, s.Form, name, search)
+}
+
+// ActionOptions is Options for a field of an action's form.
+func (s *Screen) ActionOptions(ctx context.Context, a Action, name, search string) ([]Option, bool, error) {
+	return picks(ctx, a.Form, name, search)
+}
+
+func picks(ctx context.Context, form *Form, name, search string) ([]Option, bool, error) {
 	at := -1
-	if s.Form != nil {
-		at = slices.IndexFunc(s.Form.Fields, func(f Field) bool { return f.Name == name && f.Relation != nil })
+	if form != nil {
+		at = slices.IndexFunc(form.Fields, func(f Field) bool { return f.Name == name && f.Relation != nil })
 	}
 	if at < 0 {
 		return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
 	}
-	f := s.Form.Fields[at]
+	f := form.Fields[at]
 
 	return offer(ctx, f.Related, f.Relation, search)
 }

@@ -33,8 +33,17 @@ func (p *Panel[U]) meta(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	for _, s := range shown {
+		create, err := may(s.MayCreate(r))
+		if err != nil {
+			return web.Fail(err)
+		}
+		pages, err := pageActions(r, s)
+		if err != nil {
+			return web.Fail(err)
+		}
 		navigation = append(navigation, api.NavigationItem{
 			Slug: s.Slug, Label: translated(r, s.Label), Icon: s.Icon, Group: translated(r, s.Group), Count: s.Count,
+			Singular: translated(r, s.Singular), CanCreate: create, Actions: pages,
 		})
 	}
 
@@ -80,12 +89,15 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		Slug: s.Slug, Label: translated(r, s.Label), Singular: translated(r, s.Singular), Sort: s.Sort,
 		PerPage: perPageChoices(), Columns: []api.Column{}, CanView: s.Policy == nil || s.Policy.Has("view"),
 	}
-	err := s.MayCreate(r)
-	var denial *auth.Denial
-	if err != nil && !errors.As(err, &denial) {
+	create, err := may(s.MayCreate(r))
+	if err != nil {
 		return web.Fail(err)
 	}
-	out.CanCreate = err == nil
+	out.CanCreate = create
+	if out.PageActions, err = pageActions(r, s); err != nil {
+		return web.Fail(err)
+	}
+	out.Actions, out.BulkDelete = recordActions(r, s), !s.NoBulkDelete && (s.Policy == nil || s.Policy.Has("delete"))
 	for _, c := range s.Columns {
 		out.Searchable = out.Searchable || c.Searchable
 		column := api.Column{

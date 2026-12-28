@@ -33,7 +33,7 @@ func (b builder) screen() *Screen {
 		written := m.Meta()
 		s.Slug, s.Label, s.Icon, s.Group = written.Slug, written.Label, written.Icon, written.Group
 		s.Count, s.SkipTotal, s.Sort = written.Count, written.SkipTotal, written.DefaultSort
-		s.NoDrafts = written.NoDrafts
+		s.NoDrafts, s.NoBulkDelete = written.NoDrafts, written.NoBulkDelete
 		if written.Singular != "" {
 			s.Singular = written.Singular
 		}

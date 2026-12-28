@@ -1,6 +1,60 @@
 {
   "components": {
     "schemas": {
+      "ApiAction": {
+        "properties": {
+          "bulk": {
+            "description": "Whether it runs on a selection.",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "What to ask before it runs, or empty.",
+            "type": "string"
+          },
+          "danger": {
+            "type": "boolean"
+          },
+          "form": {
+            "description": "Whether it asks for inputs.",
+            "type": "boolean"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "icon",
+          "confirm",
+          "danger",
+          "form",
+          "bulk"
+        ],
+        "type": "object"
+      },
+      "ApiActionResult": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "to": {
+            "description": "A page of the panel, such as products/12, a path on this site, or empty.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "to"
+        ],
+        "type": "object"
+      },
       "ApiAppliedFilter": {
         "properties": {
           "choices": {
@@ -17,6 +71,75 @@
         "required": [
           "name",
           "choices"
+        ],
+        "type": "object"
+      },
+      "ApiBulkFailure": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "title": {
+            "description": "Empty for a record the user may not view.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "message"
+        ],
+        "type": "object"
+      },
+      "ApiBulkResult": {
+        "properties": {
+          "done": {
+            "type": "integer"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/ApiBulkFailure"
+            },
+            "type": "array"
+          },
+          "gone": {
+            "type": "integer"
+          },
+          "handled": {
+            "description": "How many records this part dealt with.",
+            "type": "integer"
+          },
+          "next": {
+            "description": "Send as after to go on with all that match, or empty.",
+            "type": "string"
+          },
+          "not_applicable": {
+            "type": "integer"
+          },
+          "rest": {
+            "description": "Keys sent and not reached in time.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stopped": {
+            "description": "An unexpected error ended the run.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "done",
+          "not_applicable",
+          "gone",
+          "failures",
+          "handled",
+          "rest",
+          "next",
+          "stopped"
         ],
         "type": "object"
       },
@@ -453,6 +576,43 @@
         },
         "type": "object"
       },
+      "ApiMatching": {
+        "properties": {
+          "after": {
+            "description": "The next of the last answer.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "count": {
+            "description": "How many there were when the person confirmed.",
+            "maximum": 10000,
+            "type": "integer"
+          },
+          "filter": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "left": {
+            "description": "How many of them are still to do.",
+            "type": "integer"
+          },
+          "search": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "left"
+        ],
+        "type": "object"
+      },
       "ApiMeta": {
         "properties": {
           "brand": {
@@ -498,6 +658,16 @@
       },
       "ApiNavigationItem": {
         "properties": {
+          "actions": {
+            "description": "The page actions the user may run.",
+            "items": {
+              "$ref": "#/components/schemas/ApiAction"
+            },
+            "type": "array"
+          },
+          "can_create": {
+            "type": "boolean"
+          },
           "count": {
             "description": "Whether to show how many records there are.",
             "type": "boolean"
@@ -512,6 +682,10 @@
           "label": {
             "type": "string"
           },
+          "singular": {
+            "description": "What one record is called.",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           }
@@ -521,7 +695,10 @@
           "label",
           "icon",
           "group",
-          "count"
+          "count",
+          "singular",
+          "can_create",
+          "actions"
         ],
         "type": "object"
       },
@@ -589,6 +766,13 @@
       },
       "ApiRecordDetail": {
         "properties": {
+          "actions": {
+            "description": "The actions the user may run on it now.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "can_delete": {
             "type": "boolean"
           },
@@ -619,7 +803,8 @@
           "version",
           "values",
           "can_update",
-          "can_delete"
+          "can_delete",
+          "actions"
         ],
         "type": "object"
       },
@@ -682,6 +867,17 @@
       },
       "ApiResource": {
         "properties": {
+          "actions": {
+            "description": "What may be done to a record; the record says which apply.",
+            "items": {
+              "$ref": "#/components/schemas/ApiAction"
+            },
+            "type": "array"
+          },
+          "bulk_delete": {
+            "description": "Whether a selection may be deleted.",
+            "type": "boolean"
+          },
           "can_create": {
             "type": "boolean"
           },
@@ -704,6 +900,13 @@
           },
           "label": {
             "type": "string"
+          },
+          "page_actions": {
+            "description": "Those the user may run, on no record.",
+            "items": {
+              "$ref": "#/components/schemas/ApiAction"
+            },
+            "type": "array"
           },
           "per_page": {
             "items": {
@@ -744,7 +947,10 @@
           "per_page",
           "columns",
           "filters",
-          "tabs"
+          "tabs",
+          "actions",
+          "page_actions",
+          "bulk_delete"
         ],
         "type": "object"
       },
@@ -823,6 +1029,21 @@
           "groups",
           "missing"
         ],
+        "type": "object"
+      },
+      "ApiSelection": {
+        "properties": {
+          "_keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "_matching": {
+            "$ref": "#/components/schemas/ApiMatching"
+          }
+        },
         "type": "object"
       },
       "ApiTab": {
@@ -1156,6 +1377,372 @@
           }
         },
         "summary": "Describe a resource's list."
+      }
+    },
+    "/resources/{resource}/actions/{action}": {
+      "post": {
+        "operationId": "startAction",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An action's name.",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "An action's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiInputs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiActionResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Run a page action."
+      }
+    },
+    "/resources/{resource}/actions/{action}/form": {
+      "get": {
+        "operationId": "actionForm",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An action's name.",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "An action's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForm"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Describe what an action asks for."
+      }
+    },
+    "/resources/{resource}/actions/{action}/options/{field}": {
+      "get": {
+        "operationId": "actionOptions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An action's name.",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "An action's name.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A relationship field's name.",
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "description": "A relationship field's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Search the records an action's field may point at."
+      }
+    },
+    "/resources/{resource}/actions/{action}/selection": {
+      "post": {
+        "operationId": "runSelection",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An action's name.",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "An action's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiSelection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBulkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Run an action, or delete, on many records."
       }
     },
     "/resources/{resource}/columns": {
@@ -1895,6 +2482,105 @@
           }
         },
         "summary": "Save a record."
+      }
+    },
+    "/resources/{resource}/records/{key}/actions/{action}": {
+      "post": {
+        "operationId": "runAction",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An action's name.",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "An action's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiInputs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiActionResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Run an action on a record."
       }
     },
     "/resources/{resource}/tabs": {
