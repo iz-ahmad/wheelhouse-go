@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -221,4 +222,59 @@ func (a fuzzedActions) Actions() []action.Action {
 
 		return action.Result{}, nil
 	}).Can(func(*testapp.Product) auth.Ability[testapp.User] { return everyone() })}
+}
+
+func FuzzEdit(f *testing.F) {
+	now := &current{TB: f}
+	client := testapp.New(now, wheelhouse.New(func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.AllowAll = true
+		cfg.Resources = []resource.Resource{formProducts{}, teamCategories{}}
+	}))
+	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
+	product := goods("Saw")
+	if err := model.Create(client.Context(), &user); err != nil {
+		f.Fatal(err)
+	}
+	if err := model.Create(client.Context(), product); err != nil {
+		f.Fatal(err)
+	}
+	client = client.ActingAs(&user).WithHeader("Sec-Fetch-Site", "same-origin")
+	path := "/admin/api/v1/resources/products/records/" + strconv.FormatInt(product.ID, 10)
+
+	for _, body := range []string{
+		`{"field":"name","values":{"name":"Axe"},"was":{"name":"Saw"}}`,
+		`{"field":"price","values":{"price":"1.5","price_currency":"JPY"},"was":{"price":"19.99","price_currency":"EUR"}}`,
+		`{"field":"category","values":{"category":"999"},"was":{"category":null}}`,
+		`{"field":"stock","values":{"stock":"99999999999999999999"},"was":{"stock":"0"}}`,
+		`{"field":"status","values":{"status":"live"},"was":{"status":"out_of_stock"}}`,
+		`{"field":"name","values":{"name":"\u0000"},"was":{"name":"Saw"}}`,
+		`{"field":"_version","values":{"_version":"x"},"was":{"_version":""}}`,
+		`{"field":null,"values":null,"was":null}`,
+		`[]`,
+		`{`,
+	} {
+		f.Add(body)
+	}
+
+	f.Fuzz(func(t *testing.T, body string) {
+		now.TB = t
+		before, err := model.Query[testapp.Product]().Find(client.Context(), product.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		res := client.PatchBody(path, "application/json", []byte(body))
+
+		if res.Status >= http.StatusInternalServerError {
+			t.Fatalf("%q answers %d: %s", body, res.Status, res.Body)
+		}
+		after, err := model.Query[testapp.Product]().Find(client.Context(), product.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != http.StatusOK && !reflect.DeepEqual(before, after) {
+			t.Fatalf("%q answers %d and wrote %+v", body, res.Status, after)
+		}
+	})
 }
