@@ -158,6 +158,9 @@ func (s *Screen) rules(f Field, creating bool) func(*web.Request) []validation.R
 				column := s.Model.Key.Name
 				unique = unique.WhereGroup(func(q *db.Query) *db.Query { return q.Where(column, "<>", key) })
 			}
+			if s.Trash {
+				rules = append(rules, takenInTrash{screen: s, column: f.Column.Name, key: submitted(r).key})
+			}
 			rules = append(rules, unique)
 		}
 		if f.Kind == spec.BelongsField {
@@ -181,6 +184,27 @@ func currencyRules(f Field) func(*web.Request) []validation.Rule {
 
 		return []validation.Rule{paired{with: f.Name}, code{allowed: allowed}, rule.Bail}
 	}
+}
+
+// takenInTrash says so when a unique value is held by a record in the trash and
+// by no other, which the person couldn't find.
+type takenInTrash struct {
+	screen *Screen
+	column string
+	key    any
+}
+
+func (t takenInTrash) Validate(ctx context.Context, f validation.Field) error {
+	live, err := t.screen.Source.Holds(ctx, t.column, f.Value, t.key)
+	if err != nil || live {
+		return err
+	}
+	trashed, err := t.screen.Source.Trash().Holds(ctx, t.column, f.Value, t.key)
+	if err != nil || !trashed {
+		return err
+	}
+
+	return &validation.Failure{Rule: "unique", Message: lang.Get(ctx, "The :attribute has already been taken, by a record in the trash.")}
 }
 
 // A select takes its options, and what the record already has.
