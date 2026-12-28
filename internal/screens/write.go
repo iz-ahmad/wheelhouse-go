@@ -134,7 +134,8 @@ func (f Field) linked(ctx context.Context, record reflect.Value, input Value) (V
 		return input, nil
 	}
 	title := f.Related.Model.Title()
-	found, err := f.pickable(ctx, []string{title.Name}, key.Interface())
+	// The record it has is named even from the trash.
+	found, err := f.readable(ctx, f.Related.Source.WithTrash(), []string{title.Name}, key.Interface())
 	switch {
 	case err != nil:
 		return input, err
@@ -149,13 +150,18 @@ func (f Field) linked(ctx context.Context, record reflect.Value, input Value) (V
 	return input, nil
 }
 
-// pickable reads the related record with the key, if the user may see it.
+// pickable reads the related record with the key, if it may be chosen.
 func (f Field) pickable(ctx context.Context, columns []string, key any) ([]any, error) {
+	return f.readable(ctx, f.Related.Source, columns, key)
+}
+
+// readable reads it from source, if the user may see it.
+func (f Field) readable(ctx context.Context, source records.Source, columns []string, key any) ([]any, error) {
 	if seen, err := allowed(f.Related.MayViewAny(ctx)); !seen {
 		return nil, err
 	}
 
-	return f.Related.Source.ByKeys(ctx, f.Related.Visible(ctx), f.Relation.OwnerKey, columns, []any{key})
+	return source.ByKeys(ctx, f.Related.Visible(ctx), f.Relation.OwnerKey, columns, []any{key})
 }
 
 // Create makes a record from the request's inputs and returns its key.
