@@ -239,13 +239,14 @@ func TestADetailShowsALongTextWhole(t *testing.T) {
 	t.Parallel()
 
 	r := shown{products: allOfProduct(), page: page(
-		column.Text("name").Display(func(_ context.Context, v any) string { return fmt.Sprintf("%v", v) }),
+		// Longer than the column can hold, as only Display makes it.
+		column.Text("name").Display(func(_ context.Context, v any) string { return strings.Repeat(fmt.Sprint(v), 400) }),
 		column.Text("description"),
 	).page}
 	w := serveWrites(t, []resource.Resource{r, resource.Of[testapp.Category]()})
 
 	long := strings.Repeat("é", 900)
-	product := kept(strings.Repeat("n", 400))
+	product := kept("n")
 	product.Description = &long
 	key := stored(t, w.form, product)
 
