@@ -67,6 +67,8 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
     const control = input()
     if (!control) return
     control.focus()
+    // Focus alone leaves a partly hidden input where it is.
+    control.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     if (control instanceof HTMLInputElement) return control.select()
     try {
       control.showPicker()
