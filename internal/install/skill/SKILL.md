@@ -49,6 +49,8 @@ func (Posts) Policy() policy.Policy {
 
 A list searches its `Searchable` columns in the database. `Meta.EngineSearch` uses Meilisearch or Typesense instead, and needs `search:"text"` tags and the model in `Searchable`. `Ctrl+K` searches every resource that has a `Searchable` column; `Meta.NoGlobalSearch` leaves one out.
 
+`Editable()` on a column changes its value where it is shown, by the form's field for it. `Detail` returns a `layout` of columns, the page a record is read on; without one it opens on its form.
+
 `Actions` adds what people do besides editing: `action.Each` on a record and `action.Page` on none, each with `Can` where the resource has a policy. An `Each` action also runs on rows selected in the list unless it is `Single`. A function's own `model.Query` isn't scoped.
 
 A list filters by its main columns without any code. `Filters` chooses the filters instead, and `Tabs` splits the list.
