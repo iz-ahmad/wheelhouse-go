@@ -35,6 +35,14 @@ products.Edit(mine.ID, "stock", wheelhousetest.Values{"stock": 12}).AssertOK()
 
 It takes the field and its inputs. An input you don't give, such as an amount's currency, keeps the record's value.
 
+`AssertTotal` checks a [total under the list](resources.md#totals-under-the-list):
+
+```go
+products.Filter("status", "live").AssertTotal("price", "sum", "49.90 EUR")
+```
+
+Money is written with its currency, several currencies in the order shown, as in `"9.95 EUR, 300 JPY"`, and a total of nothing is `""`.
+
 `Tab` and `Filter` look at the list as it is on a tab, or narrowed by filters written as in its address:
 
 ```go
