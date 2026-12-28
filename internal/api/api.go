@@ -99,6 +99,8 @@ type Column struct {
 	Hidden   bool   `json:"hidden" required:"true" description:"Left out until the reader turns it on."`
 	Edits    string `json:"edits" required:"true" description:"The form's field that changes it here, or empty."`
 	Blank    bool   `json:"blank" required:"true" description:"A toggle changed here also offers not set."`
+
+	Totals []string `json:"totals" required:"true" nullable:"false" description:"What the footer shows of it: sum, avg, min, max or count."`
 }
 
 type View struct {
@@ -142,6 +144,26 @@ type Records struct {
 type Record struct {
 	Key   string          `json:"key" required:"true"`
 	Cells map[string]Cell `json:"cells" required:"true" nullable:"false" description:"By column name."`
+}
+
+// Totals are of every record the list matches, by column.
+type Totals struct {
+	Data           map[string][]Total `json:"data" required:"true" nullable:"false"`
+	SearchFallback bool               `json:"search_fallback" required:"true" description:"The search engine didn't answer, so these are of plain text matches."`
+}
+
+type Total struct {
+	Of     string       `json:"of" required:"true" enum:"sum,avg,min,max,count"`
+	Values []TotalValue `json:"values" required:"true" nullable:"false" description:"One, or one for each currency."`
+	More   bool         `json:"more" required:"true" description:"Some currencies were left out."`
+}
+
+// TotalValue is written as a cell of its column is, except that a count is a
+// plain number.
+type TotalValue struct {
+	Value    *string `json:"value" required:"true" description:"Null when there is nothing to total."`
+	Currency string  `json:"currency,omitempty"`
+	Decimals *int    `json:"decimals,omitempty"`
 }
 
 type Cell struct {
@@ -276,6 +298,13 @@ type RecordsRequest struct {
 	Tab      string `query:"tab" description:"A tab's name."`
 	// Each is a filter's name, a colon and a value.
 	Filter []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
+}
+
+type TotalsRequest struct {
+	Resource string   `path:"resource" required:"true" description:"A resource's slug."`
+	Search   string   `query:"search" maxLength:"100"`
+	Tab      string   `query:"tab" description:"A tab's name."`
+	Filter   []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
 }
 
 type SearchRequest struct {
@@ -414,6 +443,7 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/counts", ID: "counts", Summary: "Count the records shown in the menu.", Status: ok, Response: Counts{}},
 		{Method: http.MethodGet, Path: "/resources/{resource}", ID: "resource", Summary: "Describe a resource's list.", Request: ResourceRequest{}, Status: ok, Response: Resource{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/totals", ID: "totals", Summary: "Total the columns that ask for it.", Request: TotalsRequest{}, Status: ok, Response: Totals{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/form", ID: "form", Summary: "Describe a resource's form.", Request: ResourceRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: ResourceRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records/{key}", ID: "record", Summary: "Read a record.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},

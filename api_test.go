@@ -253,11 +253,11 @@ func TestAResourceDescribesItsList(t *testing.T) {
 	got := get[api.Resource](t, client, "/resources/users")
 
 	want := []api.Column{
-		{Name: "name", Label: "Name", Kind: "text", Help: "The full name"},
-		{Name: "email", Label: "Email", Kind: "text"},
+		{Name: "name", Label: "Name", Kind: "text", Help: "The full name", Totals: []string{}},
+		{Name: "email", Label: "Email", Kind: "text", Totals: []string{}},
 	}
 	if got.Slug != "users" || got.Label != "Users" || !got.Searchable || got.Sort != "-id" ||
-		!slices.Equal(got.PerPage, []int{10, 25, 50, 100}) || !slices.Equal(got.Columns, want) {
+		!slices.Equal(got.PerPage, []int{10, 25, 50, 100}) || !reflect.DeepEqual(got.Columns, want) {
 		t.Errorf("got %+v", got)
 	}
 	if products := get[api.Resource](t, client, "/resources/products"); !products.Columns[0].Sortable {
