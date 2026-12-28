@@ -200,6 +200,10 @@
       },
       "ApiColumn": {
         "properties": {
+          "blank": {
+            "description": "A toggle changed here also offers not set.",
+            "type": "boolean"
+          },
           "edits": {
             "description": "The form's field that changes it here, or empty.",
             "type": "string"
@@ -246,7 +250,8 @@
           "sortable",
           "since",
           "hidden",
-          "edits"
+          "edits",
+          "blank"
         ],
         "type": "object"
       },

@@ -104,6 +104,7 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		column := api.Column{
 			Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Help: translated(r, c.Help),
 			Sortable: c.Sortable, Since: c.Since, Hidden: c.Hidden, Edits: c.Edits,
+			Blank: c.Edits != "" && c.Kind == spec.Boolean && c.Field.Nullable,
 		}
 		// Display's values are text of the application's own.
 		if c.Display != nil {

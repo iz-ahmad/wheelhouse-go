@@ -98,6 +98,7 @@ type Column struct {
 	Since    bool   `json:"since" required:"true" description:"Show how long ago the date was."`
 	Hidden   bool   `json:"hidden" required:"true" description:"Left out until the reader turns it on."`
 	Edits    string `json:"edits" required:"true" description:"The form's field that changes it here, or empty."`
+	Blank    bool   `json:"blank" required:"true" description:"A toggle changed here also offers not set."`
 }
 
 type View struct {
