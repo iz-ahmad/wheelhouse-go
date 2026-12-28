@@ -350,6 +350,122 @@ test('a click in an editor doesn’t open the record', async ({ page, ownServer 
   await expect(page.getByRole('checkbox', { name: 'Select Jute rug' })).not.toBeChecked()
 })
 
+/** Holds each save until let go, and answers it as said. */
+async function answerLater(page: Page, status: number, body: object) {
+  let go = () => {}
+  const released = new Promise<void>((resolve) => (go = resolve))
+  await page.route('**' + record, async (route) => {
+    if (!saving(route.request())) return route.continue()
+    await released
+    await route.fulfill({ status, json: body })
+  })
+
+  return () => go()
+}
+
+test('a save refused after moving on is still said', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await open(page, ownServer)
+  const answer = await answerLater(page, 422, { message: 'Too low.', errors: { stock: ['Too low.'] } })
+  await cell(page, 'Stock', '39').click()
+  await input(page, 'Stock').fill('1')
+  await page.getByRole('link', { name: 'Jute rug', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/products\/4$/)
+
+  answer()
+
+  await expect(page.getByText('Stock for Jute rug wasn’t saved: Too low.')).toBeVisible()
+})
+
+test('a save whose answer is lost shows what the server has', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/ERR_|Failed to load resource|NetworkError|access control|Could not connect/)
+  await supplier(page, ownServer)
+  // The server saves, and its answer doesn't arrive.
+  await page.route('**/resources/suppliers/records/1', async (route) => {
+    if (!saving(route.request())) return route.continue()
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+
+  await active(page).click()
+
+  await expect(page.getByText(/^Active for Oakworks: /)).toBeVisible()
+  await expect(active(page)).not.toBeChecked()
+})
+
+test('a field this record doesn’t use offers no editing', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  // Stock is shown for live products only, and Jute rug is a draft.
+  await page.route('**/resources/products/form', async (route) => {
+    const response = await route.fetch()
+    const form = await response.json()
+    const fields = form.fields.map((field: { name: string }) =>
+      field.name === 'stock' ? { ...field, visible_when: { op: 'eq', field: 'status', values: ['live'] } } : field,
+    )
+    await route.fulfill({ response, json: { ...form, fields } })
+  })
+
+  await cell(page, 'Stock', '39').click()
+
+  await expect(cell(page, 'Stock', '39')).toBeDisabled()
+  await expect(page.getByText('This field isn’t used for this record.')).toBeVisible()
+  await expect(input(page, 'Stock')).toHaveCount(0)
+})
+
+test('a tap on a record that may not be changed says so', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  await page.route('**' + record, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), can_update: false } })
+  })
+
+  // No pointing first, as a finger does it.
+  await cell(page, 'Stock', '39').dispatchEvent('click')
+
+  await expect(page.getByRole('status').getByText("You can't change this record")).toBeVisible()
+  await expect(input(page, 'Stock')).toHaveCount(0)
+})
+
+test('a toggle that can be left unset is chosen from three', async ({ page, ownServer }) => {
+  await supplier(page, ownServer)
+  await page.route('**/api/v1/resources/suppliers', async (route) => {
+    const response = await route.fetch()
+    const resource = await response.json()
+    const columns = resource.columns.map((column: { name: string }) => (column.name === 'active' ? { ...column, blank: true } : column))
+    await route.fulfill({ response, json: { ...resource, columns } })
+  })
+  await page.route('**/resources/suppliers/form', async (route) => {
+    const response = await route.fetch()
+    const form = await response.json()
+    const fields = form.fields.map((field: { name: string }) => (field.name === 'active' ? { ...field, blank: true } : field))
+    await route.fulfill({ response, json: { ...form, fields } })
+  })
+  await page.reload()
+
+  await page.getByRole('button', { name: 'Edit Active for Oakworks, Yes' }).click()
+
+  const select = page.getByRole('combobox', { name: 'Active for Oakworks' })
+  await expect(select.locator('option')).toHaveText(['Not set', 'Yes', 'No'])
+  await expect(active(page)).toHaveCount(0)
+  await select.selectOption('false')
+
+  await expect(page.getByRole('button', { name: 'Edit Active for Oakworks, No' })).toBeFocused()
+})
+
+test('a switch that needs another field leads to the form', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await supplier(page, ownServer)
+  const message = 'The country field is required.'
+  await page.route('**/resources/suppliers/records/1', (route) =>
+    saving(route.request()) ? route.fulfill({ status: 422, json: { message, errors: { country: [message] } } }) : route.continue(),
+  )
+
+  await active(page).click()
+  await page.getByRole('link', { name: 'Open the form' }).click()
+
+  await expect(page).toHaveURL(/\/admin\/suppliers\/1$/)
+})
+
 test('an editor in the last column of a phone stays inside the scroll area', async ({ page, ownServer }) => {
   await page.setViewportSize({ width: 360, height: 720 })
   await open(page, ownServer)
