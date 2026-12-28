@@ -108,13 +108,13 @@ type Users struct{ auth.ModelUsers[models.User] }
 func (Users) Find(ctx context.Context, id string) (*models.User, error) {
 	user, err := model.Query[models.User]().WhereNull("suspended_at").Find(ctx, id)
 
-	return auth.Found(&user, err)
+	return &user, err
 }
 
 func (Users) FindForLogin(ctx context.Context, email string) (*models.User, error) {
 	user, err := model.Query[models.User]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
 
-	return auth.Found(&user, err)
+	return &user, err
 }
 ```
 

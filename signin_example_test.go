@@ -61,11 +61,11 @@ type suspendedOut struct{ auth.ModelUsers[testapp.User] }
 func (suspendedOut) Find(ctx context.Context, id string) (*testapp.User, error) {
 	user, err := model.Query[testapp.User]().WhereNull("suspended_at").Find(ctx, id)
 
-	return auth.Found(&user, err)
+	return &user, err
 }
 
 func (suspendedOut) FindForLogin(ctx context.Context, email string) (*testapp.User, error) {
 	user, err := model.Query[testapp.User]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
 
-	return auth.Found(&user, err)
+	return &user, err
 }
