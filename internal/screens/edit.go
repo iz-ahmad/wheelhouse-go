@@ -87,14 +87,23 @@ func (s *Screen) edit(r *web.Request, key string, edit FieldEdit) (Record, error
 	if shown, conditional := conditions.Visible(s.Form.conditions(), read)[f.Name]; conditional && !shown {
 		return Record{}, &Refused{Message: lang.Get(r, "This field isn't used for this record.")}
 	}
-	for _, name := range inputs {
-		var seen *string
-		if was := edit.Was[name]; was != nil {
-			seen = sent(*was)
-		}
-		if !same(sub, name, seen) {
+	holds := func(values map[string]*string) bool {
+		return !slices.ContainsFunc(inputs, func(name string) bool {
+			var text *string
+			if given := values[name]; given != nil {
+				text = sent(*given)
+			}
+
+			return !same(sub, name, text)
+		})
+	}
+	if !holds(edit.Was) {
+		if !holds(edit.Values) {
 			return Record{}, s.moved(r, record, inputs)
 		}
+
+		// It was saved before, and the answer was lost.
+		return s.describe(r, record)
 	}
 
 	body := map[string]any{"_version": s.Version(value)}
