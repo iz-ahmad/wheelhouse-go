@@ -1009,3 +1009,27 @@ func TestTheFrameworksLimitReadsLikeOurs(t *testing.T) {
 		t.Errorf("got %d throttle events, want 1", len(got))
 	}
 }
+
+// asTheQueryAnswers passes a missing row's error on, as the framework's guide
+// has a provider do.
+type asTheQueryAnswers struct{ auth.ModelUsers[testapp.User] }
+
+func (asTheQueryAnswers) FindForLogin(ctx context.Context, email string) (*testapp.User, error) {
+	user, err := model.Query[testapp.User]().WhereEq("email", email).First(ctx)
+
+	return &user, err
+}
+
+func TestAProviderMayPassAMissingRowOn(t *testing.T) {
+	t.Parallel()
+
+	client := serve(t, open, laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Users = []laravel.UserProvider{laravel.Users[testapp.User](asTheQueryAnswers{})}
+	}))
+	account(t, client, "ana@example.com", true)
+	client.Get("/admin/login")
+
+	enter(client, "nobody@example.com", password).AssertRedirect("/admin/login").AssertGuest()
+	client.Get("/admin/login").AssertSee("These credentials do not match our records.")
+	enter(client, "ana@example.com", password).AssertRedirect("/admin").AssertAuthenticated()
+}
