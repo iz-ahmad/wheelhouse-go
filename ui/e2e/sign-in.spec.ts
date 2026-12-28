@@ -106,7 +106,7 @@ test('a refused user can sign out and sign in as someone else', async ({ page, o
 
 test('signing out from the menu leaves nothing behind Back', async ({ page, ownServer }) => {
   await signIn(page, 'admin', ownServer)
-  await page.goto(`${ownServer}/admin/products/1`)
+  await page.goto(`${ownServer}/admin/products/1/edit`)
   await expect(productName(page)).toBeVisible()
   await userButton(page).click()
   await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
@@ -139,7 +139,7 @@ test('signing out stays on this site when the login page is on another', async (
 
 test('signing out with unsaved changes asks first', async ({ page, ownServer }) => {
   await signIn(page, 'admin', ownServer)
-  await page.goto(`${ownServer}/admin/products/1`)
+  await page.goto(`${ownServer}/admin/products/1/edit`)
   await productName(page).fill('Half done')
 
   await signOutFromMenu(page)
@@ -180,7 +180,7 @@ test('a lost list page offers to sign in, and returns to the same address', asyn
 test('a covered form comes back after signing in from a new tab', async ({ page, context, ownServer, problems }) => {
   problems.allowConsole(/status of 401/)
   await signIn(page, 'admin', ownServer)
-  await page.goto(`${ownServer}/admin/products/1`)
+  await page.goto(`${ownServer}/admin/products/1/edit`)
   await productName(page).fill('Still here')
   await context.clearCookies()
   await button(page, 'Save').click()
