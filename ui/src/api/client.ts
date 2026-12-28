@@ -38,6 +38,8 @@ type Saved<T> = [Answered<T, 200>] extends [never] ? void : Answered<T, 200>
 // A new record answers 201, and an action 200.
 type Posted<T> = Answered<T, 200> | Answered<T, 201>
 type BodyOf<T> = T extends { requestBody?: infer Body } ? Json<NonNullable<Body>> : never
+// A route that takes no body is sent none.
+type Sent<T> = [BodyOf<T>] extends [never] ? undefined : BodyOf<T>
 type ParamsOf<T> = T extends { parameters: { path?: infer Params } } ? Params : never
 export type QueryOf<P extends GetPath> = paths[P] extends { get: { parameters: { query?: infer Query } } } ? Query : never
 
@@ -56,7 +58,7 @@ export interface SendOptions<T> {
 
 export interface Api {
   get<P extends GetPath>(path: P, options?: GetOptions<P>): Promise<Answered<Operation<P, 'get'>, 200>>
-  post<P extends PostPath>(path: P, body: BodyOf<Operation<P, 'post'>>, options?: SendOptions<Operation<P, 'post'>>): Promise<Posted<Operation<P, 'post'>>>
+  post<P extends PostPath>(path: P, body: Sent<Operation<P, 'post'>>, options?: SendOptions<Operation<P, 'post'>>): Promise<Posted<Operation<P, 'post'>>>
   put<P extends PutPath>(path: P, body: BodyOf<Operation<P, 'put'>>, options?: SendOptions<Operation<P, 'put'>>): Promise<Saved<Operation<P, 'put'>>>
   patch<P extends PatchPath>(path: P, body: BodyOf<Operation<P, 'patch'>>, options?: SendOptions<Operation<P, 'patch'>>): Promise<Saved<Operation<P, 'patch'>>>
   delete<P extends DeletePath>(path: P, options?: SendOptions<Operation<P, 'delete'>>): Promise<void>
