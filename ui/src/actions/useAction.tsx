@@ -86,8 +86,9 @@ export function useAction(slug: string, page?: RecordPage) {
 
           return
         }
-        const [list, key] = to.split('/')
-        navigate(key === undefined ? `/${list}` : `/${list}/${encodeURIComponent(key)}`)
+        // A record's page, or its form.
+        const [list, key, form] = to.split('/')
+        navigate(key === undefined ? `/${list}` : `/${list}/${encodeURIComponent(key)}${form === 'edit' ? '/edit' : ''}`)
         notice(message)
       })
       if (typed) await latest.current?.reread()
