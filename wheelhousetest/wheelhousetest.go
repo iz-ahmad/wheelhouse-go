@@ -682,6 +682,35 @@ func (r *Resource) Delete(key any) *webtest.Response {
 	return r.panel.client.DeleteJSON(r.url("delete", r.panel.key(key)))
 }
 
+// Restore takes a record out of the trash.
+func (r *Resource) Restore(key any) *webtest.Response {
+	r.panel.t.Helper()
+
+	return r.panel.client.PostJSON(r.url("restore", r.panel.key(key)), nil)
+}
+
+// ForceDelete deletes a record in the trash for good.
+func (r *Resource) ForceDelete(key any) *webtest.Response {
+	r.panel.t.Helper()
+
+	return r.panel.client.DeleteJSON(r.url("forceDelete", r.panel.key(key)))
+}
+
+// AssertTrashed fails unless each of the records is in the trash, where the
+// user can open it.
+func (r *Resource) AssertTrashed(keys ...any) *Resource {
+	p := r.panel
+	p.t.Helper()
+	for _, key := range keys {
+		text := p.key(key)
+		if status := p.client.GetJSON(r.url("trashed", text)).Status; status != http.StatusOK {
+			p.t.Errorf("%s: %s record %s isn't in the trash: reading it there answers %d", p.who, r.slug, text, status)
+		}
+	}
+
+	return r
+}
+
 func (p *Panel) inputs(inputs map[string]*string, values Values) map[string]*string {
 	p.t.Helper()
 	for name, value := range values {
