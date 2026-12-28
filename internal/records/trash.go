@@ -54,6 +54,23 @@ func (s source[T]) read() (*model.Builder[T], error) {
 	return q, nil
 }
 
+func (s source[T]) Holds(ctx context.Context, column string, value, except any) (bool, error) {
+	q, err := s.read()
+	if err != nil {
+		return false, err
+	}
+	q = q.WhereEq(column, value)
+	if except != nil {
+		described, err := meta.Of(s.ModelType())
+		if err != nil {
+			return false, err
+		}
+		q = q.Where(described.Key.Name, "<>", except)
+	}
+
+	return q.Exists(ctx)
+}
+
 // SetDeleted moves the record, a *T, to the trash, or out of it when at is nil.
 func (s source[T]) SetDeleted(ctx context.Context, record any, at *time.Time) error {
 	r, err := s.record(record)

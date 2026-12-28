@@ -46,6 +46,9 @@ type Source interface {
 	Trash() Source
 	WithTrash() Source
 	SetDeleted(ctx context.Context, record any, at *time.Time) error
+	// Holds reports whether a record, whoever may see it, has the value in the
+	// column, other than the record with the key except, unless that is nil.
+	Holds(ctx context.Context, column string, value, except any) (bool, error)
 	// Count is how many records the scope allows and narrow, which may be
 	// nil, keeps.
 	Count(ctx context.Context, scope, narrow Scope) (int, error)
