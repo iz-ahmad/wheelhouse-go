@@ -1,0 +1,1 @@
+import{q as e}from"./inertValue-OHzk-CSE.js";import{Qt as t,Yt as n}from"./main-CcbastoE.js";var r=t(n(),1),i=r.createContext(void 0);function a(){let t=r.useContext(i);if(t===void 0)throw Error(e(33));return t}export{a as n,i as t};
