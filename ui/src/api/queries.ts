@@ -244,6 +244,21 @@ export function useSave(slug: string, key: string) {
   })
 }
 
+/** One field of a record, saved where it is shown. */
+export function useEditRecord(slug: string, key: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (edit: components['schemas']['ApiFieldEdit']) =>
+      api.patch('/resources/{resource}/records/{key}', edit, { params: { resource: slug, key } }),
+    onSuccess: (record) => {
+      changed(queries)
+      queries.setQueryData(['record', slug, key], record)
+    },
+  })
+}
+
 export function useDelete(slug: string, key: string) {
   const api = useApi()
   const queries = useQueryClient()
