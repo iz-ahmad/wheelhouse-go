@@ -12,7 +12,7 @@ type Props = Omit<ColumnPanelProps, 'trigger' | 'face' | 'triggerRef' | 'default
 /** The Columns button, which stands in for the panel until its script is here. */
 export function Columns(panel: Props) {
   const [wanted, setWanted] = useState(false)
-  const [Panel, fetch] = useOnDemand(load)
+  const [Panel, fetch, ask] = useOnDemand(load)
   const keep = useKeptFocus()
   const trigger: ComponentProps<'button'> = { type: 'button', className: `${buttonClass()} shrink-0` }
   const face = (
@@ -27,7 +27,7 @@ export function Columns(panel: Props) {
   }
   const open = () => {
     setWanted(true)
-    void fetch().then((arrived) => arrived || setWanted(false))
+    void ask().then((arrived) => arrived || setWanted(false))
   }
 
   return (

@@ -62,13 +62,13 @@ export interface Api {
 
 export function createApi(apiBase: string, timeout = 20_000): Api {
   // Rejects with the caller's reason when the caller gave up, which is no error.
-  async function send(url: string, init: RequestInit, given?: AbortSignal) {
+  async function send(url: string, init: RequestInit, given?: AbortSignal, writes = false) {
     const slow = AbortSignal.timeout(timeout)
     const signal = given ? AbortSignal.any([given, slow]) : slow
     const lost = () => {
       given?.throwIfAborted()
 
-      return new ApiError(0, m(slow.aborted ? 'tooSlow' : 'unreachable'))
+      return new ApiError(0, m(slow.aborted ? (writes ? 'tooSlowChange' : 'tooSlow') : 'unreachable'))
     }
 
     let response: Response
@@ -106,7 +106,7 @@ export function createApi(apiBase: string, timeout = 20_000): Api {
       headers['Precognition-Validate-Only'] = validateOnly
     }
     const init = { method, headers, body: content === undefined ? undefined : JSON.stringify(content) }
-    const { response, body } = await send(address(path, params, undefined), init, signal)
+    const { response, body } = await send(address(path, params, undefined), init, signal, validateOnly === undefined)
     if (!response.ok || (body === undefined && response.status !== 204)) {
       throw failure(response, body)
     }

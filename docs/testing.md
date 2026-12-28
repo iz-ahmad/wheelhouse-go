@@ -61,7 +61,7 @@ products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(0)
 
 - `Act` runs an [action](actions.md) on a record and `Start` one that runs on no record. Both return the framework's response.
 - `AssertActions` wants exactly the actions the user may run on the record now.
-- `ActOn` runs one on records as selecting them does, and `ActOnAll` on every record of the list, as its `Tab` and `Filter` leave it. Both take `"delete"` too, and send every part of a long run.
+- `ActOn` runs one on records as selecting them does, and `ActOnAll` on every record of the list, as its `Tab` and `Filter` leave it. Both take `"delete"` too, and send every part of a long run. `ActOn` fails the test when given no records, so that "done on none" can't pass without asking the server.
 - The result has `AssertDone`, `AssertSkipped`, for records the action didn't apply to or didn't find, and `AssertRefused`, for one that refused.
 
 An action or an input the resource doesn't have fails the test with the closest name, because a refusal would look the same.

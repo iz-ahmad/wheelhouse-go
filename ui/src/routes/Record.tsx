@@ -40,7 +40,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
   const [, navigate] = useLocation()
   const queries = useQueryClient()
   const remove = useDelete(slug, recordKey)
-  const [Confirm, fetchConfirm] = useOnDemand(loadConfirm)
+  const [Confirm, fetchConfirm, askConfirm] = useOnDemand(loadConfirm)
   const resource = useResource(slug)
   const actions = useAction(slug, {
     unsaved: () => dirty,
@@ -142,7 +142,7 @@ export default function RecordPage({ slug, recordKey, items, locale }: Props) {
               onClick={() => {
                 remove.reset()
                 setAsking(true)
-                void fetchConfirm().then((arrived) => arrived || setAsking(undefined))
+                void askConfirm().then((arrived) => arrived || setAsking(undefined))
               }}
             >
               <Trash2Icon aria-hidden="true" className="size-4" />

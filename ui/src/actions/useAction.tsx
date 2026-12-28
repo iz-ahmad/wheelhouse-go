@@ -43,7 +43,7 @@ export function useAction(slug: string, page?: RecordPage) {
   const notice = useNotice()
   const [, navigate] = useLocation()
   const here = useStillHere()
-  const [Dialog, fetch] = useOnDemand(loadDialog)
+  const [Dialog, , ask] = useOnDemand(loadDialog)
   const [asked, setAsked] = useState<Asked>()
   // What runs now, so that the same isn't run beside itself.
   const running = useRef(new Set<string>())
@@ -131,7 +131,7 @@ export function useAction(slug: string, page?: RecordPage) {
     }
     notice(undefined)
     setAsked({ action, target, open: true, returnTo })
-    void fetch().then((arrived) => arrived || setAsked(undefined))
+    void ask().then((arrived) => arrived || setAsked(undefined))
   }
 
   // A frame later: WebKit skips the fade when a dialog closes during its Escape.

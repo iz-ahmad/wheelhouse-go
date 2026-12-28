@@ -84,10 +84,12 @@ export default function List({ slug, items, locale }: Props) {
     setRunning(undefined)
   }
   const selection = picked.on === narrowedTo ? picked.selection : nothingPicked
-  const select = (next: Selection, ticked?: string) =>
+  const [Bar, , askBar] = useOnDemand(loadBar)
+  const select = (next: Selection, ticked?: string) => {
+    if (!Bar && count(next) > 0) void askBar()
     setPicked({ on: narrowedTo, selection: next, ...(ticked !== undefined && { last: ticked }) })
-  const [Bar] = useOnDemand(loadBar)
-  const [Bulk, fetchBulk] = useOnDemand(loadBulk)
+  }
+  const [Bulk, , askBulk] = useOnDemand(loadBulk)
   const runs = useRef(0)
 
   const failure = resource.error ?? records.error
@@ -103,7 +105,10 @@ export default function List({ slug, items, locale }: Props) {
     // Cleared as it is read, so that neither a reload nor Back runs it again.
     window.history.replaceState(null, '')
     const action = resource.data?.page_actions.find((one) => one.name === name)
-    if (action) actions.start(action, { kind: 'page' }, () => heading.current)
+    if (!action) return
+    // The palette has gone, and an action that asks nothing opens nothing.
+    heading.current?.focus()
+    actions.start(action, { kind: 'page' }, () => heading.current)
   })
   const loaded = resource.data !== undefined
   useEffect(() => {
@@ -195,12 +200,12 @@ export default function List({ slug, items, locale }: Props) {
   const canView = resource.data?.can_view
   const busy = waiting || records.isPlaceholderData
   const offers = canView && resource.data && (resource.data.actions.length > 0 || resource.data.can_delete) ? resource.data.actions : undefined
-  const toTable = () => table.current?.focus()
+  const toTable = () => (table.current ?? heading.current)?.focus()
   const menu =
     offers &&
     ((key: string, record: string) => {
       // The row may have left by the time there is focus to give back.
-      const back = (from: HTMLElement | null) => () => (from?.isConnected ? from : table.current)
+      const back = (from: HTMLElement | null) => () => (from?.isConnected ? from : (table.current ?? heading.current))
 
       return (
         <RowActions
@@ -239,7 +244,7 @@ export default function List({ slug, items, locale }: Props) {
     // Each run has a dialog of its own, also after one that never got to open.
     runs.current += 1
     setRunning({ id: runs.current, action, selection, matching: { ...matched, count: 0, left: 0 }, open: true, from })
-    void fetchBulk().then((arrived) => arrived || setRunning(undefined))
+    void askBulk().then((arrived) => arrived || setRunning(undefined))
   }
   const deleting: ApiAction = { name: 'delete', label: m('delete'), icon: '', confirm: m('deleteHint'), danger: true, form: false, bulk: true }
   // What a run left undone or was refused stays selected, to be put right.

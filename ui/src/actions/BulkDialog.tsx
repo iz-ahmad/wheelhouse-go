@@ -50,6 +50,14 @@ export default function BulkDialog(props: Props) {
   const number = (value: number) => new Intl.NumberFormat(locale).format(value)
   useUnsaved(running, undefined, { title: m('leaveRunningTitle'), hint: m('leaveRunningHint') })
   const here = useRef(true)
+  // Close and Reload take Stop's place, and a press meant for it mustn't throw the report away.
+  const [held, setHeld] = useState(true)
+  useEffect(() => {
+    if (running) return
+    const timer = setTimeout(() => setHeld(false), 600)
+
+    return () => clearTimeout(timer)
+  }, [running])
 
   const tally = (of: Sum) =>
     [
@@ -70,6 +78,7 @@ export default function BulkDialog(props: Props) {
   const run = async (values: Values) => {
     stop.current = new AbortController()
     setStopping(false)
+    setHeld(true)
     setRunning(true)
     try {
       const result = await runParts(
@@ -167,7 +176,8 @@ export default function BulkDialog(props: Props) {
       progress={progress}
       // Filled when the run is over, so that its parts aren't read out.
       said={over && report ? inWords([...tally(sum), refusals(sum), ending(sum), notTried]) : ''}
-      onStop={stopping ? undefined : halt}
+      onStop={halt}
+      stopping={stopping}
       onSubmit={run}
       onClose={onClose}
       onClosed={onClosed}
@@ -203,13 +213,15 @@ export default function BulkDialog(props: Props) {
                 </Button>
               ) : (
                 <>
-                  <Button key="close" ref={focused} onClick={onClose}>
+                  <Button key="close" ref={focused} aria-disabled={held || undefined} onClick={() => held || onClose()}>
                     {m('close')}
                   </Button>
                   {sum.end === 'lost' && (
                     <Button
                       variant="primary"
+                      aria-disabled={held || undefined}
                       onClick={() => {
+                        if (held) return
                         settle()
                         onClose()
                       }}

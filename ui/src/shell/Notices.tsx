@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useE
 import { useLocation } from 'wouter'
 import { m } from '../messages'
 import { moved, useLast } from '../ui/motion'
+import { partMissing } from './onDemand'
 import { samePath } from './path'
 
 interface Notice {
@@ -34,6 +35,13 @@ export function Notices({ lasts, children }: { lasts: number; children: ReactNod
     setNotice(text === undefined ? undefined : { id: said.current, text, at: window.location.pathname, asks: options?.asks ?? false })
   }, [])
 
+  useEffect(() => {
+    const tell = () => say(m('partMissing'), { asks: true })
+    addEventListener(partMissing, tell)
+
+    return () => removeEventListener(partMissing, tell)
+  }, [say])
+
   if (notice && !samePath(notice.at, window.location.pathname)) {
     setNotice(undefined)
   }
@@ -53,8 +61,9 @@ export function NoticeArea() {
   const [gone, setGone] = useState<number>()
 
   return (
-    // Always there, so that what appears in it is read out.
-    <output className="pointer-events-none fixed inset-x-4 top-16 z-40 flex justify-end">
+    // Always there, so that what appears in it is read out. A dialog hides what
+    // has no aria-live from screen readers.
+    <output aria-live="polite" className="pointer-events-none fixed inset-x-4 top-16 z-40 flex justify-end">
       {last && last.id !== gone && (
         <Toast key={last.id} notice={last} leaving={!notice} lasts={lasts} close={close} onGone={() => setGone(last.id)} />
       )}

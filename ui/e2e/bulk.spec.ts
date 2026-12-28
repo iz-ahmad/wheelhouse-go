@@ -192,7 +192,7 @@ test('the number changed, so it asks again', async ({ page, ownServer, problems 
   await inDialog(page, 'Publish').click()
 
   await expect(title(page, 'Publish: 11 products')).toBeVisible()
-  await expect(dialog(page).getByRole('alert')).toHaveText('11 match now. Check and confirm again.')
+  await expect(dialog(page).getByRole('alert')).toHaveText('Matching now: 11. Check and confirm again.')
   expect(await total(page, ownServer, 'tab=drafts')).toBe(11)
   await inDialog(page, 'Publish').click()
   await expect(notice(page, 'Publish: 11 done.')).toBeVisible()
@@ -264,6 +264,28 @@ test('Stop ends it between parts', async ({ page, bigServer }) => {
   await expect(dialog(page)).toContainText('Stopped. The rest weren’t changed.')
   expect(made).toHaveLength(1)
   expect(await total(page, bigServer, 'search=Sample+print&tab=drafts')).toBe(1100)
+  await inDialog(page, 'Close').click()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('Stop keeps its name once pressed, and Close doesn’t take its press', async ({ page, bigServer }) => {
+  await open(page, bigServer, '/products?search=Sample+print')
+  await selectAll(page, '1,200')
+  const release = await hold(page)
+  await act(page, 'Publish')
+  await inDialog(page, 'Publish').click()
+
+  await inDialog(page, 'Stop').click()
+
+  await expect(inDialog(page, 'Stop')).toHaveAttribute('aria-disabled', 'true')
+  await expect(inDialog(page, 'Cancel')).toHaveCount(0)
+  await shot(page, 'bulk', 'stopping')
+  release()
+  // Where Stop was, for a moment a press does nothing.
+  await inDialog(page, 'Close').click({ force: true })
+  await expect(dialog(page)).toContainText('Stopped. The rest weren’t changed.')
+  await expect(inDialog(page, 'Close')).not.toHaveAttribute('aria-disabled')
+  await shot(page, 'bulk', 'stopped')
   await inDialog(page, 'Close').click()
   await expect(dialog(page)).toHaveCount(0)
 })
@@ -393,8 +415,8 @@ test('what a lost run never sent stays selected', async ({ page, bigServer, prob
   // Picked by hand and with no question of its own, it starts at once.
   await act(page, 'Publish')
 
-  await expect(dialog(page)).toContainText('100 are done. Up to 100 more may be.')
-  await expect(dialog(page)).toContainText('Not tried: 100. They stay selected.')
+  await expect(dialog(page)).toContainText('Done: 100. Up to 100 more may be.')
+  await expect(dialog(page)).toContainText('Not tried and still selected: 100.')
   await inDialog(page, 'Close').click()
   await expect(bar(page)).toContainText('100 selected')
 })
@@ -448,7 +470,7 @@ test('a lost connection never sends a part twice', async ({ page, bigServer, pro
   await act(page, 'Publish')
   await inDialog(page, 'Publish').click()
 
-  await expect(dialog(page)).toContainText('100 are done. Up to 100 more may be.')
+  await expect(dialog(page)).toContainText('Done: 100. Up to 100 more may be.')
   await shot(page, 'bulk', 'lost')
   await expectAccessible(page)
   expect(made).toHaveLength(2)

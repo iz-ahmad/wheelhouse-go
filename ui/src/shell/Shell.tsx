@@ -36,10 +36,10 @@ export function Shell({ config, meta, retried }: Props) {
   const [drawer, setDrawer] = useState(false)
   const navigated = useRef(false)
   const menuButton = useRef<HTMLButtonElement>(null)
-  const [Drawer, fetchDrawer] = useOnDemand(loadDrawer)
+  const [Drawer, fetchDrawer, askDrawer] = useOnDemand(loadDrawer)
   const [palette, setPalette] = useState(false)
   const searchButton = useRef<HTMLButtonElement>(null)
-  const [Palette, fetchPalette] = useOnDemand(loadPalette)
+  const [Palette, fetchPalette, askPalette] = useOnDemand(loadPalette)
   const [chosen, setChosen] = useState<Preferences>()
   const save = useSavePreferences()
   const preferences = chosen ?? meta.preferences
@@ -75,7 +75,7 @@ export function Shell({ config, meta, retried }: Props) {
   const open = () => {
     navigated.current = false
     setDrawer(true)
-    void fetchDrawer().then((arrived) => arrived || setDrawer(false))
+    void askDrawer().then((arrived) => arrived || setDrawer(false))
   }
   const leave = (to: string) => {
     // Choosing the current page moves nowhere, so focus goes back to the button.
@@ -84,7 +84,7 @@ export function Shell({ config, meta, retried }: Props) {
   }
   const summon = () => {
     setPalette(true)
-    void fetchPalette().then((arrived) => arrived || setPalette(false))
+    void askPalette().then((arrived) => arrived || setPalette(false))
   }
   const skip = (event: MouseEvent) => {
     event.preventDefault()

@@ -24,11 +24,11 @@ export function UserFace({ user }: { user: Meta['user'] }) {
 /** The user menu's button, which stands in for the menu until its script is here. */
 export function UserButton(props: Omit<UserMenuProps, 'defaultOpen' | 'triggerRef'>) {
   const [wanted, setWanted] = useState(false)
-  const [Menu, fetch] = useOnDemand(load)
+  const [Menu, fetch, ask] = useOnDemand(load)
   const keep = useKeptFocus()
   const open = () => {
     setWanted(true)
-    void fetch().then((arrived) => arrived || setWanted(false))
+    void ask().then((arrived) => arrived || setWanted(false))
   }
 
   if (Menu) {

@@ -119,6 +119,8 @@ export default function Palette({ open, onClose, items, locale }: Props) {
 
     return found === 0 ? m('nothingFound') : ''
   }
+  // A page action on the list that is open keeps its search, tab and filters.
+  const hrefOf = ({ to, run }: Entry) => (run !== undefined && samePath(to, location) ? `${to}${window.location.search}` : to)
   const choose = (event: MouseEvent, { to, run }: Entry) => {
     // A new tab leaves this page, and the palette, as they are.
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
@@ -189,7 +191,9 @@ export default function Palette({ open, onClose, items, locale }: Props) {
                         className="menu-item min-h-10 scroll-my-2"
                         render={
                           <Link
-                            href={entry.to}
+                            href={hrefOf(entry)}
+                            // The same address again would make Back need a second press.
+                            replace={entry.run !== undefined && samePath(entry.to, location)}
                             state={entry.run === undefined ? undefined : { action: entry.run }}
                             onClick={(event: MouseEvent) => choose(event, entry)}
                           />

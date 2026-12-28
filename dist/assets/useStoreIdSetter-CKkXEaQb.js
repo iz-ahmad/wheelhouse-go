@@ -1,0 +1,1 @@
+import{$t as e}from"./inertValue-CxJ8U-Wr.js";function t(t,n){return e(e=>{let r=typeof e==`function`?e(t.state[n]):e;t.set(n,r)})}export{t};

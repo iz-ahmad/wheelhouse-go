@@ -41,7 +41,7 @@ export function BelongsTo(props: Props) {
   const { field, id, slug, values, related, onPick, source } = props
   const value = values[field.name] ?? null
   const [wanted, setWanted] = useState(false)
-  const [Picker, fetch] = useOnDemand(load)
+  const [Picker, fetch, ask] = useOnDemand(load)
   const keep = useKeptFocus()
 
   const text = () => {
@@ -80,7 +80,7 @@ export function BelongsTo(props: Props) {
   }
   const open = () => {
     setWanted(true)
-    void fetch().then((arrived) => arrived || setWanted(false))
+    void ask().then((arrived) => arrived || setWanted(false))
   }
 
   return (
