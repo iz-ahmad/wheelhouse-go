@@ -5,6 +5,7 @@ import { type RecordDetail, useFormSchema, useRecord, useReread } from '../api/q
 import type { components } from '../api/schema'
 import type { CellEditorProps } from '../edit/CellEditor'
 import { type Result, useEditField } from '../edit/useEditField'
+import { visible } from '../form/conditions'
 import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
 import { Cell } from './Cell'
@@ -64,12 +65,20 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
 
   const field = form.data?.fields.find((one) => one.name === column.edits)
   const value = saved?.readAt === readAt ? saved.cell : cell
-  const locked = record.data?.can_update === false
+  /** Why this record's value isn't changed here. */
+  const refusalOf = (of: RecordDetail | undefined, fields: Parameters<typeof visible>[0] | undefined) => {
+    if (of?.can_update === false) return m('cantChangeRecord')
+    if (!of || !fields) return undefined
+    const values = Object.fromEntries(Object.entries(of.values).map(([key, input]) => [key, input.value]))
+
+    return visible(fields, values).has(column.edits) ? undefined : m('fieldNotUsed')
+  }
+  const refusal = refusalOf(record.data, form.data?.fields)
   const label = m('editorFor', { column: column.label, name })
   const read = record.isFetching ? undefined : record.data
 
-  if (open && locked && read) setOpen(false)
-  if (open && !held && read && !record.error && !locked && field && Editor) setHeld(read)
+  if (open && refusal && read) setOpen(false)
+  if (open && !held && read && !record.error && !refusal && field && Editor) setHeld(read)
 
   useLayoutEffect(() => {
     if (open || !back.current) return
@@ -109,7 +118,8 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
     editing.onSaved(result.record)
   }
 
-  if (kind === 'boolean') {
+  // A switch has no third position for not set.
+  if (kind === 'boolean' && !column.blank) {
     return (
       <span {...reach}>
         <Switch
@@ -118,7 +128,7 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
           recordKey={recordKey}
           label={label}
           value={value?.value ?? null}
-          locked={locked}
+          refusal={refusal}
           onSaved={(next) => setSaved({ readAt, cell: { value: next } })}
         />
       </span>
@@ -150,14 +160,17 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
     void Promise.all([reading, schema, editing.ask()]).then(([first, second, arrived]) => {
       const failed = first.error ?? second.error
       if (failed) notice(failed.message, { asks: true })
-      if (failed || !arrived) setOpen(false)
+      // Said here for a finger, which points at nothing before it presses.
+      const no = failed ? undefined : refusalOf(first.data, second.data?.fields)
+      if (no) notice(no)
+      if (failed || no || !arrived) setOpen(false)
     })
   }
   const words = m('editCell', { column: column.label, name, value: inWords(column, value, locale) })
   // Locked, it stays the same element, so that the focus isn't lost with it.
-  const mark = locked ? null : open ? (
+  const mark = refusal ? null : open ? (
     <span aria-hidden="true" className={waiting}>
-      <LoaderCircleIcon className={`${pencil} animate-spin`} />
+      <LoaderCircleIcon className={`${pencil} motion-safe:animate-spin`} />
     </span>
   ) : (
     <PencilIcon aria-hidden="true" className={`${pencil} ${shownOnUse}`} />
@@ -167,9 +180,9 @@ export function EditCell({ editing, column, recordKey, name, cell, locale, now, 
     type: 'button' as const,
     'aria-label': words,
     'aria-busy': open || undefined,
-    'aria-disabled': locked || undefined,
-    'data-tip': locked ? m('cantChangeRecord') : undefined,
-    onClick: locked ? undefined : start,
+    'aria-disabled': refusal ? true : undefined,
+    'data-tip': refusal,
+    onClick: refusal ? () => notice(refusal) : start,
     // Moving on before it has opened is a change of mind.
     onBlur: () => setOpen(false),
   }
@@ -204,12 +217,12 @@ interface SwitchProps {
   recordKey: string
   label: string
   value: string | null
-  locked: boolean
+  refusal: string | undefined
   onSaved: (value: string) => void
 }
 
 /** Saves at once, showing the new value until the server says otherwise. */
-function Switch({ editing, column, recordKey, label, value, locked, onSaved }: SwitchProps) {
+function Switch({ editing, column, recordKey, label, value, refusal, onSaved }: SwitchProps) {
   const { save, busy } = useEditField(editing.slug, recordKey)
   const [sending, setSending] = useState<string>()
   const notice = useNotice()
@@ -217,7 +230,8 @@ function Switch({ editing, column, recordKey, label, value, locked, onSaved }: S
   const shown = sending ?? value
 
   const toggle = async () => {
-    if (busy || locked) return
+    if (refusal) return notice(refusal)
+    if (busy) return
     const name = column.edits
     const next = shown === 'true' ? 'false' : 'true'
     setSending(next)
@@ -236,7 +250,9 @@ function Switch({ editing, column, recordKey, label, value, locked, onSaved }: S
     } else {
       message = result.message
     }
-    notice(m('actionFailed', { action: label, message }), { asks: true })
+    const elsewhere = result.kind === 'invalid' && result.elsewhere
+    const link = elsewhere ? { href: `/${editing.slug}/${encodeURIComponent(recordKey)}`, label: m('openForm') } : undefined
+    notice(m('actionFailed', { action: label, message }), { asks: true, link })
   }
 
   return (
@@ -245,8 +261,8 @@ function Switch({ editing, column, recordKey, label, value, locked, onSaved }: S
       // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a checkbox says by itself whether it is on
       role="switch"
       aria-label={label}
-      aria-disabled={locked || undefined}
-      data-tip={locked ? m('cantChangeRecord') : undefined}
+      aria-disabled={refusal ? true : undefined}
+      data-tip={refusal}
       className="switch align-middle aria-disabled:cursor-default aria-disabled:opacity-50"
       checked={shown === 'true'}
       onChange={() => void toggle()}
@@ -258,6 +274,7 @@ function Switch({ editing, column, recordKey, label, value, locked, onSaved }: S
 function inWords(column: Column, cell: Value | undefined, locale: string): string {
   if (cell?.label) return cell.label
   if (!cell?.value) return m('empty')
+  if (column.kind === 'boolean') return m(cell.value === 'true' ? 'yes' : 'no')
 
   return column.kind === 'number' || column.kind === 'decimal' ? formatNumber(cell.value, locale, cell.currency) : cell.value
 }
