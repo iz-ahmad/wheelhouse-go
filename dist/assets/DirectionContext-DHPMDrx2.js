@@ -1,1 +1,0 @@
-import{Jt as e,Zt as t}from"./main-CrO0UOAa.js";var n=t(e(),1),r=n.createContext(void 0);function i(){return n.useContext(r)?.direction??`ltr`}export{i as t};

@@ -1,0 +1,1 @@
+import{P as e}from"./InternalBackdrop-CMP30vPI.js";import{o as t}from"./DialogTitle-DbI2pI3I.js";var n=e(function(e){return t(`dialog`,e)});export{n as t};
