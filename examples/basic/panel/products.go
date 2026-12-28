@@ -26,15 +26,15 @@ func (Products) Meta() resource.Meta {
 
 func (Products) Table() []column.Column {
 	return []column.Column{
-		column.Text("name").Sortable().Searchable(),
+		column.Text("name").Sortable().Searchable().Editable(),
 		column.Text("category.name").Label("Category"),
 		column.Badge("status").Tones(map[any]column.Tone{
 			models.Draft:    column.Neutral,
 			models.Live:     column.Positive,
 			models.Archived: column.Warning,
-		}),
+		}).Editable(),
 		column.Money("price").Sortable(),
-		column.Number("stock").Sortable(),
+		column.Number("stock").Sortable().Editable(),
 		column.DateTime("created_at").Label("Created").Since().Sortable(),
 	}
 }
