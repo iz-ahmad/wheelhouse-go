@@ -13,6 +13,7 @@ export interface Why {
 interface Holder {
   keep: (() => boolean) | undefined
   why: Why | undefined
+  sent: (() => boolean) | undefined
 }
 
 // One for each part that holds something: a form, a dialog over it, a run.
@@ -22,14 +23,18 @@ let ask: ((leave: () => void, kept: boolean, why?: Why) => void) | undefined
 
 export const isUnsaved = () => holders.size > 0
 
+// What is on its way to the server can be left, though the page mustn't go.
+const atRisk = () => [...holders].some((one) => !one.sent?.())
+
 /** Lets the reader go: what was held is saved, deleted or given up. */
 export const release = () => holders.clear()
 
 /**
  * draft stores what is held, and answers whether there now is a draft. The
- * answer lets go at once, ahead of the next render.
+ * answer lets go at once, ahead of the next render. sent says whether it is
+ * being saved just now.
  */
-export function useUnsaved(dirty: boolean, draft?: () => boolean, why?: Why): () => void {
+export function useUnsaved(dirty: boolean, draft?: () => boolean, why?: Why, sent?: () => boolean): () => void {
   const held = useRef<Holder>(undefined)
   const title = why?.title
   const hint = why?.hint
@@ -37,7 +42,7 @@ export function useUnsaved(dirty: boolean, draft?: () => boolean, why?: Why): ()
     if (!dirty) {
       return
     }
-    const mine = { keep: draft, why: title === undefined || hint === undefined ? undefined : { title, hint } }
+    const mine = { keep: draft, why: title === undefined || hint === undefined ? undefined : { title, hint }, sent }
     held.current = mine
     holders.add(mine)
     address = window.location.href
@@ -45,7 +50,7 @@ export function useUnsaved(dirty: boolean, draft?: () => boolean, why?: Why): ()
     return () => {
       holders.delete(mine)
     }
-  }, [dirty, draft, title, hint])
+  }, [dirty, draft, title, hint, sent])
 
   return useCallback(() => {
     if (held.current) holders.delete(held.current)
@@ -57,7 +62,7 @@ const asks = (leave: () => void) => ask?.(leave, keep(), [...holders].find((one)
 
 /** Runs leave, asking first when that would lose what a form holds. */
 export function leaving(leave: () => void): void {
-  if (!isUnsaved() || !ask) {
+  if (!atRisk() || !ask) {
     leave()
 
     return
@@ -92,7 +97,7 @@ window.addEventListener('beforeunload', (event) => {
 window.addEventListener(
   'popstate',
   (event) => {
-    if (!isUnsaved() || !ask) {
+    if (!atRisk() || !ask) {
       return
     }
     // Back has happened by now: the form's address goes back before asking.
