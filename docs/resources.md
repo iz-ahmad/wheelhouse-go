@@ -238,6 +238,7 @@ func (Categories) Policy() policy.Policy {
 - `ViewAny` decides who may open the list. Without it, nobody may.
 - `View`, `Update` and `Delete` are asked about one record, and `Create` about a new one. Without an ability, nobody may. `Update` and `Delete` need `View`.
 - `Scope` limits which records exist for the user. When everyone who may see the list sees every record, set `AllRecords: true` instead. A policy with neither stops startup.
+- A `Scope`, and a tab's query, can't pick a database with `On`: the panel reads and writes on the database of the request's context. Put another one there with `db.Connection`, in a middleware of your application.
 
 No form offers `team_id`, so the `Category` model has to fill it in a `Creating` hook. Until it does, creating categories is off.
 
