@@ -263,6 +263,22 @@ func TestAnEditOfAStaleFieldIsRefused(t *testing.T) {
 	}
 }
 
+// An answer lost on the way is asked for again, with what was seen before it.
+func TestAnEditSentAgainAfterItWasSavedSucceeds(t *testing.T) {
+	t.Parallel()
+
+	w, product, key := serveEdits(t, editable())
+	body := w.change(t, key, "stock", map[string]any{"stock": "9"})
+	w.client.PatchJSON("/w/"+key, body).AssertOK()
+	saved := found[testapp.Product](t, w, product.ID)
+
+	res := w.client.PatchJSON("/w/"+key, body)
+
+	if got := found[testapp.Product](t, w, product.ID); res.Status != http.StatusOK || got.Stock != 9 || !got.UpdatedAt.Equal(saved.UpdatedAt) {
+		t.Errorf("got %d %s: %+v", res.Status, res.Body, got)
+	}
+}
+
 func TestAnEditBesideAnotherFieldsChangeSucceeds(t *testing.T) {
 	t.Parallel()
 
