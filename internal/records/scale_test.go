@@ -40,13 +40,13 @@ func inserted(t *testing.T, ctx context.Context) {
 	case db.SQLite:
 		statements = []string{
 			"with recursive n(i) as (select 1 union all select i + 1 from n where i < " + count + ") " +
-				"insert into samples (id, day, amount, taken_at) " +
-				"select i, '2026-01-01', i % 1000, datetime('2026-01-01', '+' || i || ' seconds') from n",
+				"insert into samples (id, day, amount, taken_at, memo, level) " +
+				"select i, '2026-01-01', i % 1000, datetime('2026-01-01', '+' || i || ' seconds'), '', 0 from n",
 		}
 	case db.Postgres:
 		statements = []string{
-			"insert into samples (id, day, amount, taken_at) " +
-				"select i, date '2026-01-01', i % 1000, timestamp '2026-01-01' + i * interval '1 second' " +
+			"insert into samples (id, day, amount, taken_at, memo, level) " +
+				"select i, date '2026-01-01', i % 1000, timestamp '2026-01-01' + i * interval '1 second', '', 0 " +
 				"from generate_series(1, " + count + ") as n(i)",
 			"analyze samples",
 		}

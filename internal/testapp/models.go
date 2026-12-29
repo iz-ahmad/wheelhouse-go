@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -242,6 +243,20 @@ type Sample struct {
 	Day     date.Date
 	Amount  numeric.Decimal
 	TakenAt time.Time
+	Memo    string
+	Level   Level
+}
+
+// Level is kept as a number and written as a word.
+type Level int
+
+func (l Level) MarshalText() ([]byte, error) { return []byte("level " + strconv.Itoa(int(l))), nil }
+
+func (l *Level) UnmarshalText(text []byte) error {
+	n, err := strconv.Atoi(strings.TrimPrefix(string(text), "level "))
+	*l = Level(n)
+
+	return err
 }
 
 // Folder and Note have a trash.

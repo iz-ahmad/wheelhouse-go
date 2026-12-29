@@ -191,6 +191,8 @@ func migrations() []db.Migration {
 				t.Date("day")
 				t.Decimal("amount", 12, 2)
 				t.Timestamp("taken_at")
+				t.Text("memo")
+				t.Integer("level")
 				// The large list measured in internal/records is ordered by it.
 				t.Index("taken_at", "id")
 			})
