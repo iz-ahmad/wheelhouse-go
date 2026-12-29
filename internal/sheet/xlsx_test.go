@@ -287,3 +287,34 @@ func TestAFileHoldsAMillionRows(t *testing.T) {
 		}
 	}
 }
+
+// A float carries the noise of binary arithmetic in its last digits, which
+// Excel doesn't keep: as text, a sum would skip it without saying so.
+func TestAFloatIsANumberInExcel(t *testing.T) {
+	t.Parallel()
+
+	values := []sheet.Value{
+		{Kind: sheet.Float, Text: "3.3000000000000003"},
+		{Kind: sheet.Float, Text: "-0.30000000000000004"},
+		{Kind: sheet.Float, Text: "123456789.12345678"},
+		{Kind: sheet.Float, Text: "1000000000000000000000"},
+		{Kind: sheet.Float, Text: "NaN"},
+		{Kind: sheet.Float, Text: "-Inf"},
+	}
+
+	want := []cell{
+		{V: "3.3"},
+		{V: "-0.3"},
+		{V: "123456789.123457"},
+		{V: "1e+21"},
+		{Type: "inlineStr", Style: "4", Text: "NaN"},
+		{Type: "inlineStr", Style: "4", Text: "-Inf"},
+	}
+	if rows := cells(t, written(t, sheet.Excel, []string{"A"}, values)); !slices.Equal(rows[1], want) {
+		t.Errorf("got %+v, want %+v", rows[1], want)
+	}
+	// A CSV file has the number as it is stored.
+	if got := string(written(t, sheet.CSV, []string{"A"}, values[:1])); got != "A\r\n3.3000000000000003\r\n" {
+		t.Errorf("got %q", got)
+	}
+}
