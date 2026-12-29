@@ -518,7 +518,8 @@ test('a long name beside the folded menu leaves its link free', async ({ page })
   await page.route('**/api/v1/meta', async (route) => {
     const response = await route.fetch()
     const meta = await response.json()
-    meta.navigation.find((item: { label: string }) => item.label === 'Customers').label = long
+    // The last link in the menu.
+    meta.navigation.find((item: { label: string }) => item.label === 'Events').label = long
     await route.fulfill({ response, json: meta })
   })
   await open(page)
