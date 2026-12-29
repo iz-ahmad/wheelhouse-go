@@ -41,10 +41,21 @@ warning  events: has over 10,000 rows and no index for sorting by duration_ms. A
 
 With `APP_DEBUG` on, the log says the same, once, the first time a list is sorted or filtered that way. The panel only reads your indexes; it never adds one.
 
-It looks at the default sort, the sortable columns, the `BelongsTo`, date range and number range filters, and `deleted_at` where there is a trash. An index counts when it starts with the column, or has it right after `deleted_at`. So it can ask for an index you don't need, and you can ignore it when:
+It looks at the default sort, the sortable columns, and the `BelongsTo`, date range and number range filters. On PostgreSQL and MySQL it also asks for `deleted_at` where there is a trash. An index counts when the column comes first in it, or right after `deleted_at`, except on PostgreSQL, where such an index doesn't serve a sort. An index of only some rows, a full-text or hash index, and the part of an index from an expression or a column prefix on don't count.
+
+It can ask for an index you don't need, and you can ignore it when:
 
 - your policy's scope narrows every list by another column, such as a team, and your index starts with that one: the doctor doesn't see scopes;
 - the table is written far more than it is read that way. You could also remove `Sortable()`, or the filter.
+
+Two things it can't ask for:
+
+- **SQLite and `deleted_at`.** Don't index `deleted_at` alone, or put it first in only some indexes. SQLite then reads every list through that index and sorts the whole table, until `ANALYZE` has run. If an index starts with `deleted_at`, give every column you sort by its own `(deleted_at, column)` index.
+- **A column that can be empty, on PostgreSQL.** Lists put empty values first going up and last going down, which a plain index doesn't, so the doctor says nothing about sorting by it. Make the column one that can't be empty, or add the index yourself:
+
+  ```sql
+  create index posts_published_at on posts (published_at desc nulls last, id desc)
+  ```
 
 ## Counts
 
