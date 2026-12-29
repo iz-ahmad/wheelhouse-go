@@ -7,6 +7,7 @@ import type { FormField, FormSchema, RecordDetail } from '../api/queries'
 import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
+import { useSaveKey } from '../shell/shortcuts'
 import { useUnsaved } from '../shell/unsaved'
 import { buttonClass } from '../ui/Button'
 import { useLast } from '../ui/motion'
@@ -95,6 +96,8 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
 
   useUnsaved(dirty, draft.keep)
   useEffect(() => onDirty?.(dirty), [dirty, onDirty])
+  const element = useRef<HTMLFormElement>(null)
+  useSaveKey(() => element.current?.requestSubmit())
 
   // A clean form follows the record. A changed one takes what doesn't collide,
   // such as what an action changed, and otherwise finds out when it saves.
@@ -349,7 +352,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     : []
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
+    <form ref={element} noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
       {draft.offered && <DraftOffer saved={draft.offered.saved} locale={locale} onRestore={restore} onDiscard={draft.discard} />}
       {refused && problems.length > 0 && (
         <div id="form-errors" tabIndex={-1} className="card appear border-danger px-4 py-3">
