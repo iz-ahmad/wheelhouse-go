@@ -156,6 +156,26 @@ test('the page can be left and the end is still said', async ({ page, big, isMob
   await shot(page, 'tasks', 'told')
 })
 
+// Nothing could call back the request that starts a run.
+test('a run that is being started offers no Stop', async ({ page, big }) => {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/actions/publish/queue', async (route) => {
+    await held
+    await route.continue()
+  })
+  await askToPublish(page, big.url)
+
+  await confirm(page, 'Publish').click()
+
+  await expect(confirm(page, 'Publish')).toHaveAttribute('aria-disabled', 'true')
+  await expect(confirm(page, 'Cancel')).toHaveAttribute('aria-disabled', 'true')
+  await expect(confirm(page, 'Stop')).toHaveCount(0)
+  await expect(dialog(page).getByRole('progressbar')).toHaveCount(0)
+  answer()
+  await expect(notice(page, 'Publish: started in the background.')).toBeVisible()
+})
+
 test('a changed number asks again', async ({ page, big, problems }) => {
   problems.allowConsole(/status of 409/)
   await askToPublish(page, big.url)
