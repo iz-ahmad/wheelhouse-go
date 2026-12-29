@@ -27,6 +27,11 @@ Every secure default is listed here with the test that proves it.
 | A search service's error is never shown to the user | `TestAnEngineErrorIsNeverShown`, `TestTheDoctorLooksAtTheSearchService` |
 | Nobody the panel would refuse is signed in by its page | `TestSigningInWithoutAccessIsRefused`, `TestAnAbilityThatFailsNeverSignsIn` |
 | A wrong password and an unknown login get the same answer | `TestAWrongPasswordAndAnUnknownLoginLookTheSame` |
+| Nobody takes a list away as a file unless its policy's `Export` allows it, with `ViewAny` | `TestExportIsItsOwnAbility`, `TestAnExportNeedsItsAbility` |
+| An export never holds a record outside the policy's scope, or a related one outside its own | `TestAnExportNeverLeavesTheScope`, `FuzzListParameters` |
+| An export never holds a secret column | `TestAnExportNeverHoldsASecret` |
+| Nothing in an exported file runs as a formula | `TestCSVTextIsNeverAFormula`, `TestExcelTextIsNeverAFormula`, `FuzzSheet` |
+| An export is asked by POST with the panel's CSRF token, and holds at most `Exports.Direct` records | `TestAnExportIsRefusedLikeEverythingElse`, `TestAnExportOverTheLimitIsRefused`, `TestDirectIsChecked` |
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
 | The cache never holds a typed login | `TestTheCacheNeverHoldsTheLogin` |
 | Signing in starts a new session with a new CSRF token | `TestTheSessionChangesOnSigningIn` |
