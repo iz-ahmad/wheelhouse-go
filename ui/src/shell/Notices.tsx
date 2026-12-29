@@ -13,9 +13,9 @@ interface Notice {
   at: string
   /** It asks the reader to do something, so it waits to be closed. */
   asks: boolean
-  /** Where to go about it. */
-  link?: { href: string; label: string }
-  /** What can be done about it, such as taking it back. It stays longer. */
+  /** Where to go about it, or with download a file to save, under that name. */
+  link?: { href: string; label: string; download?: string }
+  /** What can be done about it, such as taking it back. It stays longer, as one with a link does. */
   action?: { label: string; run: () => void }
 }
 
@@ -82,6 +82,21 @@ export function NoticeArea() {
   )
 }
 
+function Led({ link: { href, label, download } }: { link: NonNullable<Notice['link']> }) {
+  const className = 'shrink-0 rounded-sm font-medium underline underline-offset-2'
+
+  // A file is the server's to answer, not the router's.
+  return download === undefined ? (
+    <Link href={href} className={className}>
+      {label}
+    </Link>
+  ) : (
+    <a href={href} download={download} className={className}>
+      {label}
+    </a>
+  )
+}
+
 interface ToastProps {
   notice: Notice
   leaving: boolean
@@ -99,7 +114,7 @@ function Toast({ notice, leaving, lasts, close, onGone }: ToastProps) {
   // The time runs only while nobody is reading or using it.
   const stays = leaving || notice.asks || lasts === 0 || pointed || focused
   const Drawn = notice.asks ? InfoIcon : CircleCheckIcon
-  const time = notice.action ? Math.max(lasts, acting) : lasts
+  const time = notice.action || notice.link ? Math.max(lasts, acting) : lasts
 
   useEffect(() => {
     if (stays) {
@@ -137,11 +152,7 @@ function Toast({ notice, leaving, lasts, close, onGone }: ToastProps) {
     >
       <Drawn aria-hidden="true" className={`size-4 shrink-0 ${notice.asks ? 'text-mark' : 'text-positive'}`} />
       <p className="min-w-0 grow wrap-anywhere">{notice.text}</p>
-      {notice.link && (
-        <Link href={notice.link.href} className="shrink-0 rounded-sm font-medium underline underline-offset-2">
-          {notice.link.label}
-        </Link>
-      )}
+      {notice.link && <Led link={notice.link} />}
       {notice.action && (
         <button
           type="button"
