@@ -149,7 +149,7 @@ func TestAnExpressionNamesItsRecords(t *testing.T) {
 	a, s, keys := sorted(t, resource.Of[testapp.Category]())
 	seats := strconv.FormatInt(keys["Seats"], 10)
 
-	got := list(t, a, s, screens.Request{Where: one("category", "none_of", seats, "999999")})
+	got := list(t, a, s, screens.Request{Where: one("category", "any_of", seats, "999999")})
 	want := []screens.AppliedWhere{{Field: "category", Choices: []screens.Choice{{Value: seats, Label: "Seats"}}}}
 	if fmt.Sprint(got.Where) != fmt.Sprint(want) {
 		t.Errorf("got %+v, want %+v", got.Where, want)
@@ -256,7 +256,11 @@ func TestWhatAnExpressionRefuses(t *testing.T) {
 		"too many values":            statuses(51),
 		"too long":                   long(2001),
 		"a zero byte":                "{\"all\":[[\"name\",\"is\",\"a\x00\"]]}",
-		"not UTF-8":                  "{\"all\":[[\"name\",\"is\",\"\xff\"]]}",
+		"a zero byte, escaped":       `{"all":[["name","contains","a\u0000"]]}`,
+		// The second would replace the first, which would widen the list.
+		"a key twice":             `{"all":[["name","is","chair"]],"all":[["name","is_not","chair"]]}`,
+		"a key twice, further in": `{"all":[{"any":[["name","is","chair"]],"any":[["name","is_not","chair"]]}]}`,
+		"not UTF-8":               "{\"all\":[[\"name\",\"is\",\"\xff\"]]}",
 	} {
 		_, err := s.List(a.ctx, screens.Request{Where: expression, Page: pagination.Page{Number: 1, Size: 25}})
 		var refused *screens.Refused
@@ -331,14 +335,18 @@ func TestConditionsNeverTellWhatIsHidden(t *testing.T) {
 	a, s, keys := sorted(t, ownCategories{})
 	seats, lights := strconv.FormatInt(keys["Seats"], 10), strconv.FormatInt(keys["Lights"], 10)
 
-	for _, expression := range []string{one("category", "any_of", lights), one("category", "none_of", lights)} {
+	for _, expression := range []string{
+		one("category", "any_of", lights), one("category", "none_of", lights),
+		// Leaving out the record that can't be seen would widen "none of".
+		one("category", "none_of", seats, lights), one("category", "none_of", seats, "999999"),
+	} {
 		if _, err := s.List(a.ctx, screens.Request{Where: expression, Page: pagination.Page{Number: 1, Size: 25}}); err == nil {
 			t.Errorf("%s: a hidden record was matched", expression)
 		}
 	}
 	for expression, want := range map[string][]string{
-		one("category", "any_of", seats, lights):  {"Chair"},
-		one("category", "none_of", seats, lights): {"Lamp", "Plain"},
+		one("category", "any_of", seats, lights): {"Chair"},
+		one("category", "none_of", seats, seats): {"Lamp", "Plain"},
 		// What points at a hidden record looks like what points at none.
 		one("category", "filled"): {"Chair"},
 		one("category", "empty"):  {"Lamp", "Plain"},
@@ -353,6 +361,49 @@ func TestConditionsNeverTellWhatIsHidden(t *testing.T) {
 	for _, expression := range []string{one("category", "any_of", seats), one("category", "empty")} {
 		if _, err := refusedToThem.List(ctx, screens.Request{Where: expression, Page: pagination.Page{Number: 1, Size: 25}}); err == nil {
 			t.Errorf("%s: a refused resource's field was taken", expression)
+		}
+	}
+}
+
+type callers struct {
+	resource.Base[testapp.Category]
+}
+
+type callersTeam struct{}
+
+// A scope that reads something only the request has.
+func (callers) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Category]{ViewAny: anyone, Scope: func(ctx context.Context, q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] {
+		team, _ := ctx.Value(callersTeam{}).(int)
+
+		return q.WhereEq("team_id", team)
+	}}
+}
+
+// A job whose related records differ from the request's would act on others.
+func TestAnExpressionsRelatedRecordsAreInItsShape(t *testing.T) {
+	t.Parallel()
+
+	a, s, _ := sorted(t, callers{})
+	asked := context.WithValue(a.ctx, callersTeam{}, 1)
+
+	shape := func(ctx context.Context, where string) string {
+		t.Helper()
+
+		out, err := s.Shape(ctx, screens.Request{Where: where, Page: pagination.Page{Number: 1, Size: 25}})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return out
+	}
+	for _, where := range []string{one("category", "empty"), one("category", "filled")} {
+		first := shape(asked, where)
+		if again := shape(asked, where); again != first {
+			t.Errorf("%s: the same request has two shapes", where)
+		}
+		if shape(a.ctx, where) == first {
+			t.Errorf("%s: another scope of the related records went unnoticed", where)
 		}
 	}
 }
