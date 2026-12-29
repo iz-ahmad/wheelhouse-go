@@ -722,3 +722,25 @@ test('the list says when the search service is down', async ({ page }) => {
   await expectAccessible(page)
   await shot(page, 'list', 'search_down')
 })
+
+// The list stays mounted, hidden, while the next page's script loads, so its
+// delayed search still runs.
+test('a search still being typed doesn’t call back someone who opened a record', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(25)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/assets/Record-*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.clock.install()
+
+  await searchBox(page).fill('skillet')
+  await page.getByRole('link', { name: 'Cast iron skillet' }).click()
+  await page.clock.runFor(1000)
+  release()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Cast iron skillet' })).toBeVisible()
+  expect(new URL(page.url()).pathname).toMatch(/\/products\/\d+$/)
+})
