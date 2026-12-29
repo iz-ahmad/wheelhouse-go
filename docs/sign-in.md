@@ -161,7 +161,7 @@ Register it as for suspended accounts, and where you have both, give each query 
 - 5 attempts a minute for one login from one network. Signing in clears the count.
 - 30 attempts a minute from one network, over all logins.
 
-The counts live in your application's cache. See [SECURITY.md](../SECURITY.md) for what that asks of your setup.
+The counts live in your application's cache, as do the panel's limits on each person's exports, searches and changes. See [SECURITY.md](../SECURITY.md) for what that asks of your setup.
 
 Listeners for the framework's `auth.AttemptingLogin`, `auth.LoginFailed[models.User]`, `auth.LoginThrottled`, `auth.TwoFactorChallenged[models.User]`, `auth.LoggedIn[models.User]` and `auth.LoggedOut[models.User]` hear the panel's sign-ins too. A listener that fails is reported and doesn't stop anyone signing in.
 
