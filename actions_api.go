@@ -173,14 +173,8 @@ func (p *Panel[U]) runSelection(r *web.Request) *web.Response {
 	} else {
 		report, err = s.RunBulk(r, a, sel)
 	}
-	var recounted *screens.Recounted
-	switch {
-	case errors.As(err, &recounted):
-		return web.JSON(api.Recounted{
-			Message: lang.Get(r, "The number of matching records changed. Check it and try again."), Count: recounted.Count,
-		}).WithStatus(recounted.StatusCode())
-	case err != nil:
-		return web.Fail(err)
+	if err != nil {
+		return unrun(r, err)
 	}
 
 	out := api.BulkResult{
@@ -192,6 +186,18 @@ func (p *Panel[U]) runSelection(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(out)
+}
+
+// unrun is the answer to a run over many records that didn't happen.
+func unrun(r *web.Request, err error) *web.Response {
+	var recounted *screens.Recounted
+	if errors.As(err, &recounted) {
+		return web.JSON(api.Recounted{
+			Message: lang.Get(r, "The number of matching records changed. Check it and try again."), Count: recounted.Count,
+		}).WithStatus(recounted.StatusCode())
+	}
+
+	return web.Fail(err)
 }
 
 // selection is what the request asks to act on, within what a request may hold.
