@@ -27,6 +27,7 @@ A condition on related records:
 
 ## Decision
 
+- Whatever can't be applied and would widen the list is refused: a part that can't be read, a key given twice, or a record that "none of" names and the user can't see.
 - An expression is applied whole or refused whole, with a message. This holds in a list, an export, a run and a queued job, which ends with the message.
 - It is `{"all": […]}` or `{"any": […]}` of `[field, comparison, value…]` and groups, in `where`. A saved view keeps it as part of its address.
 - Related records are counted and matched through a subquery that starts from the related resource's query, so its policy and trash rules apply. A count takes distinct keys.
@@ -37,5 +38,5 @@ A condition on related records:
 - A saved view that names something gone has to be rebuilt or cleared.
 - The whole expression is one group beside the policy's scope, so no "or" in it reaches outside.
 - "Contains" and "lacks" use one `like` expression of the panel's, so that they are exact opposites. A change in how the framework matches text isn't followed.
-- A queued export or run keeps the expression and the records its pickers matched, and stops if it reads differently when the job runs.
+- A queued export or run keeps the expression and the records its pickers matched, and stops if it reads differently when the job runs, related policies included.
 - Related conditions and counts read the related table, and text conditions read the list's.
