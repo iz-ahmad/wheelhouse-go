@@ -75,13 +75,15 @@ The person is told that the file is being prepared, and again when it is ready, 
 - A queue that runs jobs later, such as `database`, with `queue.CreateTables` in a migration, or `redis`. With `sync` the file is written while the request waits, and with `discard` never. `wheelhouse:doctor` warns of both.
 - A worker, `go run . queue:work` or `./app queue:work`, kept running.
 - The [scheduler](https://go.laravel.com/docs/scheduling), which removes expired files every hour. Each new export removes some too.
-- A private disk, the default one unless `Config.Exports.Disk` names another. A public disk is refused at startup. With several servers or workers, they need one disk between them, such as an S3 bucket, kept private.
+- A private disk, the default one unless `Config.Exports.Disk` names another. A public disk is refused at startup. With several servers or workers, they need one disk between them, such as an S3 bucket, kept private. On S3, add a lifecycle rule that aborts incomplete multipart uploads, so that what a stopped worker left goes too.
 
 ### What a job can't see
 
 A queued export runs as the person who asked for it, but not inside their request. Your `Scope`, tabs, filters and `Display` functions get the user with `auth.User`, the application's services and their language. They don't get the request: nothing a middleware put in the context, no route parameter, header or session.
 
-So a `Scope` that reads such a value, a current team for example, has to match nothing when it isn't there, never everything:
+The panel notes the query your `Scope` and tab make when an export is asked for. If they make another one in the job, the export is refused and the reason is in your error reports. So a `Scope` or tab that reads a request value gets no queued exports, and neither does one that binds a value that differs each time, such as a time written as text. Times bound as `time.Time` are left out of the comparison.
+
+Still have such a `Scope` match nothing when the value isn't there, never everything:
 
 ```go
 Scope: func(ctx context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] {
