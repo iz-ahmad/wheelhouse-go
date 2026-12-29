@@ -116,6 +116,11 @@ func (Users) FindForLogin(ctx context.Context, email string) (*models.User, erro
 
 	return &user, err
 }
+
+// A password reset looks the user up here.
+func (u Users) FindByEmail(ctx context.Context, email string) (*models.User, error) {
+	return u.FindForLogin(ctx, email)
+}
 ```
 
 ```go
@@ -141,6 +146,11 @@ func (Users) FindForLogin(ctx context.Context, email string) (*models.User, erro
 	user, err := model.Query[models.User]().WhereNull("deleted_at").WhereEq("email", email).First(ctx)
 
 	return &user, err
+}
+
+// A password reset looks the user up here.
+func (u Users) FindByEmail(ctx context.Context, email string) (*models.User, error) {
+	return u.FindForLogin(ctx, email)
 }
 ```
 

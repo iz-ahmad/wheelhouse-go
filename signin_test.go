@@ -1040,11 +1040,11 @@ func TestTheGuidesProvidersKeepThemOut(t *testing.T) {
 	t.Parallel()
 
 	for what, guide := range map[string]struct {
-		users  laravel.UserProvider
+		users  auth.Users[suspendable]
 		column string
 	}{
-		"a suspended user":    {laravel.Users[suspendable](suspendedOut{}), "suspended_at"},
-		"a user in the trash": {laravel.Users[suspendable](trashedOut{}), "deleted_at"},
+		"a suspended user":    {suspendedOut{}, "suspended_at"},
+		"a user in the trash": {trashedOut{}, "deleted_at"},
 	} {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
@@ -1054,14 +1054,14 @@ func TestTheGuidesProvidersKeepThemOut(t *testing.T) {
 	}
 }
 
-func keptOut(t *testing.T, users laravel.UserProvider, column string) {
+func keptOut(t *testing.T, users auth.Users[suspendable], column string) {
 	t.Helper()
 
 	panel := wheelhouse.New(func(cfg *wheelhouse.Config[suspendable]) {
 		cfg.CanAccess = func(context.Context, *suspendable) error { return nil }
 	})
 	client := testapp.New(t, panel, laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
-		options.Users = []laravel.UserProvider{users}
+		options.Users = []laravel.UserProvider{laravel.Users[suspendable](users)}
 	}))
 	ana := suspendable{Name: "Ana", Email: "ana@example.com", Password: hashed(t, client)}
 	if err := model.Create(client.Context(), &ana); err != nil {
@@ -1079,6 +1079,10 @@ func keptOut(t *testing.T, users laravel.UserProvider, column string) {
 		t.Fatal(err)
 	}
 
+	// A password reset looks the user up by email.
+	if _, err := users.FindByEmail(client.Context(), "ana@example.com"); !db.IsNotFound(err) {
+		t.Errorf("found by email: %v", err)
+	}
 	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
 	remembered := client.NewBrowser()
 	remembered.SetCookie("remember_web", kept.Value)

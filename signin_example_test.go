@@ -96,6 +96,10 @@ func (trashedOut) FindForLogin(ctx context.Context, email string) (*suspendable,
 	return &user, err
 }
 
+func (u trashedOut) FindByEmail(ctx context.Context, email string) (*suspendable, error) {
+	return u.FindForLogin(ctx, email)
+}
+
 type suspendedOut struct{ auth.ModelUsers[suspendable] }
 
 func (suspendedOut) Find(ctx context.Context, id string) (*suspendable, error) {
@@ -108,4 +112,8 @@ func (suspendedOut) FindForLogin(ctx context.Context, email string) (*suspendabl
 	user, err := model.Query[suspendable]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
 
 	return &user, err
+}
+
+func (u suspendedOut) FindByEmail(ctx context.Context, email string) (*suspendable, error) {
+	return u.FindForLogin(ctx, email)
 }
