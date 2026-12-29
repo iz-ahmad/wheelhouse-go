@@ -258,6 +258,43 @@ In the API, each value is `filter=name:value`, repeated: `filter=status:live&fil
 
 A relationship filter matches only records its own resource shows the user, so it can't be used to find out what points at a hidden one.
 
+## Advanced filter
+
+A list also takes conditions in groups, where all of a group apply or any of them, such as chairs that have five reviews or more and are live or out of stock. There is nothing to write. For now it is read from the list's address and the API, as `where`:
+
+```json
+{"all": [
+  ["name", "contains", "chair"],
+  ["reviews", "count", "5.."],
+  {"any": [["status", "any_of", "live"], ["stock", "between", "..0"]]}
+]}
+```
+
+A group is `{"all": […]}` or `{"any": […]}`, and holds conditions and other groups. A condition is a field, a comparison and its values, all as strings.
+
+| Field | Comparisons | Values |
+| --- | --- | --- |
+| A string | `contains`, `lacks`, `starts`, `ends`, `is`, `is_not` | A text, matched without regard to case |
+| A string or number with named values | `any_of`, `none_of` | One or more of them |
+| A bool | `is` | `true` or `false` |
+| A relationship with a resource, such as `category` | `any_of`, `none_of` | Keys of related records |
+| A date, or a date and time | `between`, `outside` | `from..to`, as in a filter, either end open |
+| A number, or money in its currency | `between`, `outside` | `from..to` |
+| A has-one or has-many relationship with a resource, such as `reviews` | `count` | How many related records, as `n..m`, either end open |
+
+A field that can be without a value also takes `empty` and `filled`, with no values. A string is empty when it holds no value or `""`, and a relationship when it points at nothing the user can see.
+
+The fields are the list's filters, then the columns of its table, hidden ones too, then those relationships. Left out are secrets, a column with `Display`, because matching it would tell what the mask hides, a text column that holds a UUID, money whose currency is stored beside it unless a filter names one, and a relationship whose model has no resource or whose field is `json:"-"`. A field of a resource the user may not open isn't offered. A name is the filter's or the column's, and the resource's description in the API lists them with their comparisons.
+
+- `lacks`, `is_not`, `none_of` and `outside` are the exact opposites, so they also match what has no value. An amount in another currency is outside every range.
+- Related records are those the related resource's policy shows the user, without the trashed ones.
+- A condition that can't be read refuses the whole filter, with a message, rather than being left out: an unknown field, comparison or value could otherwise show, export or delete more than was asked for. The same goes for a saved view that names a column or a value that is gone.
+- It holds 20 conditions, groups 3 deep, 50 values in a condition, 200 characters in a value and 2,000 in all. A request with one counts as a search against the person's limit.
+
+It narrows everything a filter does: the list, its totals, exports, and selecting all that match, also in a queued run. Tab counts ignore it, as they ignore filters. A text condition reads the table's rows as search does, and a `count` reads the related table, so index its foreign key.
+
+To leave a resource without it, set `NoAdvancedFilter` in its `Meta`.
+
 ## Tabs
 
 `Tabs` splits a list into views of it. The first is the one the list opens on.
@@ -282,7 +319,7 @@ A tab is not a permission: it narrows what the policy's `Scope` allows and can't
 
 ## Saved views
 
-The Views button keeps the list as it is under a name: its tab, filters, search, order and rows per page, but not its columns or the page number. The button shows a view's name while the list matches it, and the menu renames it, updates it to what is on screen, or deletes it.
+The Views button keeps the list as it is under a name: its tab, filters, advanced filter, search, order and rows per page, but not its columns or the page number. The button shows a view's name while the list matches it, and the menu renames it, updates it to what is on screen, or deletes it.
 
 A view is its owner's alone. A person keeps up to 50 of them on a resource, with names of up to 60 characters. Opening one is like opening a link to the list: the policy and its `Scope` apply as they always do, so a view never shows more than its owner may see.
 
