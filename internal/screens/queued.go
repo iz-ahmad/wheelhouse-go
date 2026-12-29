@@ -29,6 +29,7 @@ type Asked struct {
 	Tab     string   `json:"tab,omitempty"`
 	Search  string   `json:"search,omitempty"`
 	Filters []string `json:"filters,omitempty"`
+	Where   string   `json:"where,omitempty"`
 	// Narrowed and Shape are what Screen.Narrowing and Screen.Shape made of
 	// that for the person who asked.
 	Narrowed []string `json:"narrowed"`
@@ -77,7 +78,7 @@ func (s *Screen) Ask(r *web.Request, name string, m Matching) (Asked, []byte, er
 		return Asked{}, nil, err
 	}
 
-	asked := Asked{Tab: m.Tab, Search: m.Search, Filters: m.Filters}
+	asked := Asked{Tab: m.Tab, Search: m.Search, Filters: m.Filters, Where: m.Where}
 	if asked.Narrowed, err = s.Narrowing(r, m.Request); err != nil {
 		return Asked{}, nil, err
 	}
@@ -204,7 +205,8 @@ func (s *Screen) highest(ctx context.Context, tab string, query records.Query, c
 // that now makes another query than it did when asked is refused, as it would
 // act on other records.
 func (s *Screen) Batch(ctx context.Context, a Asked, after string, limit int) ([]string, error) {
-	query, shown, applied, _, err := s.matches(ctx, Request{Tab: a.Tab, Search: a.Search, Filters: a.Filters})
+	req := Request{Tab: a.Tab, Search: a.Search, Filters: a.Filters, Where: a.Where}
+	query, shown, applied, named, err := s.matches(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +215,7 @@ func (s *Screen) Batch(ctx context.Context, a Asked, after string, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	if shape != a.Shape || !slices.Equal(s.narrowing(a.Tab, shown, applied), a.Narrowed) {
+	if shape != a.Shape || !slices.Equal(s.narrowing(req, shown, applied, named), a.Narrowed) {
 		return nil, &Refused{Message: lang.Get(ctx, "This list can't be prepared in the background. Narrow it and try again.")}
 	}
 	bound := func(column meta.Column, text string) error {
