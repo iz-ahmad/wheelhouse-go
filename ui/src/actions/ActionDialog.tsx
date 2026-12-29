@@ -22,6 +22,8 @@ interface Props {
   about: string
   /** In place of the action's name. */
   title?: string
+  /** A line under the question, about how it will run. */
+  note?: string | undefined
   /** What a run tells, in place of the question. */
   report?: ReactNode
   /** Read out when it changes. Given from the start, so that the first words are too. */
@@ -45,7 +47,7 @@ interface Props {
 
 /** What is asked before an action runs: its question, and its form. */
 export default function ActionDialog(props: Props) {
-  const { slug, action, about, title, report, said, locked, open, returnTo, onClose, onClosed } = props
+  const { slug, action, about, title, note, report, said, locked, open, returnTo, onClose, onClosed } = props
   const arrived = useArrived()
   const form = useActionForm(slug, action.name, action.form)
   const way = useRef<HTMLButtonElement>(null)
@@ -72,10 +74,11 @@ export default function ActionDialog(props: Props) {
           className={popupClass}
         >
           <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{title ?? action.label}</AlertDialog.Title>
-          {report === undefined && (about !== '' || action.confirm !== '') && (
+          {report === undefined && (about !== '' || action.confirm !== '' || note !== undefined) && (
             <AlertDialog.Description render={<div />} className="flex flex-col gap-3 wrap-anywhere">
               {about !== '' && <p className="font-medium">{about}</p>}
               {action.confirm !== '' && <p className="text-muted">{action.confirm}</p>}
+              {note !== undefined && <p className="text-muted">{note}</p>}
             </AlertDialog.Description>
           )}
           {report !== undefined ? (
