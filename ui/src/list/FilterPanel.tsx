@@ -3,14 +3,13 @@ import { Popover } from '@base-ui/react/popover'
 import { XIcon } from 'lucide-react'
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useEffectEvent, useId, useState, useSyncExternalStore } from 'react'
 import type { components } from '../api/schema'
-import { Face, type Option } from '../form/fields/BelongsTo'
-import Picker from '../form/fields/Picker'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
 import { useArrived } from '../ui/motion'
+import { Choices, Records, YesNo } from './controls'
 import { type ApiFilter, mayBeNumber, presetNames, presets, readNumber, readRange, writeNumber, writeRange } from './filters'
 import { decimalSeparator } from './format'
-import { chosen, type FilterState, longestSearch } from './listState'
+import { chosen, type FilterState } from './listState'
 
 interface Fields {
   slug: string
@@ -28,9 +27,11 @@ export type FilterPanelProps = Fields & {
   triggerRef: Ref<HTMLButtonElement>
   defaultOpen: boolean
   onOpenChange: (open: boolean) => void
+  /** Opens the advanced filter, where the list has one. */
+  onAdvanced?: (() => void) | undefined
 }
 
-export default function FilterPanel({ trigger, face, triggerRef, defaultOpen, onOpenChange, ...fields }: FilterPanelProps) {
+export default function FilterPanel({ trigger, face, triggerRef, defaultOpen, onOpenChange, onAdvanced, ...fields }: FilterPanelProps) {
   const [open, setOpen] = useState(defaultOpen)
   const arrived = useArrived()
   const sheet = useNarrow()
@@ -42,6 +43,19 @@ export default function FilterPanel({ trigger, face, triggerRef, defaultOpen, on
     setOpen(next)
     onOpenChange(next)
   }
+  const advanced = onAdvanced && (
+    <div className="border-t border-line p-3 first:border-t-0">
+      <Button
+        className="w-full"
+        onClick={() => {
+          change(false)
+          onAdvanced()
+        }}
+      >
+        {m('advancedFilter')}
+      </Button>
+    </div>
+  )
 
   if (sheet) {
     return (
@@ -60,6 +74,7 @@ export default function FilterPanel({ trigger, face, triggerRef, defaultOpen, on
             </div>
             <div className="min-h-0 grow overflow-y-auto">
               <Groups {...fields} />
+              {advanced}
             </div>
             <div className="border-t border-line p-3">
               <Dialog.Close className={`${buttonClass('primary')} w-full`}>{m('done')}</Dialog.Close>
@@ -81,6 +96,7 @@ export default function FilterPanel({ trigger, face, triggerRef, defaultOpen, on
           <Popover.Popup className="menu pop max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto">
             <Popover.Title className="sr-only">{m('filters')}</Popover.Title>
             <Groups {...fields} />
+            {advanced}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -136,133 +152,6 @@ function Groups({ slug, filters, values, applied, locale, onChange }: Fields) {
       </div>
     )
   })
-}
-
-const row = 'flex min-h-8 cursor-pointer items-center gap-2 wrap-anywhere'
-const box = 'size-4 shrink-0 accent-mark'
-// With more, finding one takes a search.
-const plenty = 8
-
-function Choices({ filter, given, onChange }: { filter: ApiFilter; given: readonly string[]; onChange: (next: string[]) => void }) {
-  const [typed, setTyped] = useState('')
-  const options = filter.options ?? []
-  const sought = typed.toLocaleLowerCase()
-  const shown = options.filter((option) => option.label.toLocaleLowerCase().includes(sought))
-
-  return (
-    <>
-      {options.length > plenty && (
-        <input
-          type="search"
-          aria-label={m('searchFor', { name: filter.label })}
-          placeholder={m('search')}
-          maxLength={longestSearch}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-          dir="auto"
-          className="field"
-        />
-      )}
-      {shown.map((option) => (
-        <label key={option.value} className={row}>
-          <input
-            type="checkbox"
-            className={box}
-            checked={given.includes(option.value)}
-            onChange={(event) =>
-              onChange(
-                options
-                  .map((one) => one.value)
-                  .filter((value) => (value === option.value ? event.target.checked : given.includes(value))),
-              )
-            }
-          />
-          {option.label}
-        </label>
-      ))}
-      {shown.length === 0 && <p className="text-muted">{m('noOptions')}</p>}
-    </>
-  )
-}
-
-function YesNo({ given, onChange }: { given: string; onChange: (value: string) => void }) {
-  const name = useId()
-  const answers = [
-    ['', m('any')],
-    ['true', m('yes')],
-    ['false', m('no')],
-  ] as const
-
-  return (
-    <div className="flex flex-wrap gap-4">
-      {answers.map(([value, label]) => (
-        <label key={value} className={row}>
-          <input
-            type="radio"
-            name={name}
-            className={box}
-            checked={(given === 'true' || given === 'false' ? given : '') === value}
-            onChange={() => onChange(value)}
-          />
-          {label}
-        </label>
-      ))}
-    </div>
-  )
-}
-
-interface RecordsProps {
-  slug: string
-  filter: ApiFilter
-  given: readonly string[]
-  named: Option[]
-  onChange: (next: string[]) => void
-}
-
-// The records chosen, and a picker that adds one.
-function Records({ slug, filter, given, named, onChange }: RecordsProps) {
-  const [picked, setPicked] = useState<Option[]>([])
-  const names = new Map([...picked, ...named].map((option) => [option.value, option.label]))
-  const choose = m('chooseFor', { name: filter.label })
-
-  return (
-    <>
-      {given.map((value) => (
-        <label key={value} className={row}>
-          <input
-            type="checkbox"
-            className={box}
-            checked
-            onChange={(event) => {
-              const group = event.currentTarget.closest('fieldset')
-              // Not every input: the picker has a hidden one of its own.
-              const boxes = group?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []
-              const rest = [...boxes].filter((one) => one !== event.currentTarget)
-              ;(rest[0] ?? group?.querySelector('button'))?.focus()
-              onChange(given.filter((one) => one !== value))
-            }}
-          />
-          {names.get(value) ?? m('hiddenRecord')}
-        </label>
-      ))}
-      <Picker
-        slug={slug}
-        source="filters"
-        field={{ name: filter.name, label: filter.label, required: true }}
-        value={null}
-        trigger={{ type: 'button', className: 'field flex cursor-pointer items-center gap-2 text-start', 'aria-label': choose }}
-        face={<Face text={choose} />}
-        triggerRef={null}
-        defaultOpen={false}
-        onPick={(option) => {
-          if (option && !given.includes(option.value)) {
-            setPicked((all) => [...all, option])
-            onChange([...given, option.value])
-          }
-        }}
-      />
-    </>
-  )
 }
 
 function Dates({ given, onChange }: { given: string; onChange: (value: string) => void }) {
