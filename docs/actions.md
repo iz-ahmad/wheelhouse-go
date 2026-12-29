@@ -139,7 +139,7 @@ If it fails then, the change stays and the error is reported.
 
 ## Selections
 
-An `Each` action without `Single` runs on many records at once. People tick rows in the list, across pages, and Shift+click takes a range. With the whole page ticked, "Select all" takes everything the list matches. A bar then floats at the bottom with the actions and, where the policy lets people delete, Delete. The selection ends when the tab, search or filters change.
+An `Each` action without `Single` runs on many records at once. People tick rows in the list, across pages, and Shift+click takes a range. With the whole page ticked, "Select all" takes everything the list matches, and on a list without a total it counts them first. A bar then floats at the bottom with the actions and, where the policy lets people delete, Delete. The selection ends when the tab, search or filters change.
 
 Each record gets its own transaction and the same checks, so one that refuses doesn't stop the rest. Who may run an action is asked record by record: the bar offers it, and the records someone may not run it on are listed as refused.
 
