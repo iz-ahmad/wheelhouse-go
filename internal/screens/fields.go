@@ -68,8 +68,11 @@ func (b builder) advanced(s *Screen, built []*Screen) {
 			s.Conditions = append(s.Conditions, c)
 		}
 	}
+	_, written := b.resource.(filtering)
 	for _, f := range s.Filters {
-		add(b.filterCondition(f))
+		if written || !masked(s.Columns, f.Name) {
+			add(b.filterCondition(f))
+		}
 	}
 	for _, c := range s.Columns {
 		if condition, ok := b.columnCondition(c, built); ok {
@@ -81,6 +84,13 @@ func (b builder) advanced(s *Screen, built []*Screen) {
 			add(condition)
 		}
 	}
+}
+
+// masked is whether a column of the field, or of the relationship, has Display.
+func masked(columns []Column, name string) bool {
+	return slices.ContainsFunc(columns, func(c Column) bool {
+		return c.Display != nil && (c.Name == name || c.Relation != nil && c.Relation.Name == name)
+	})
 }
 
 func (b builder) filterCondition(f Filter) Condition {
