@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -125,6 +126,128 @@ func TestCursorPagesHoldEveryRowOnce(t *testing.T) {
 	}
 }
 
+// A sort value too long for an address, or with a zero byte, still leads on.
+func TestCursorPagesGoOnPastValuesAnAddressCantHold(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	long := strings.Repeat("ব", 1500)
+	tails := []string{long, long, long}
+	switch db.From(ctx).Dialect() {
+	case db.SQLite: // and it alone takes text that isn't UTF-8
+		tails = []string{long, "a\x00b", "c\xff"}
+	case db.MySQL, db.MariaDB:
+		tails = []string{long, "a\x00b", long}
+	}
+	for i := range 11 {
+		stored(t, ctx, &testapp.Sample{Day: date.Of(date.Now(ctx)), TakenAt: date.Now(ctx), Memo: []string{"b", "a", "c"}[i%3] + tails[i%3]})
+	}
+	source := records.Of[testapp.Sample]()
+	for _, desc := range []bool{false, true} {
+		walked(t, ctx, source, cursored("memo", "id", desc), fmt.Sprintf("long values, desc %v", desc))
+	}
+
+	q := cursored("memo", "id", false)
+	first := paged(t, ctx, source, q)
+	if len(first.Next) > 2000 {
+		t.Fatalf("a cursor of %d characters", len(first.Next))
+	}
+	// The row the cursor names must still be there, and in scope.
+	for what, scope := range map[string]records.Scope{
+		"out of scope": func(q any) any { return q.(*model.Builder[testapp.Sample]).Where("id", "<", 0) },
+		"in scope":     records.Everything,
+	} {
+		scoped := q
+		scoped.Scope, scoped.Cursor = scope, first.Next
+		page := paged(t, ctx, source, scoped)
+		if (what == "in scope") != (page.Previous != "") {
+			t.Errorf("%s: previous %q", what, page.Previous)
+		}
+	}
+	for _, key := range []string{"999999", "abc", "-1", "1.5", "99999999999999999999"} {
+		q.Cursor = sealed(t, ctx, encoded(`{"_order":"memo","_pointsToNextItems":true,"_row":"`+key+`"}`))
+		if page := paged(t, ctx, source, q); !slices.Equal(ids(page), ids(first)) {
+			t.Errorf("row %s: got %v", key, ids(page))
+		}
+	}
+}
+
+// The framework's own cursor writes such a number as its word, which it then
+// refuses.
+func TestCursorPagesSortANumberWrittenAsAWord(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	for i := range 11 {
+		stored(t, ctx, &testapp.Sample{Day: date.Of(date.Now(ctx)), TakenAt: date.Now(ctx), Level: testapp.Level(i % 3)})
+	}
+	for _, desc := range []bool{false, true} {
+		walked(t, ctx, records.Of[testapp.Sample](), cursored("level", "id", desc), fmt.Sprintf("level, desc %v", desc))
+	}
+}
+
+// sealed is a cursor as the panel would send it, holding any text.
+func sealed(t *testing.T, ctx context.Context, cursor string) string {
+	t.Helper()
+
+	text, err := crypt.EncryptString(ctx, cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return text
+}
+
+// opened is what a cursor the panel sent holds.
+func opened(t *testing.T, ctx context.Context, cursor string) pagination.Cursor {
+	t.Helper()
+
+	text, err := crypt.DecryptString(ctx, cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := pagination.ParseCursor(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return held
+}
+
+// A database can fail on a value the Go type allows, such as a number too wide
+// for its column, so no value from a request is ever bound.
+func TestOnlyACursorThePanelWroteIsRead(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	for range 5 {
+		stored(t, ctx, &testapp.Sample{Day: date.Of(date.Now(ctx)), TakenAt: date.Now(ctx)})
+	}
+	source := records.Of[testapp.Sample]()
+	q := cursored("level", "id", false)
+	first := paged(t, ctx, source, q)
+	issued := opened(t, ctx, first.Next)
+
+	tampered := []byte(first.Next)
+	tampered[len(tampered)/2] ^= 1
+	cursors := map[string]string{"its own text": issued.String(), "one changed": string(tampered)}
+	for _, value := range []any{int64(1<<63 - 1), []byte{0xff, 0}, time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC), "a\x00"} {
+		issued.Values["samples.level"] = value
+		cursors[fmt.Sprintf("%#v", value)] = issued.String()
+	}
+	for what, cursor := range cursors {
+		q.Cursor = cursor
+		page, err := source.List(ctx, q)
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+			continue
+		}
+		if !slices.Equal(ids(page), ids(first)) || page.Previous != "" {
+			t.Errorf("%s: got %v, want %v", what, ids(page), ids(first))
+		}
+	}
+}
+
 // ranks stores a note of each rank and names them by it.
 func ranks(t *testing.T, ctx context.Context, of ...int64) map[string]int64 {
 	t.Helper()
@@ -210,10 +333,7 @@ func TestABrokenCursorStartsOver(t *testing.T) {
 	ranks(t, ctx, 1, 2, 3, 4, 5, 6, 7)
 	source, q := records.Of[testapp.Note](), cursored("rank", "id", false)
 	first := paged(t, ctx, source, q)
-	whole, err := pagination.ParseCursor(first.Next)
-	if err != nil {
-		t.Fatal(err)
-	}
+	whole := opened(t, ctx, first.Next)
 	with := func(column string, value any) string {
 		changed := pagination.Cursor{Values: map[string]any{}}
 		for name, kept := range whole.Values {
@@ -221,13 +341,13 @@ func TestABrokenCursorStartsOver(t *testing.T) {
 		}
 		changed.Values[column] = value
 
-		return changed.String()
+		return sealed(t, ctx, changed.String())
 	}
 
 	for what, cursor := range map[string]string{
 		"not base64":          "***",
-		"not JSON":            encoded("no"),
-		"nothing in it":       encoded(`{"_pointsToNextItems":true}`),
+		"not JSON":            sealed(t, ctx, encoded("no")),
+		"nothing in it":       sealed(t, ctx, encoded(`{"_pointsToNextItems":true}`)),
 		"text for a number":   with("notes.rank", "one"),
 		"a number too large":  with("notes.id", uint64(1<<63)),
 		"a time for a number": with("notes.rank", date.Now(ctx)),
@@ -241,7 +361,7 @@ func TestABrokenCursorStartsOver(t *testing.T) {
 	}
 }
 
-// PostgreSQL holds no zero byte in text.
+// PostgreSQL holds no zero byte in text, and no cursor from a request is bound.
 func TestACursorWithAZeroByteStartsOver(t *testing.T) {
 	t.Parallel()
 
@@ -249,10 +369,7 @@ func TestACursorWithAZeroByteStartsOver(t *testing.T) {
 	ranks(t, ctx, 1, 2, 3, 4, 5, 6, 7)
 	source, q := records.Of[testapp.Note](), cursored("title", "id", false)
 	first := paged(t, ctx, source, q)
-	cursor, err := pagination.ParseCursor(first.Next)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cursor := opened(t, ctx, first.Next)
 	cursor.Values["notes.title"] = "n\x00"
 
 	q.Cursor = cursor.String()
