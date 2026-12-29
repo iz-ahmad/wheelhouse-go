@@ -159,3 +159,21 @@ test('Ctrl+S saves the form as its button does', async ({ page, ownServer, probl
   await expect(heading(page, 'Ash stool')).toBeFocused()
   expect(await page.evaluate(() => (window as unknown as { taken: boolean[] }).taken)).toEqual([true, true])
 })
+
+test('a layout with no Latin letters saves and searches by where the key is', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await open(page, ownServer, '/products/new', 'New product')
+  await expect(page.getByRole('textbox', { name: /^Name/ })).toBeVisible()
+  // No layout can be chosen here, so the press is made as such a keyboard sends it.
+  const press = (key: string, code: string) =>
+    page.evaluate(
+      (init) => !document.body.dispatchEvent(new KeyboardEvent('keydown', { ...init, ctrlKey: true, bubbles: true, cancelable: true })),
+      { key, code },
+    )
+
+  expect(await press('ы', 'KeyS')).toBe(true)
+  await expect(page.getByRole('heading', { level: 2, name: 'Check the form' })).toBeVisible()
+
+  expect(await press('л', 'KeyK')).toBe(true)
+  await expect(page.getByRole('dialog', { name: 'Search pages and records' })).toBeVisible()
+})
