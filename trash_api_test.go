@@ -2,6 +2,7 @@ package wheelhouse_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -241,4 +242,56 @@ func FuzzTrashKey(f *testing.F) {
 			t.Errorf("%q: a live note is gone", key)
 		}
 	})
+}
+
+// purgedOneByOne is notes nobody may move to the trash, emptied one at a time.
+type purgedOneByOne struct{ guardedNotes }
+
+func (purgedOneByOne) Meta() resource.Meta {
+	return resource.Meta{Slug: "purged", Label: "Purged", NoBulkDelete: true}
+}
+
+func (p purgedOneByOne) Policy() policy.Policy {
+	rules := p.guardedNotes.Policy().(policy.For[testapp.User, hushed])
+	rules.Delete = nil
+
+	return rules
+}
+
+func TestTheAPISaysWhetherSeveralMayBeDeletedForGood(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		resource resource.Resource
+		slug     string
+		want     bool
+	}{
+		"as usual":   {guardedNotes{}, "notes", true},
+		"one by one": {purgedOneByOne{}, "purged", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := testapp.New(t, wheelhouse.New(func(cfg *settings) {
+				cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+				cfg.Resources = []resource.Resource{tt.resource, teamCategories{}}
+			}))
+			ana := testapp.User{Name: "Ana", Email: "ana@example.com"}
+			if err := model.Create(client.Context(), &ana); err != nil {
+				t.Fatal(err)
+			}
+
+			res := client.ActingAs(&ana).GetJSON("/admin/api/v1/resources/" + tt.slug).AssertOK()
+			var got struct {
+				CanForceDelete bool  `json:"can_force_delete"`
+				Several        *bool `json:"bulk_force_delete"`
+			}
+			if err := json.Unmarshal([]byte(res.Body), &got); err != nil {
+				t.Fatal(err)
+			}
+			if !got.CanForceDelete || got.Several == nil || *got.Several != tt.want {
+				t.Errorf("got %s", res.Body)
+			}
+		})
+	}
 }
