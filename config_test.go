@@ -192,3 +192,33 @@ func TestANoticeTimeThatCantBeMeantIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestAPublicDiskIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		defaultDisk string
+		exports     wheelhouse.Exports
+		want        string
+	}{
+		"the public disk":         {exports: wheelhouse.Exports{Disk: "public"}, want: "Config.Exports.Disk"},
+		"an unknown disk":         {exports: wheelhouse.Exports{Disk: "nowhere"}, want: "Config.Exports.Disk"},
+		"a public default disk":   {defaultDisk: "public", exports: wheelhouse.Exports{Queue: true}, want: "Config.Exports.Disk"},
+		"too short a time":        {exports: wheelhouse.Exports{Keep: time.Minute}, want: "Config.Exports.Keep"},
+		"too long a time":         {exports: wheelhouse.Exports{Keep: 31 * 24 * time.Hour}, want: "Config.Exports.Keep"},
+		"a public default unused": {defaultDisk: "public"},
+		"the defaults":            {exports: wheelhouse.Exports{Queue: true}},
+		"the longest":             {exports: wheelhouse.Exports{Queue: true, Disk: "local", Keep: 30 * 24 * time.Hour}},
+	} {
+		cfg := laraveltest.Config()
+		if tt.defaultDisk != "" {
+			cfg.Filesystems.Default = tt.defaultDisk
+		}
+		_, err := laravel.New(laravel.Options{Config: cfg, Packages: []laravel.Package{
+			wheelhouse.New(func(c *settings) { c.Exports = tt.exports }),
+		}})
+		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
