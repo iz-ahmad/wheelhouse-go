@@ -476,3 +476,25 @@ func TestNullAndEmptyNeverShareACount(t *testing.T) {
 		t.Errorf("NULL: counted %d", got)
 	}
 }
+
+// A scope can reach into another table, as a membership does.
+func TestAWriteToAnotherTableStartsCountsAfresh(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	stored(t, ctx, &testapp.Note{Title: "a", Rank: 1})
+	q := cursored("rank", "id", false)
+	q.Total = records.Cached
+	q.Scope = func(q any) any {
+		return q.(*model.Builder[testapp.Note]).WhereRaw("title in (select name from tags)")
+	}
+	if got := paged(t, ctx, records.Of[testapp.Note](), q).Total.N; got != 0 {
+		t.Fatalf("counted %d", got)
+	}
+	if err := records.Of[testapp.Tag]().Create(ctx, &testapp.Tag{Name: "a"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := paged(t, ctx, records.Of[testapp.Note](), q).Total.N; got != 1 {
+		t.Errorf("after the write: counted %d", got)
+	}
+}
