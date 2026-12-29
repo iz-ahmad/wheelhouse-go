@@ -150,7 +150,7 @@ A run in the page goes in parts of at most 100 records, and a part starts no new
 - **Stopped:** someone stopped it, a function returned an unexpected error, or the server refused a later part. The rest weren't changed.
 - **Lost:** a part got no answer, so up to 100 more records may have been done. The panel never sends a part again. It offers to reload the list.
 
-At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000 in the page, or 100,000 [in the background](#in-the-background). All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It works whatever `Meta.Total` says: without an exact total the panel counts first, no further than 10,000. It isn't offered while the search service is down.
+At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000 in the page, or 100,000 [in the background](#in-the-background). All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It works whatever `Meta.Total` says: without an exact total the panel counts first, no further than 10,000, or 100,000 with a queue. It isn't offered while the search service is down.
 
 Deleting a selection is built in where the policy lets people delete. `Meta.NoBulkDelete` removes it.
 
@@ -166,7 +166,11 @@ It is on by default. `cfg.Actions.Queue = false` turns it off, and `NoQueue` kee
 action.Each("publish", publish).NoQueue().Can(editor),
 ```
 
-A queued run does each record as the page does: in its own transaction, locked, within the scope, after asking `View`, `Can` and `When`. It takes the records that matched when it was asked for, none made since, and never more than the person confirmed. A record's change and the run's place are saved together, so a run that a worker left half done goes on where it was and does no record twice, even by an action without `When`.
+A queued run does each record as the page does: in its own transaction, locked, within the scope, after asking `View`, `Can` and `When`. A record's change and the run's place are saved together, so a run that a worker left half done goes on where it was and does no record twice, even by an action without `When`.
+
+A queued run keeps the tab, search and filters, not a list of records, and applies them again as it goes. It takes no record made since it was asked for, and never more than the person confirmed. One that stops matching before the run reaches it is left alone, and an older one that starts to match may be taken in its place. Restoring and deleting for good take nothing thrown away since the question. If the list comes to make another query, because a filter can no longer be applied or the `Scope` answers differently, the run stops within 500 records and says so.
+
+A long run works in turns of about two minutes and queues each next one, so other jobs go in between.
 
 Mail, calls to other services and other outside work belong in `db.AfterCommit`: a record whose change is undone then sends nothing.
 
