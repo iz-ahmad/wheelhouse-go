@@ -45,6 +45,7 @@ func TestTheExport(t *testing.T) {
 	// Newest first, as the list has them.
 	notes.Export().AssertRows([]string{"b", "2"}, []string{"a", "1"})
 	notes.Filter("rank", "2..").Export().AssertRows([]string{"b", "2"})
+	notes.Where(`{"all":[["rank","between","2.."]]}`).Export().AssertRows([]string{"b", "2"})
 
 	a := app{client: client, admin: &user}
 	fails(t, a, a.admin, func(p *wheelhousetest.Panel) { p.Resource("notes").Export().AssertRows([]string{"a", "1"}) }, "exports")
