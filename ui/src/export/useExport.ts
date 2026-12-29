@@ -6,6 +6,9 @@ import { useNotice } from '../shell/Notices'
 
 export type Format = 'xlsx' | 'csv'
 
+/** The most records picked by hand that the server writes to a file. */
+export const mostExported = 100
+
 /** What of a list to write. */
 export interface Wanted {
   query: { tab: string; search: string; filter: string[]; sort: string }
