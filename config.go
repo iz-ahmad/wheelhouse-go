@@ -32,11 +32,21 @@ type Config[U auth.Authenticatable] struct {
 	// so leave it off if the application's login checks more.
 	OwnSignIn bool
 	// Notices says how long a message such as "Changes saved." stays.
-	Notices   Notices
+	Notices Notices
+	// Exports says how much of a list can be taken away as a file, by those a
+	// policy's Export allows.
+	Exports   Exports
 	Resources []resource.Resource
 	// AllowAll lets everyone who may open the panel do everything with
 	// resources that have no policy.
 	AllowAll bool
+}
+
+// Exports limits the files a list is written to.
+type Exports struct {
+	// Direct is the most records a file is written with while the user waits,
+	// up to 100,000. Zero means 10,000.
+	Direct int
 }
 
 // Notices is how the messages that report a finished action leave the screen.
@@ -78,6 +88,8 @@ const (
 	defaultPath   = "/admin"
 	defaultAccent = "#4f46e5"
 	defaultNotice = 4 * time.Second
+	defaultDirect = 10_000
+	mostDirect    = 100_000
 )
 
 var pathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)+$`)
@@ -98,6 +110,12 @@ func (c *Config[U]) check(appName string, found *problems.List) {
 	if d := c.Notices.Duration; d != 0 && (d < time.Second || d > time.Hour) {
 		found.Add("Config.Notices.Duration", d.String()+" is outside 1 second to 1 hour.",
 			"Write one such as 8 * time.Second, or set KeepOpen.")
+	}
+	switch d := c.Exports.Direct; {
+	case d < 0 || d > mostDirect:
+		found.Add("Config.Exports.Direct", fmt.Sprintf("%d is outside 1 to 100,000.", d), "Write one such as 20_000, or leave it 0 for 10,000.")
+	case d == 0:
+		c.Exports.Direct = defaultDirect
 	}
 }
 
