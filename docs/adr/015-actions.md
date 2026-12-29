@@ -34,6 +34,17 @@ People need to do more with records than edit them: publish, refund, import. It 
 - All that match isn't offered when the search service was down, and stops if it goes down.
 - A result leads to a page of the panel or a path on this site.
 
+### Queued runs
+
+Added on 2026-12-30.
+
+- With a queue that runs jobs later, all that match takes up to 100,000 records, and more than 10,000 run in a job. `Config.Actions.Queue` turns it off, `NoQueue` for one action.
+- The job runs as the person, and asks their rights again as it goes. A `Scope` or tab that makes another query there ends it.
+- A record's change and the run's place commit together, so no record is done twice.
+- The run goes by key, up to the highest key that matched when it was asked for. Where keys aren't numbers, `created_at` bounds it too.
+- An unexpected error fails that record and the run goes on; ten in a row end it.
+- A run is a row of the panel's own, apart from exports: it has counts and refusals, and no file.
+
 ## Consequences
 
-A large selection needs the page to stay open, until runs can be queued. A run that stops halfway leaves the earlier records done. A function that moves a record out of the scope isn't stopped, and its own queries aren't scoped: the guide says both.
+A large selection needs the page to stay open without a queue. A run that stops halfway leaves the earlier records done. A function that moves a record out of the scope isn't stopped, and its own queries aren't scoped: the guide says both.
