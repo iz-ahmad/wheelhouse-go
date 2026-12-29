@@ -7,16 +7,19 @@ export interface ListState {
   /** '' is the first. */
   tab: string
   filters: FilterState
+  /** Where a list paged by cursor starts. '' is the first page. */
+  cursor: string
 }
 
 /** Each filter's values, as they are after "name:" in the address. */
 export type FilterState = Readonly<Record<string, readonly string[]>>
 
 export const pageSizes = [10, 25, 50, 100]
-export const firstPage: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {} }
+export const firstPage: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {}, cursor: '' }
 export const longestSearch = 100
 // The server refuses a request with more.
 const mostFilterValues = 100
+const longestCursor = 2000
 
 export function readState(query: URLSearchParams): ListState {
   const page = whole(query.get('page'))
@@ -29,7 +32,13 @@ export function readState(query: URLSearchParams): ListState {
     search: cut(query.get('search') ?? ''),
     tab: query.get('tab') ?? '',
     filters: readFilters(query.getAll('filter')),
+    cursor: readCursor(query.get('cursor')),
   }
+}
+
+/** A cursor is for one order of one set of rows, so any other change drops it. */
+export function changed(state: ListState, change: Partial<ListState>): ListState {
+  return { ...state, cursor: '', ...change }
 }
 
 /** A filter's values. Its name may be one every object already has. */
@@ -89,6 +98,9 @@ export function writeState(state: ListState, defaults: ListState): string {
   if (state.perPage !== defaults.perPage) {
     query.set('per_page', String(state.perPage))
   }
+  if (state.cursor !== '') {
+    query.set('cursor', state.cursor)
+  }
   // A colon is fine in a query, and reads better as it is.
   const written = query.toString().replaceAll('%3A', ':')
 
@@ -97,7 +109,7 @@ export function writeState(state: ListState, defaults: ListState): string {
 
 /** What a saved view keeps of a list, written one way. The page isn't kept. */
 export function viewQuery(state: ListState, defaults: ListState): string {
-  return writeState({ ...state, page: 1 }, defaults).slice(1)
+  return writeState({ ...state, page: 1, cursor: '' }, defaults).slice(1)
 }
 
 /** A column's header goes ascending, descending, then back to the default. */
@@ -116,6 +128,10 @@ export function nextSort(column: string, sort: string, fallback: string): string
 /** Counts whole characters, as the server does. */
 export function cut(search: string): string {
   return Array.from(search).slice(0, longestSearch).join('')
+}
+
+function readCursor(text: string | null): string {
+  return text !== null && text.length <= longestCursor ? text : ''
 }
 
 function whole(text: string | null): number | undefined {
