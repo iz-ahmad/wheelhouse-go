@@ -167,3 +167,36 @@ func TestAPolicySaysWhichAbilitiesItHas(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestExportIsItsOwnAbility(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	ana := auth.WithUser(ctx, &testapp.User{ID: 1, IsAdmin: true})
+	ben := auth.WithUser(ctx, &testapp.User{ID: 2})
+	broken := errors.New("the database is down")
+
+	if err := (categories{Export: viewAny}).MayExport(ana); err != nil {
+		t.Errorf("Ana: %v", err)
+	}
+	for name, p := range map[string]categories{
+		"Ben":               {Export: viewAny},
+		"only ViewAny":      {ViewAny: viewAny},
+		"a nil answer":      {Export: func() auth.Ability[testapp.User] { return nil }},
+		"no ability at all": {},
+	} {
+		var denial *auth.Denial
+		if err := p.MayExport(ben); !errors.As(err, &denial) {
+			t.Errorf("%s: got %v, want a denial", name, err)
+		}
+	}
+	failing := categories{Export: func() auth.Ability[testapp.User] {
+		return func(context.Context, *testapp.User) error { return broken }
+	}}
+	if err := failing.MayExport(ana); !errors.Is(err, broken) {
+		t.Errorf("a failing ability: got %v", err)
+	}
+	if !(categories{Export: viewAny}).Has("export") || (categories{ViewAny: viewAny}).Has("export") {
+		t.Error("Has doesn't say whether anyone may export")
+	}
+}
