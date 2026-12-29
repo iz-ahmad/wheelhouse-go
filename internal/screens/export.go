@@ -24,6 +24,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/sheet"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
 // How many records are read at a time, so that a file of any size needs the
@@ -101,6 +102,11 @@ func (s *Screen) Narrowing(ctx context.Context, req Request) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return s.narrowing(req.Tab, shown, applied), nil
+}
+
+func (s *Screen) narrowing(name string, shown tab.Tab, applied []Applied) []string {
 	var out []string
 	for _, f := range applied {
 		for _, c := range f.Choices {
@@ -108,11 +114,11 @@ func (s *Screen) Narrowing(ctx context.Context, req Request) ([]string, error) {
 		}
 	}
 	slices.Sort(out)
-	if s.inTrash(req.Tab) {
-		return append(out, "trash"), nil
+	if s.inTrash(name) {
+		return append(out, "trash")
 	}
 
-	return append(out, "tab:"+shown.Name()), nil
+	return append(out, "tab:"+shown.Name())
 }
 
 // Shape is a digest of what the policy's Scope and the tab make of the query
@@ -122,7 +128,12 @@ func (s *Screen) Shape(ctx context.Context, req Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	statement, bound, err := s.from(req.Tab).Shape(ctx, query)
+
+	return s.shape(ctx, req.Tab, query)
+}
+
+func (s *Screen) shape(ctx context.Context, name string, query records.Query) (string, error) {
+	statement, bound, err := s.from(name).Shape(ctx, query)
 	if err != nil {
 		return "", err
 	}

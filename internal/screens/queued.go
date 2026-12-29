@@ -37,6 +37,9 @@ type Asked struct {
 	// kept when a key's order doesn't say which record is newer.
 	Until string `json:"until"`
 	Made  string `json:"made,omitempty"`
+	// Thrown is the latest deleted_at of what was asked for in the trash: what
+	// is thrown away after that stays.
+	Thrown string `json:"thrown,omitempty"`
 }
 
 // Queueable says whether the queue can run the named action over many records.
@@ -87,6 +90,13 @@ func (s *Screen) Ask(r *web.Request, name string, m Matching) (Asked, []byte, er
 	if made, ok := s.madeColumn(); ok {
 		if asked.Made, err = s.highest(r, m.Tab, query, made); err != nil {
 			return Asked{}, nil, err
+		}
+	}
+	if trashed {
+		if column, ok := s.Model.Column("deleted_at"); ok {
+			if asked.Thrown, err = s.highest(r, m.Tab, query, column); err != nil {
+				return Asked{}, nil, err
+			}
 		}
 	}
 
@@ -190,34 +200,21 @@ func (s *Screen) highest(ctx context.Context, tab string, query records.Query, c
 	return "", reload(ctx)
 }
 
-// Still refuses a run whose list makes another query than it did when asked,
-// which would act on other records.
-func (s *Screen) Still(ctx context.Context, a Asked) error {
-	request := Request{Tab: a.Tab, Search: a.Search, Filters: a.Filters}
-	narrowed, err := s.Narrowing(ctx, request)
-	if err != nil {
-		return err
-	}
-	refused := &Refused{Message: lang.Get(ctx, "This list can't be prepared in the background. Narrow it and try again.")}
-	if !slices.Equal(narrowed, a.Narrowed) {
-		return refused
-	}
-	shape, err := s.Shape(ctx, request)
-	if err != nil {
-		return err
-	}
-	if shape != a.Shape {
-		return refused
-	}
-
-	return nil
-}
-
-// Batch is the next keys of the run, in key order, after the one given.
+// Batch is the next keys of the run, in key order, after the one given. A list
+// that now makes another query than it did when asked is refused, as it would
+// act on other records.
 func (s *Screen) Batch(ctx context.Context, a Asked, after string, limit int) ([]string, error) {
-	query, _, _, err := s.matches(ctx, Request{Tab: a.Tab, Search: a.Search, Filters: a.Filters})
+	query, shown, applied, err := s.matches(ctx, Request{Tab: a.Tab, Search: a.Search, Filters: a.Filters})
 	if err != nil {
 		return nil, err
+	}
+	// Told from the very query the keys are read with.
+	shape, err := s.shape(ctx, a.Tab, query)
+	if err != nil {
+		return nil, err
+	}
+	if shape != a.Shape || !slices.Equal(s.narrowing(a.Tab, shown, applied), a.Narrowed) {
+		return nil, &Refused{Message: lang.Get(ctx, "This list can't be prepared in the background. Narrow it and try again.")}
 	}
 	bound := func(column meta.Column, text string) error {
 		var to any
@@ -243,6 +240,11 @@ func (s *Screen) Batch(ctx context.Context, a Asked, after string, limit int) ([
 	}
 	if made, ok := s.madeColumn(); ok && a.Made != "" {
 		if err := bound(made, a.Made); err != nil {
+			return nil, err
+		}
+	}
+	if column, ok := s.Model.Column("deleted_at"); ok && a.Thrown != "" {
+		if err := bound(column, a.Thrown); err != nil {
 			return nil, err
 		}
 	}

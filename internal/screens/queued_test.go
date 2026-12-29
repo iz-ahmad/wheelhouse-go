@@ -349,13 +349,10 @@ func TestABatchStopsAtTheLastKeyAskedFor(t *testing.T) {
 			t.Errorf("after %q: got %q, %v", tt.after, got, err)
 		}
 	}
-	if err := a.screen.Still(ctx, a.asked); err != nil {
-		t.Errorf("the same list: %v", err)
-	}
 	changed := a.asked
 	changed.Shape = strings.Repeat("0", 64)
-	if err := a.screen.Still(ctx, changed); err == nil {
-		t.Error("another query was taken for the same")
+	if _, err := a.screen.Batch(ctx, changed, "", 10); !errors.As(err, new(*screens.Refused)) {
+		t.Errorf("another query was taken for the same: %v", err)
 	}
 }
 

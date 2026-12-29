@@ -25,7 +25,7 @@ const (
 	// How many keys are read at once, and how often the user's rights to the
 	// resource are asked again.
 	batched = 500
-	// How long one attempt works before it lets other jobs have a turn.
+	// How long one job works before it queues the next, behind other jobs.
 	slice = 2 * time.Minute
 	// How long a report is kept.
 	reportKept = 7 * 24 * time.Hour
@@ -43,8 +43,8 @@ type Run struct{ ID int64 }
 // JobName implements queue.Named.
 func (Run) JobName() string { return "wheelhouse.run" }
 
-// JobOptions lets a job be taken up again for a day, as it gives way to others
-// many times, and stops after three errors.
+// JobOptions gives each turn of a run a day to be taken up, and stops it after
+// three errors.
 func (Run) JobOptions() queue.Options {
 	return queue.Options{
 		RetryFor: 24 * time.Hour, MaxErrors: 3, Timeout: 10 * time.Minute,
@@ -73,14 +73,13 @@ func (Clear) Handle(ctx context.Context) error {
 	return laravel.ServicesOf[*Runner](ctx).Clear(ctx)
 }
 
-// work is one attempt at a run.
+// work is one turn at a run.
 type work struct {
 	runner *Runner
 	// run is as it was last saved.
 	run     saved.Run
 	asked   screens.Asked
 	started time.Time
-	checked bool
 	inARow  int
 }
 
@@ -108,7 +107,7 @@ func (r *Runner) run(ctx context.Context, id int64) error {
 	}
 }
 
-// batch does the next records. over says the attempt is.
+// batch does the next records. over says the turn is.
 func (w *work) batch(ctx context.Context) (over bool, err error) {
 	// Everything is asked again: what was allowed then may not be now.
 	as, s, err := w.runner.allowed(ctx, w.run)
@@ -118,24 +117,14 @@ func (w *work) batch(ctx context.Context) (over bool, err error) {
 	if err != nil {
 		return true, err
 	}
-	// A list that is another one now would have the run act on other records.
-	if !w.checked {
-		err := s.Still(as, w.asked)
-		if refused, ok := errors.AsType[*screens.Refused](err); ok {
-			laravel.Report(ctx, fmt.Errorf("wheelhouse: run %d of %s stopped: the job's query differs from the request's, so the policy's Scope or the tab reads a value a job doesn't have, or one that changes: see docs/exports.md", w.run.ID, w.run.Resource))
-
-			return true, end(ctx, w.run.ID, saved.RunStopped, refused.Message)
-		}
-		if err != nil {
-			return true, err
-		}
-		w.checked = true
-	}
-
 	var keys []string
 	// Never more than was confirmed, whatever matches by now.
 	if left := w.run.Total - w.run.Handled; left > 0 {
-		if keys, err = s.Batch(as, w.asked, w.run.LastKey, min(batched, left)); err != nil {
+		keys, err = s.Batch(as, w.asked, w.run.LastKey, min(batched, left))
+		if refused, ok := errors.AsType[*screens.Refused](err); ok {
+			return true, w.changed(as, refused.Message)
+		}
+		if err != nil {
 			return true, err
 		}
 	}
@@ -147,11 +136,26 @@ func (w *work) batch(ctx context.Context) (over bool, err error) {
 			return true, err
 		}
 		if date.Now(ctx).Sub(w.started) >= slice {
-			return true, queue.Release(0)
+			// A released job keeps its place, and the database queue would take
+			// it again before anything queued since.
+			_, err := queue.Dispatch(ctx, Run{ID: w.run.ID})
+
+			return true, err
 		}
 	}
 
 	return false, nil
+}
+
+// changed stops a run whose list is another one now.
+func (w *work) changed(as context.Context, why string) error {
+	if w.run.Handled > 0 {
+		why = lang.Get(as, "The list changed while this was running, so it stopped. What was done stays done.")
+	} else {
+		laravel.Report(as, fmt.Errorf("wheelhouse: run %d of %s stopped: the job's query differs from the request's, so the policy's Scope or the tab reads a value a job doesn't have, or one that changes: see docs/exports.md", w.run.ID, w.run.Resource))
+	}
+
+	return end(as, w.run.ID, saved.RunStopped, why)
 }
 
 // allowed is the owner's context and the resource's screen, or a denial.
