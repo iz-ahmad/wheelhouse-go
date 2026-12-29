@@ -49,7 +49,12 @@ func run() error {
 		if op.Body != nil {
 			context.AddReqStructure(op.Body)
 		}
-		context.AddRespStructure(op.Response, openapi.WithHTTPStatus(op.Status))
+		if len(op.Files) == 0 {
+			context.AddRespStructure(op.Response, openapi.WithHTTPStatus(op.Status))
+		}
+		for _, contentType := range op.Files {
+			context.AddRespStructure(nil, openapi.WithHTTPStatus(op.Status), openapi.WithContentType(contentType))
+		}
 		for _, status := range append([]int{http.StatusUnauthorized, http.StatusForbidden}, op.Errors...) {
 			var body any = api.ErrorBody{}
 			if status == http.StatusConflict {
