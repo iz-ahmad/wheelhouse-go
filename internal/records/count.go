@@ -161,12 +161,12 @@ func remembered[T, V any](ctx context.Context, b *model.Builder[T], table, what 
 func keyOf(parts []any) (string, bool) {
 	hash := sha256.New()
 	for _, part := range parts {
-		text, ok := told(part)
+		text, null, ok := told(part)
 		if !ok {
 			return "", false
 		}
 		// Each part with its length, so that two can't read as one.
-		for _, piece := range []string{fmt.Sprintf("%T", part), text} {
+		for _, piece := range []string{fmt.Sprintf("%T %t", part, null), text} {
 			hash.Write(fmt.Appendf(nil, "%d:%s", len(piece), piece))
 		}
 	}
@@ -174,46 +174,47 @@ func keyOf(parts []any) (string, bool) {
 	return "wheelhouse:count:" + hex.EncodeToString(hash.Sum(nil)), true
 }
 
-// told is a bound value as text: what it holds, never where.
-func told(part any) (string, bool) {
+// told is a bound value as text: what it holds, never where. null is apart
+// from an empty text.
+func told(part any) (text string, null, ok bool) {
 	v := reflect.ValueOf(part)
 	if !v.IsValid() || v.Kind() == reflect.Pointer && v.IsNil() {
-		return "", true
+		return "", true, true
 	}
 	if valuer, ok := part.(driver.Valuer); ok {
 		value, err := valuer.Value()
 		if err != nil {
-			return "", false
+			return "", false, false
 		}
 		if v = reflect.ValueOf(value); !v.IsValid() {
-			return "", true
+			return "", true, true
 		}
 	}
 	for v.Kind() == reflect.Pointer {
 		if v.IsNil() {
-			return "", true
+			return "", true, true
 		}
 		v = v.Elem()
 	}
 	if at, ok := v.Interface().(time.Time); ok {
-		return at.Format(time.RFC3339Nano), true
+		return at.Format(time.RFC3339Nano), false, true
 	}
 	switch {
 	case v.Kind() == reflect.String:
-		return v.String(), true
+		return v.String(), false, true
 	case v.Kind() == reflect.Bool:
-		return strconv.FormatBool(v.Bool()), true
+		return strconv.FormatBool(v.Bool()), false, true
 	case v.CanInt():
-		return strconv.FormatInt(v.Int(), 10), true
+		return strconv.FormatInt(v.Int(), 10), false, true
 	case v.CanUint():
-		return strconv.FormatUint(v.Uint(), 10), true
+		return strconv.FormatUint(v.Uint(), 10), false, true
 	case v.CanFloat():
-		return strconv.FormatFloat(v.Float(), 'g', -1, 64), true
+		return strconv.FormatFloat(v.Float(), 'g', -1, 64), false, true
 	case (v.Kind() == reflect.Slice || v.Kind() == reflect.Array) && v.Type().Elem().Kind() == reflect.Uint8:
-		return fmt.Sprintf("%x", v.Interface()), true
+		return fmt.Sprintf("%x", v.Interface()), false, true
 	}
 
-	return "", false
+	return "", false, false
 }
 
 // A bound is a smallest or largest value, kept with its type.
