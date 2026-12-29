@@ -1,6 +1,7 @@
 package wheelhouse
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/indexes"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
@@ -149,6 +151,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	p.advise(r, s, list)
 
 	out := api.Records{
 		Data: []api.Record{}, Page: page, PerPage: perPage, HasMore: list.More, Sort: list.Sort,
@@ -171,6 +174,21 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(out)
+}
+
+// advise says in the log which index a large list lacked, after the answer.
+func (p *Panel[U]) advise(r *web.Request, s *screens.Screen, list screens.List) {
+	if p.advisor == nil {
+		return
+	}
+	filters := make([]string, len(list.Filters))
+	for i, f := range list.Filters {
+		filters[i] = f.Name
+	}
+	needs := indexes.Asked(s, records.IndexingOf(r), list.Sort, filters, list.Tab == screens.TrashTab)
+	r.Background(func(ctx context.Context) error {
+		return p.advisor.Check(ctx, s.Model.Table, needs)
+	})
 }
 
 func pagingOf(s *screens.Screen) string {

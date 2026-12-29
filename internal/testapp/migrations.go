@@ -36,6 +36,10 @@ func migrations() []db.Migration {
 				schema.Create(ctx, "tags", func(t *schema.Blueprint) {
 					t.ID()
 					t.String("name")
+					// For search, where the database has such an index. A sort can't use it.
+					if d := db.From(ctx).Dialect(); d == db.MySQL || d == db.MariaDB {
+						t.FullText("name")
+					}
 				}),
 				schema.Create(ctx, "profiles", func(t *schema.Blueprint) {
 					t.ID()
