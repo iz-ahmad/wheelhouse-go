@@ -1,8 +1,10 @@
-import { useMutation } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useContext, useRef, useState } from 'react'
 import type { Download } from '../api/client'
 import { useApi } from '../api/queries'
+import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
+import { Watching } from './watching'
 
 export type Format = 'xlsx' | 'csv'
 
@@ -14,13 +16,16 @@ export interface Wanted {
   query: { tab: string; search: string; filter: string[]; sort: string }
   columns: string[]
   keys?: string[]
-  /** What to say once it is saved. */
+  /** What to say once it is saved, or once it is queued. */
   done: string
+  preparing: string
 }
 
 export function useExport(slug: string) {
   const api = useApi()
   const notice = useNotice()
+  const watch = useContext(Watching)
+  const queries = useQueryClient()
   const [busy, setBusy] = useState(false)
   // A second press can arrive before the first is drawn as busy.
   const running = useRef(false)
@@ -36,8 +41,15 @@ export function useExport(slug: string) {
     setBusy(true)
     notice(undefined)
     try {
-      save(await mutateAsync({ format, what }))
-      notice(what.done)
+      const answer = await mutateAsync({ format, what })
+      if ('queued' in answer) {
+        watch(answer.queued.id)
+        void queries.invalidateQueries({ queryKey: ['exports'] })
+        notice(what.preparing, { asks: false, link: { href: '/exports', label: m('exportList') } })
+      } else {
+        save(answer)
+        notice(what.done)
+      }
     } catch (error) {
       notice(error instanceof Error ? error.message : String(error), { asks: true })
     } finally {
