@@ -56,6 +56,7 @@ type Resource struct {
 	Searchable bool     `json:"searchable" required:"true"`
 	Sort       string   `json:"sort" required:"true" description:"The default order: a column, with - in front for descending."`
 	PerPage    []int    `json:"per_page" required:"true" nullable:"false"`
+	Paging     string   `json:"paging" required:"true" enum:"numbered,cursor" description:"Cursor pages have no numbers, only a next and a previous one."`
 	Columns    []Column `json:"columns" required:"true" nullable:"false"`
 	Filters    []Filter `json:"filters" required:"true" nullable:"false" description:"Those the user may use."`
 	Tabs       []Tab    `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
@@ -139,6 +140,9 @@ type Records struct {
 	Page    int      `json:"page" required:"true"`
 	PerPage int      `json:"per_page" required:"true"`
 	Total   *int     `json:"total" required:"true" description:"Null when the resource doesn't count."`
+	// The cursors are those of a list with cursor paging, null at its ends.
+	NextCursor     *string `json:"next_cursor" required:"true"`
+	PreviousCursor *string `json:"previous_cursor" required:"true"`
 	// TotalCapped is set when the count stopped at Total.
 	TotalCapped bool            `json:"total_capped" required:"true" description:"Whether there are more than total."`
 	HasMore     bool            `json:"has_more" required:"true"`
@@ -320,6 +324,7 @@ type ResourceRequest struct {
 type RecordsRequest struct {
 	Resource string `path:"resource" required:"true" description:"A resource's slug."`
 	Page     int    `query:"page" minimum:"1"`
+	Cursor   string `query:"cursor" maxLength:"2000" description:"Where to start, for cursor paging. One that can't be read gives the first page."`
 	PerPage  int    `query:"per_page" description:"Another size than the resource's means 25."`
 	Sort     string `query:"sort" description:"A sortable column, with - in front for descending."`
 	Search   string `query:"search" maxLength:"100"`

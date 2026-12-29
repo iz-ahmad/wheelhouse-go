@@ -183,5 +183,15 @@ func migrations() []db.Migration {
 				}),
 			)
 		},
+	}, {
+		Name: "2026_12_29_100000_create_samples_table",
+		Run: func(ctx context.Context) error {
+			return schema.Create(ctx, "samples", func(t *schema.Blueprint) {
+				t.ID()
+				t.Date("day")
+				t.Decimal("amount", 12, 2)
+				t.Timestamp("taken_at")
+			})
+		},
 	}}
 }

@@ -307,6 +307,9 @@ func (r *Resource) Keys() []string {
 		if !found.HasMore {
 			return keys
 		}
+		if found.NextCursor != "" {
+			query.Set("cursor", found.NextCursor)
+		}
 	}
 }
 
@@ -314,9 +317,11 @@ type listing struct {
 	Data []struct {
 		Key string `json:"key"`
 	} `json:"data"`
-	HasMore bool   `json:"has_more"`
-	Tab     string `json:"tab"`
-	Filters []struct {
+	HasMore bool `json:"has_more"`
+	// NextCursor is set by a list paged by cursor, which ignores page.
+	NextCursor string `json:"next_cursor"`
+	Tab        string `json:"tab"`
+	Filters    []struct {
 		Name    string `json:"name"`
 		Choices []struct {
 			Value string `json:"value"`

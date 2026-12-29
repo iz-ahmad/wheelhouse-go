@@ -27,8 +27,9 @@ import (
 type Screen struct {
 	Slug, Label, Icon, Group string
 	Count, NoBulkDelete      bool
-	// Total says how the records are counted.
-	Total resource.Total
+	// Total says how the records are counted, and Paging how they are paged.
+	Total  resource.Total
+	Paging resource.Paging
 	// Trash says deleting moves a record to the trash. Source leaves out what
 	// is there.
 	Trash bool

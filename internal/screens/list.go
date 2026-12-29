@@ -13,6 +13,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
@@ -25,6 +26,8 @@ type Request struct {
 	// Sort is a column's name, with "-" in front for descending.
 	Sort string
 	Page pagination.Page
+	// Cursor is where a list paged by cursor starts, instead of Page's number.
+	Cursor string
 	// Tab is a tab's name, and Filters are each "name:value".
 	Tab     string
 	Filters []string
@@ -36,6 +39,8 @@ type List struct {
 	// Total is nil for a resource with NoTotal.
 	Total *records.Counted
 	More  bool
+	// Previous and Next are cursors, for a resource with CursorPaging.
+	Previous, Next string
 	// Sort is the order used, Tab the tab, and Filters what narrowed it.
 	Sort    string
 	Tab     string
@@ -90,6 +95,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	}
 	query.Sort, query.Desc, query.ByRank = column, desc, req.Sort == ""
 	query.Page, query.Total = req.Page, s.counting()
+	query.Cursors, query.Cursor = s.Paging == resource.CursorPaging, req.Cursor
 	for _, c := range s.Columns {
 		switch {
 		case c.Relation != nil:
@@ -111,7 +117,10 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		return List{}, err
 	}
 
-	list := List{Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Sort: sort, Filters: applied, Fallback: page.Fallback}
+	list := List{
+		Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Previous: page.Previous, Next: page.Next,
+		Sort: sort, Filters: applied, Fallback: page.Fallback,
+	}
 	if page.Ranked {
 		list.Sort = ""
 	}

@@ -667,6 +667,39 @@ func TestActingOnAllOfAnUncountedList(t *testing.T) {
 	client.AssertDatabaseCount("tags", 0)
 }
 
+type pagedTags struct{ Tags }
+
+func (pagedTags) Meta() resource.Meta { return resource.Meta{Paging: resource.CursorPaging} }
+
+// More than a page holds, so that reading them all follows the cursors.
+func TestSeeingAllOfAListPagedByCursor(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.Resources = []resource.Resource{pagedTags{}}
+		cfg.AllowAll = true
+	}), laraveltest.Env(map[string]string{"DATABASE_URL": testapp.DatabaseURL()}))
+	admin := testapp.User{Name: "Admin", Email: "admin@example.com", IsAdmin: true}
+	if err := model.Create(client.Context(), &admin); err != nil {
+		t.Fatal(err)
+	}
+	var ids []any
+	for i := range 205 {
+		tag := testapp.Tag{Name: strconv.Itoa(i)}
+		if err := model.Create(client.Context(), &tag); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, tag.ID)
+	}
+
+	tags := wheelhousetest.As(t, client, &admin).Resource("tags")
+	if got := len(tags.Keys()); got != len(ids) {
+		t.Errorf("read %d of %d", got, len(ids))
+	}
+	tags.AssertSees(ids...)
+}
+
 func TestEditingOneValue(t *testing.T) {
 	t.Parallel()
 

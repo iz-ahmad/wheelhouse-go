@@ -89,7 +89,7 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 
 	out := api.Resource{
 		Slug: s.Slug, Label: translated(r, s.Label), Singular: translated(r, s.Singular), Sort: s.Sort,
-		PerPage: perPageChoices(), Columns: []api.Column{}, CanView: s.Policy == nil || s.Policy.Has("view"), Detail: s.Detail != nil,
+		PerPage: perPageChoices(), Paging: pagingOf(s), Columns: []api.Column{}, CanView: s.Policy == nil || s.Policy.Has("view"), Detail: s.Detail != nil,
 	}
 	create, err := may(s.MayCreate(r))
 	if err != nil {
@@ -144,7 +144,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 
 	request := screens.Request{Search: search, Sort: query.Get("sort"), Page: r.Page(perPage), Tab: query.Get("tab"), Filters: filters}
-	request.Page.Number = page
+	request.Page.Number, request.Cursor = page, query.Get("cursor")
 	list, err := s.List(r, request)
 	if err != nil {
 		return web.Fail(err)
@@ -157,6 +157,12 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	if list.Total != nil {
 		out.Total, out.TotalCapped = &list.Total.N, list.Total.More
 	}
+	if list.Next != "" {
+		out.NextCursor = &list.Next
+	}
+	if list.Previous != "" {
+		out.PreviousCursor = &list.Previous
+	}
 	for _, f := range list.Filters {
 		out.Filters = append(out.Filters, api.AppliedFilter{Name: f.Name, Choices: chosen(r, f.Choices)})
 	}
@@ -165,6 +171,14 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(out)
+}
+
+func pagingOf(s *screens.Screen) string {
+	if s.Paging == resource.CursorPaging {
+		return "cursor"
+	}
+
+	return "numbered"
 }
 
 func apiCounted(c records.Counted) api.Counted {

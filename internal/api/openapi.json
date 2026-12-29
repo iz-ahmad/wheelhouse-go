@@ -964,11 +964,23 @@
           "has_more": {
             "type": "boolean"
           },
+          "next_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "page": {
             "type": "integer"
           },
           "per_page": {
             "type": "integer"
+          },
+          "previous_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "search_fallback": {
             "description": "The search engine didn't answer, so these are plain text matches.",
@@ -999,6 +1011,8 @@
           "page",
           "per_page",
           "total",
+          "next_cursor",
+          "previous_cursor",
           "total_capped",
           "has_more",
           "sort",
@@ -1071,6 +1085,14 @@
             },
             "type": "array"
           },
+          "paging": {
+            "description": "Cursor pages have no numbers, only a next and a previous one.",
+            "enum": [
+              "numbered",
+              "cursor"
+            ],
+            "type": "string"
+          },
           "per_page": {
             "items": {
               "type": "integer"
@@ -1113,6 +1135,7 @@
           "searchable",
           "sort",
           "per_page",
+          "paging",
           "columns",
           "filters",
           "tabs",
@@ -2488,6 +2511,16 @@
             "schema": {
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Where to start, for cursor paging. One that can't be read gives the first page.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Where to start, for cursor paging. One that can't be read gives the first page.",
+              "maxLength": 2000,
+              "type": "string"
             }
           },
           {

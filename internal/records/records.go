@@ -86,6 +86,11 @@ type Query struct {
 	Desc      bool
 	Page      pagination.Page
 	Total     Counting
+	// Cursors pages by Cursor instead of Page's number: the first page, or
+	// the one a Page's Next or Previous names. Sort and Key can't hold NULL
+	// then, and ByRank is ignored.
+	Cursors bool
+	Cursor  string
 	// Most is where a capped count stops; zero means [MostCounted].
 	Most int
 	// Engine asks the search engine for candidates first.
@@ -100,6 +105,8 @@ type Page struct {
 	// Total is nil when the query didn't count.
 	Total *Counted
 	More  bool
+	// Previous and Next are the cursors of the pages beside this one, or "".
+	Previous, Next string
 	// Ranked says Records are in the engine's order.
 	Ranked bool
 	// Fallback says the engine didn't answer, so the text match did.
@@ -239,7 +246,7 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	if found != nil && q.ByRank {
+	if found != nil && q.ByRank && !q.Cursors {
 		return ranked(ctx, b, q, described.Key, found)
 	}
 	// Counted before the order is added, so a cached count is the same for
@@ -250,9 +257,9 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 		// PostgreSQL alone sorts an empty value as the largest.
 		c, _ := described.Column(column)
 		switch {
-		case dialect == db.Postgres && c.Nullable && q.Desc:
+		case dialect == db.Postgres && c.Nullable && q.Desc && !q.Cursors:
 			b = b.OrderByRaw(dialect.Quote(described.Table+"."+column) + " desc nulls last")
-		case dialect == db.Postgres && c.Nullable:
+		case dialect == db.Postgres && c.Nullable && !q.Cursors:
 			b = b.OrderByRaw(dialect.Quote(described.Table+"."+column) + " asc nulls first")
 		case q.Desc:
 			b = b.OrderByDesc(column)
@@ -262,7 +269,7 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 	}
 	selected := b.Select(distinct(append([]string{q.Key}, q.Columns...))...)
 
-	if q.Total == Exact {
+	if q.Total == Exact && !q.Cursors {
 		page, err := selected.Paginate[T](ctx, q.Page)
 		if err != nil {
 			return Page{}, err
@@ -271,11 +278,19 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 		return Page{Records: pointers(page.Items()), Total: &Counted{N: page.Total()}, More: page.HasMorePages(), Fallback: fallback}, nil
 	}
 
-	page, err := selected.SimplePaginate[T](ctx, q.Page)
-	if err != nil {
-		return Page{}, err
+	var out Page
+	if q.Cursors {
+		if out, err = after[T](ctx, selected, q); err != nil {
+			return Page{}, err
+		}
+	} else {
+		page, err := selected.SimplePaginate[T](ctx, q.Page)
+		if err != nil {
+			return Page{}, err
+		}
+		out = Page{Records: pointers(page.Items()), More: page.HasMorePages()}
 	}
-	out := Page{Records: pointers(page.Items()), More: page.HasMorePages(), Fallback: fallback}
+	out.Fallback = fallback
 	if q.Total != None {
 		total, err := s.count(ctx, counting, described.Table, q.Total, q.Most)
 		if err != nil {

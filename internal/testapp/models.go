@@ -235,6 +235,15 @@ type Shipment struct {
 	Order   *Order `model:"belongs_to"`
 }
 
+// Sample has a date, a decimal and a time that can't be empty.
+type Sample struct {
+	model.Model
+	ID      int64
+	Day     date.Date
+	Amount  numeric.Decimal
+	TakenAt time.Time
+}
+
 // Folder and Note have a trash.
 type Folder struct {
 	model.Model

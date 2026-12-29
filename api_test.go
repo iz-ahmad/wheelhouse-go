@@ -196,7 +196,7 @@ func store(t *testing.T, with ...laraveltest.Option) *laraveltest.Client {
 	return client.ActingAs(&user).WithHeader("Sec-Fetch-Site", "same-origin")
 }
 
-func seed[T any](t *testing.T, client *laraveltest.Client, records ...*T) {
+func seed[T any](t testing.TB, client *laraveltest.Client, records ...*T) {
 	t.Helper()
 
 	for _, record := range records {
@@ -220,7 +220,7 @@ func get[T any](t *testing.T, client *laraveltest.Client, path string) T {
 	return decode[T](t, res)
 }
 
-func decode[T any](t *testing.T, res *webtest.Response) T {
+func decode[T any](t testing.TB, res *webtest.Response) T {
 	t.Helper()
 
 	var out T
