@@ -1,5 +1,5 @@
 import { PlusIcon } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { useHistoryState, useSearch } from 'wouter/use-browser-location'
 import { ActionButtons } from '../actions/ActionButtons'
@@ -62,6 +62,17 @@ export default function List({ slug, items, locale }: Props) {
   const filtersButton = useRef<HTMLButtonElement>(null)
   // The address the open filter panel last wrote.
   const visit = useRef<string>(undefined)
+  // While the next page's script loads, this list is hidden and still mounted:
+  // a search or a filter typed just before must not call the person back. React
+  // takes layout effects off what it hides.
+  const shown = useRef(false)
+  useLayoutEffect(() => {
+    shown.current = true
+
+    return () => {
+      shown.current = false
+    }
+  }, [])
   const tabs = resource.data?.tabs ?? []
   const counts = useTabCounts(slug, tabs.some((tab) => tab.count))
   const views = useViews(slug)
@@ -172,7 +183,7 @@ export default function List({ slug, items, locale }: Props) {
   const go = (change: Partial<ListState>, replace = false) => {
     const next = writeState({ ...state, ...change }, defaults)
     // A second press before the answer arrives would add the same entry again.
-    if (next !== writeState(state, defaults)) {
+    if (shown.current && next !== writeState(state, defaults)) {
       navigate(`/${slug}${next}`, { replace })
     }
 
