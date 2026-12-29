@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -347,5 +348,58 @@ func TestDirectIsChecked(t *testing.T) {
 		if err := start(nil, wheelhouse.New(func(cfg *settings) { cfg.Exports.Direct = direct })); err != nil {
 			t.Errorf("%d: %v", direct, err)
 		}
+	}
+}
+
+type breakingProducts struct {
+	resource.Base[testapp.Product]
+	reads *atomic.Int32
+}
+
+// The second time the list is read, the query fails: that is the first part of
+// a file, after the records to write were chosen.
+func (p breakingProducts) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Product]{
+		ViewAny: everyone, Export: everyone,
+		Scope: func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
+			if p.reads.Add(1) == 2 {
+				return q.WhereRaw("no_such_column = 1")
+			}
+
+			return q
+		},
+	}
+}
+
+func (breakingProducts) Table() []column.Column {
+	return []column.Column{column.Text("name")}
+}
+
+// A file that is sent as it is written can end early and look whole: behind a
+// proxy that speaks HTTP/1.0, or when the server stops. So it is written first.
+func TestAnExportThatFailsPartWayIsNoFile(t *testing.T) {
+	t.Parallel()
+
+	reads := &atomic.Int32{}
+	client := serve(t, func(cfg *settings) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.Resources = []resource.Resource{breakingProducts{reads: reads}}
+	})
+	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
+	seed(t, client, &user)
+	seed(t, client, goods("chair"))
+	signed := client.ActingAs(&user).WithHeader("Sec-Fetch-Site", "same-origin")
+
+	res := signed.PostJSON(exportsBase+"products/export", asCSV)
+
+	res.AssertStatus(http.StatusInternalServerError)
+	if got := res.Header.Get("Content-Disposition"); got != "" {
+		t.Errorf("sent as a file: %q", got)
+	}
+
+	// A whole one says how long it is, so that a cut one is noticed.
+	whole := signed.PostJSON(exportsBase+"products/export", asCSV).AssertOK()
+	if got := whole.Header.Get("Content-Length"); got != strconv.Itoa(len(whole.Body)) {
+		t.Errorf("length %q of %d bytes", got, len(whole.Body))
 	}
 }
