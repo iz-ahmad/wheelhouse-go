@@ -248,6 +248,11 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"startAction":   p.change(p.startAction),
 		"runSelection":  p.change(p.runSelection),
 
+		"queueSelection": p.change(p.queueSelection),
+		"runs":           p.listRuns,
+		"stopRun":        p.stopRun,
+		"removeRun":      p.removeRun,
+
 		"tabCounts":     p.tabCounts,
 		"filterOptions": p.find(p.filterOptions),
 

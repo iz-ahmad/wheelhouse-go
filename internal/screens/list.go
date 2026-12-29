@@ -163,11 +163,12 @@ func (s *Screen) counting() records.Counting {
 
 // Matching counts what a run over all that match would act on, up to the most
 // it may. The caller says whether the user may open the list at all.
-func (s *Screen) Matching(ctx context.Context, req Request) (records.Counted, error) {
+func (s *Screen) Matching(ctx context.Context, req Request, most int) (records.Counted, error) {
 	query, _, _, err := s.matches(ctx, req)
 	if err != nil {
 		return records.Counted{}, err
 	}
+	query.Most = most
 	counted, err := s.from(req.Tab).Matching(ctx, query)
 
 	return counted, searchDown(ctx, err)

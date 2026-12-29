@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"time"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/lang"
@@ -118,21 +117,6 @@ func (p *Panel[U]) queue(r *web.Request, s *screens.Screen, e screens.Export) *w
 
 func userID[U auth.Authenticatable](r *web.Request) string {
 	return (*auth.User[U](r)).AuthIdentifier()
-}
-
-// hasExports says there is an Exports page: with a queue, or while the user has
-// files from when there was one.
-func (p *Panel[U]) hasExports(r *web.Request) bool {
-	if p.cfg.Exports.Queue {
-		return true
-	}
-	found, err := saved.Exports(r, userID[U](r))
-	if err != nil {
-		// The menu works without the link.
-		laravel.Report(r, fmt.Errorf("wheelhouse: looking for exports: %w", err))
-	}
-
-	return len(found) > 0
 }
 
 func (p *Panel[U]) exports(r *web.Request) *web.Response {

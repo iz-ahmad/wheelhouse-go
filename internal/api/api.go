@@ -17,7 +17,7 @@ type Meta struct {
 	User        User             `json:"user" required:"true"`
 	Navigation  []NavigationItem `json:"navigation" required:"true" nullable:"false" description:"The resources the user may open."`
 	Preferences Preferences      `json:"preferences" required:"true"`
-	Exports     bool             `json:"exports" required:"true" description:"There is an Exports page."`
+	Tasks       bool             `json:"tasks" required:"true" description:"There is work in the background to look at."`
 }
 
 type User struct {
@@ -68,6 +68,8 @@ type Resource struct {
 	CanDelete   bool     `json:"can_delete" required:"true" description:"Whether records may be deleted; the record says which."`
 	BulkDelete  bool     `json:"bulk_delete" required:"true" description:"Whether a selection may be deleted."`
 	CanExport   bool     `json:"can_export" required:"true" description:"Whether the list may be taken away as a file."`
+
+	MostMatching int `json:"most_matching" required:"true" description:"The most records a run over all that match may take. More than 10,000 are queued."`
 
 	Trash           bool `json:"trash" required:"true" description:"Whether deleting moves a record to the trash, the last tab."`
 	CanRestore      bool `json:"can_restore" required:"true" description:"Whether records may be restored; the record says which."`
@@ -417,6 +419,7 @@ type Action struct {
 	Danger  bool   `json:"danger" required:"true"`
 	Form    bool   `json:"form" required:"true" description:"Whether it asks for inputs."`
 	Bulk    bool   `json:"bulk" required:"true" description:"Whether it runs on a selection."`
+	Queue   bool   `json:"queue" required:"true" description:"Whether it can run on more records than a request holds."`
 }
 
 type ActionResult struct {
@@ -436,7 +439,7 @@ type Matching struct {
 	Tab    string   `json:"tab,omitempty"`
 	Search string   `json:"search,omitempty" maxLength:"100"`
 	Filter []string `json:"filter,omitempty" maxItems:"100"`
-	Count  int      `json:"count" required:"true" maximum:"10000" description:"How many there were when the person confirmed."`
+	Count  int      `json:"count" required:"true" maximum:"100000" description:"How many there were when the person confirmed. Only a queued run takes more than 10,000."`
 	Left   int      `json:"left" required:"true" description:"How many of them are still to do."`
 	After  string   `json:"after,omitempty" maxLength:"255" description:"The next of the last answer."`
 }
@@ -463,6 +466,36 @@ type BulkFailure struct {
 type Recounted struct {
 	Message string `json:"message" required:"true"`
 	Count   int    `json:"count" required:"true"`
+}
+
+// Run is an action or a delete that a worker does over many records for the
+// user.
+type Run struct {
+	ID            int64         `json:"id" required:"true"`
+	Resource      string        `json:"resource" required:"true" description:"The resource's slug."`
+	Label         string        `json:"label" required:"true"`
+	Action        string        `json:"action" required:"true" description:"An action's name, or delete, restore or force-delete."`
+	ActionLabel   string        `json:"action_label" required:"true"`
+	State         string        `json:"state" required:"true" enum:"waiting,running,done,stopped,failed"`
+	Problem       string        `json:"problem" required:"true" description:"Why it stopped or failed, or empty."`
+	Total         int           `json:"total" required:"true" description:"How many records were confirmed."`
+	Handled       int           `json:"handled" required:"true" description:"How many it has been through."`
+	Done          int           `json:"done" required:"true"`
+	NotApplicable int           `json:"not_applicable" required:"true"`
+	Gone          int           `json:"gone" required:"true"`
+	Refused       int           `json:"refused" required:"true"`
+	Failed        int           `json:"failed" required:"true"`
+	Refusals      []BulkFailure `json:"refusals" required:"true" nullable:"false" description:"Some of those refused or failed."`
+	CreatedAt     string        `json:"createdAt" required:"true" format:"date-time"`
+	Slow          bool          `json:"slow" required:"true" description:"It has waited over a minute for a worker, or not moved for two."`
+}
+
+type Runs struct {
+	Runs []Run `json:"runs" required:"true" nullable:"false"`
+}
+
+type RunRequest struct {
+	Run int64 `path:"run"`
 }
 
 type ActionRequest struct {
@@ -527,7 +560,7 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/counts", ID: "counts", Summary: "Count the records shown in the menu.", Status: ok, Response: Counts{}},
 		{Method: http.MethodGet, Path: "/resources/{resource}", ID: "resource", Summary: "Describe a resource's list.", Request: ResourceRequest{}, Status: ok, Response: Resource{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
-		{Method: http.MethodGet, Path: "/resources/{resource}/matching", ID: "matching", Summary: "Count what a run over all that match would act on, up to 10,000.", Request: TotalsRequest{}, Status: ok, Response: Counted{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/matching", ID: "matching", Summary: "Count what a run over all that match would act on, up to the most it may take.", Request: TotalsRequest{}, Status: ok, Response: Counted{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/totals", ID: "totals", Summary: "Total the columns that ask for it.", Request: TotalsRequest{}, Status: ok, Response: Totals{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/export", ID: "export", Summary: "Write what a list shows to a file.", Request: ExportRequest{}, Body: ExportInput{}, Status: ok, Files: exportedTypes(), Accepted: Export{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/exports", ID: "exports", Summary: "List the user's exports.", Status: ok, Response: Exports{}, Errors: []int{missing}},
@@ -549,6 +582,10 @@ func Operations() []Operation {
 		{Method: http.MethodPost, Path: "/resources/{resource}/records/{key}/actions/{action}", ID: "runAction", Summary: "Run an action on a record.", Request: RecordActionRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: ActionResult{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}", ID: "startAction", Summary: "Run a page action.", Request: ActionRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: ActionResult{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}/selection", ID: "runSelection", Summary: "Run an action, or delete, on many records.", Request: ActionRequest{}, Body: Selection{}, Status: ok, Response: BulkResult{}, Errors: []int{missing, stale, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}/queue", ID: "queueSelection", Summary: "Run an action, or delete, on more than 10,000 records in the background.", Request: ActionRequest{}, Body: Selection{}, Status: http.StatusAccepted, Response: Run{}, Errors: []int{missing, stale, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
+		{Method: http.MethodGet, Path: "/runs", ID: "runs", Summary: "List the user's runs.", Status: ok, Response: Runs{}},
+		{Method: http.MethodPost, Path: "/runs/{run}/stop", ID: "stopRun", Summary: "Stop a run at the record it is on.", Request: RunRequest{}, Status: gone, Errors: []int{missing}},
+		{Method: http.MethodDelete, Path: "/runs/{run}", ID: "removeRun", Summary: "Remove a run that is over.", Request: RunRequest{}, Status: gone, Errors: []int{missing, stale}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/tabs", ID: "tabCounts", Summary: "Count the records of each tab.", Request: ResourceRequest{}, Status: ok, Response: TabCounts{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/filters/{filter}/options", ID: "filterOptions", Summary: "Search the records a filter may narrow by.", Request: FilterOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/views", ID: "views", Summary: "Read the user's saved views and column choices.", Request: ResourceRequest{}, Status: ok, Response: Views{}, Errors: []int{missing}},
