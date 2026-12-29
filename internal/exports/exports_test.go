@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,7 @@ import (
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/column"
+	"github.com/iz-ahmad/wheelhouse-go/filter"
 	"github.com/iz-ahmad/wheelhouse-go/internal/exports"
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
@@ -82,6 +84,18 @@ func (p products) Table() []column.Column {
 	})}
 }
 
+func (products) Filters() []filter.Filter {
+	return []filter.Filter{filter.BelongsTo("category")}
+}
+
+type categories struct {
+	resource.Base[testapp.Category]
+}
+
+func (categories) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Category]{ViewAny: anyone, AllRecords: true}
+}
+
 func anyone() auth.Ability[testapp.User] {
 	return func(context.Context, *testapp.User) error { return nil }
 }
@@ -107,7 +121,7 @@ func start(t *testing.T, with ...laraveltest.Option) shop {
 
 			return nil
 		}
-		cfg.Resources = []resource.Resource{products{s: s}}
+		cfg.Resources = []resource.Resource{products{s: s}, categories{}}
 		cfg.Exports.Queue = true
 	})
 	options := testapp.Options(panel)
@@ -133,7 +147,7 @@ func start(t *testing.T, with ...laraveltest.Option) shop {
 	}
 
 	var found problems.List
-	built := screens.Build([]resource.Resource{products{s: s}}, screens.Options{UserType: reflect.TypeFor[testapp.User]()}, &found)
+	built := screens.Build([]resource.Resource{products{s: s}, categories{}}, screens.Options{UserType: reflect.TypeFor[testapp.User]()}, &found)
 	if err := found.Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -269,6 +283,51 @@ func TestAQueuedExportHoldsWhatIsInScopeWhenItRuns(t *testing.T) {
 	if content := sh.file(t, sh.row(t, e.ID).Path); content != "Name\r\nchair\r\n" {
 		t.Errorf("file: %q", content)
 	}
+}
+
+// A filter the job can no longer apply would leave more in the file than the
+// person asked for.
+func TestAQueuedExportNeverHoldsMoreThanWasAskedFor(t *testing.T) {
+	t.Parallel()
+
+	sh := start(t)
+	ctx := sh.client.Context()
+	tools := testapp.Category{Name: "tools"}
+	if err := model.Create(ctx, &tools); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("products").WhereEq("name", "chair").Update(ctx, db.Values{"category_id": tools.ID}); err != nil {
+		t.Fatal(err)
+	}
+	queued := queuetest.New(sh.client)
+	ask := func() saved.Export {
+		e, err := sh.runner.Start(sh.as(0), sh.users[0].AuthIdentifier(), sh.screen, screens.Export{
+			Format: sheet.CSV, Columns: []string{"name"},
+			Request: screens.Request{Filters: []string{"category:" + strconv.FormatInt(tools.ID, 10)}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return e
+	}
+	kept := ask()
+	sh.client.Attempt(queued.Pushed[exports.Run]()[0].Job).AssertSucceeded()
+	if content := sh.file(t, sh.row(t, kept.ID).Path); content != "Name\r\nchair\r\n" {
+		t.Fatalf("file: %q", content)
+	}
+
+	lost := ask()
+	if _, err := db.Table("categories").WhereEq("id", tools.ID).Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sh.client.Attempt(queued.Pushed[exports.Run]()[1].Job).AssertSucceeded()
+
+	got := sh.row(t, lost.ID)
+	if got.State != saved.Failed || got.Problem != "The list's filters can't be applied as they were. Export again." {
+		t.Errorf("got %+v", got)
+	}
+	sh.client.Disk("local").AssertMissing(got.Path)
 }
 
 // A job has none of what the application's middleware puts in a request.
