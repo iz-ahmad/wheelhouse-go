@@ -137,3 +137,42 @@ test('only the keyboard', async ({ page }) => {
   // It has just run out, and keeps the focus.
   await expect(previous(page)).toBeFocused()
 })
+
+// "25 of 10,000+" is the same on every page, so it has to go and come back.
+test('turning a page is said aloud', async ({ page }) => {
+  await open(page)
+  // The list's own announcement is its last.
+  const said = page.getByRole('main').getByRole('status').last()
+  await expect(said).toHaveText(/25 of 10,000\+/)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/v1/resources/events/records?*cursor=*', async (route) => {
+    await held
+    await route.continue()
+  })
+
+  await next(page).click()
+  await expect(said).toHaveText('')
+
+  answer()
+  await expect(firstRow(page)).toContainText(onPageTwo)
+  await expect(said).toHaveText(/25 of 10,000\+/)
+})
+
+test('counting what matches notices that the session ended', async ({ page, problems }) => {
+  problems.allowConsole(/status of 401/)
+  await open(page)
+  await page.route('**/api/v1/resources/events/records?*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), total: null, total_capped: false } })
+  })
+  await page.route('**/api/v1/resources/events/matching*', (route) => route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } }))
+  await page.reload()
+  await expect(pages(page)).toContainText('25 events')
+
+  await all(page).check()
+  await bar(page).getByRole('button', { name: 'Select all that match' }).click()
+
+  // Nothing is unsaved, so the page itself says it.
+  await expect(page.getByRole('alert')).toContainText('Your session has ended.')
+})
