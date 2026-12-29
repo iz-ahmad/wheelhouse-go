@@ -260,7 +260,11 @@ A relationship filter matches only records its own resource shows the user, so i
 
 ## Advanced filter
 
-A list also takes conditions in groups, where all of a group apply or any of them, such as chairs that have five reviews or more and are live or out of stock. There is nothing to write. For now it is read from the list's address and the API, as `where`:
+A list also takes conditions in groups, where all of a group apply or any of them, such as chairs that have five reviews or more and are live or out of stock. There is nothing to write.
+
+The Filters button opens it, under "Advanced filter". Each condition picks a field, a comparison and a value, and "Add group" puts conditions together with their own "all" or "any". Apply narrows the list, which shows one chip that says the conditions in words. The chip opens the builder again and its × clears it. It stays in the list's address, so a link, a reload or a saved view brings it back. A date is a day where the reader is, and "is in the last" counts back from today, so a saved view moves with the calendar. It applies beside the other filters: both have to hold.
+
+The address and the API take it as `where`:
 
 ```json
 {"all": [
@@ -282,6 +286,8 @@ A group is `{"all": […]}` or `{"any": […]}`, and holds conditions and other 
 | A number, or money in its currency | `between`, `outside` | `from..to` |
 | A has-one or has-many relationship with a resource, such as `reviews` | `count` | How many related records, as `n..m`, either end open |
 
+The panel's address may also hold `["created_at", "last", "30"]`, which the panel turns into `between` before it asks. The API doesn't read `last`.
+
 A field that can be without a value also takes `empty` and `filled`, with no values. A string is empty when it holds no value or `""`, and a relationship when it points at nothing the user can see.
 
 The fields are the list's filters, then the columns of its table, hidden ones too, then those relationships. Left out are secrets, a column with `Display`, because matching it would tell what the mask hides, a text column that holds a UUID, money whose currency is stored beside it unless a filter names one, and a relationship whose model has no resource or whose field is `json:"-"`. A field of a resource the user may not open isn't offered. A name is the filter's or the column's, and the resource's description in the API lists them with their comparisons.
@@ -291,7 +297,7 @@ The fields are the list's filters, then the columns of its table, hidden ones to
 - A condition that can't be read refuses the whole filter, with a message, rather than being left out: an unknown field, comparison or value could otherwise show, export or delete more than was asked for. The same goes for a saved view that names a column or a value that is gone.
 - It holds 20 conditions, groups 3 deep, 50 values in a condition, 200 characters in a value and 2,000 in all. A request with one counts as a search against the person's limit.
 
-It narrows everything a filter does: the list, its totals, exports, and selecting all that match, also in a queued run. Tab counts ignore it, as they ignore filters. A text condition reads the table's rows as search does, and a `count` reads the related table, so index its foreign key.
+It narrows everything a filter does: the list, its totals, exports, and selecting all that match, also in a queued run. Tab counts ignore it, as they ignore filters. A text condition reads the table's rows as search does, and a `count` reads the related table, so index its foreign key. On a million rows with that index, a page under twenty conditions in three levels, three of them counts, took 0.2 s on SQLite and about 1.1 s on PostgreSQL on a development machine.
 
 To leave a resource without it, set `NoAdvancedFilter` in its `Meta`.
 
