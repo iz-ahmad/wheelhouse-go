@@ -34,7 +34,7 @@ func (d *doctorCommand[U]) Run(ctx context.Context, c *console.Console) error {
 	p := d.panel
 	findings := doctor.Examine(ctx, doctor.Subject{
 		Screens: p.screens, User: user, App: config.From(ctx), Path: p.cfg.Path,
-		Open: p.cfg.CanAccess != nil, Broken: p.gate.broken, Except: p.gate.except,
+		Queued: p.cfg.Exports.Queue, Open: p.cfg.CanAccess != nil, Broken: p.gate.broken, Except: p.gate.except,
 	})
 
 	exposed(c, p.screens)
