@@ -45,17 +45,15 @@ type Counted struct {
 
 const (
 	keptFor = time.Minute
-	// A mark of a table's last change outlasts every count made before it.
-	markedFor = time.Hour
+	// A mark of the panel's last write outlasts every count made before it. One
+	// mark serves every table, since a scope or a cascade can reach into another.
+	markedFor  = time.Hour
+	changeMark = "wheelhouse:rows"
 )
 
 // A connection is told apart by its address, which means nothing in another
 // process.
 var process = rand.Text()
-
-func changeMark(table string) string {
-	return "wheelhouse:rows:" + table
-}
 
 // count counts what b matches.
 func (s source[T]) count(ctx context.Context, b *model.Builder[T], table string, how Counting, most int) (Counted, error) {
@@ -99,13 +97,13 @@ func (s source[T]) Count(ctx context.Context, q Query) (Counted, error) {
 	return s.count(ctx, b, described.Table, q.Total, q.Most)
 }
 
-// Changed starts the cached counts of the table afresh, once the transaction in
-// ctx commits. The source's own writes do that themselves.
+// Changed starts every cached count afresh, once the transaction in ctx
+// commits. The source's own writes do that themselves.
 func (s source[T]) Changed(ctx context.Context) {
 	described, err := meta.Of(s.ModelType())
 	if err == nil {
 		err = db.AfterCommit(ctx, func(ctx context.Context) error {
-			if err := cache.Put(ctx, changeMark(described.Table), rand.Text(), markedFor); err != nil {
+			if err := cache.Put(ctx, changeMark, rand.Text(), markedFor); err != nil {
 				laravel.Report(ctx, fmt.Errorf("wheelhouse: the cache didn't note a change to %s, so a cached count of it may be a minute old: %w", described.Table, err))
 			}
 
@@ -121,7 +119,7 @@ func (s source[T]) Changed(ctx context.Context) {
 // that fails is reported, and read runs.
 func remembered[T, V any](ctx context.Context, b *model.Builder[T], table, what string, read func() (V, error)) (V, error) {
 	var none V
-	mark, _, err := cache.Get[string](ctx, changeMark(table))
+	mark, _, err := cache.Get[string](ctx, changeMark)
 	if err != nil {
 		laravel.Report(ctx, fmt.Errorf("wheelhouse: reading the cache for %s: %w", table, err))
 
