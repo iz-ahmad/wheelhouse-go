@@ -112,6 +112,19 @@ test.describe(() => {
   }
 })
 
+// Queued exports need a worker, so these are written here.
+const exported = { resource: 'products', label: 'Products', format: 'xlsx', done: 0, total: 0, size: 0, problem: '', slow: false }
+const exportsHeld = [
+  { ...exported, id: 3, name: 'products-2027-01-15.xlsx', state: 'running', done: 12_000, total: 48_210, createdAt: '2027-01-15T11:59:00Z' },
+  { ...exported, id: 2, name: 'products-2027-01-15.xlsx', state: 'ready', size: 4_200_000, createdAt: '2027-01-15T09:30:00Z' },
+  { ...exported, id: 1, name: 'products-2027-01-14.xlsx', state: 'failed', problem: 'The export couldn’t be made. Try again.', createdAt: '2027-01-14T16:05:00Z' },
+].map((one) => ({ expiresAt: '2027-01-16T09:30:00Z', ...one }))
+
+test.describe(() => {
+  test.beforeEach(async ({ page }) => page.route('**/api/v1/exports', (route) => route.fulfill({ json: { exports: exportsHeld } })))
+  looks('exports', '/exports', async (page) => expect(page.getByRole('link', { name: /^Download/ })).toBeVisible())
+})
+
 function looks(name: string, path: string, ready: (page: Page) => Promise<void>) {
   test(`${name} looks as before`, async ({ page, frozen, problems }) => {
     problems.allowConsole(/status of 422/)
