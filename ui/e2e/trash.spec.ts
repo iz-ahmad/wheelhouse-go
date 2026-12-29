@@ -262,6 +262,23 @@ test('someone else restored it first', async ({ page, ownServer, problems }) => 
   await expect(gone).toBeVisible()
 })
 
+test('someone else restored it before it was deleted for good', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/404/)
+  await open(page, ownServer, '/products')
+  await trashed(page, ownServer, 4)
+  await page.goto(`${ownServer}/admin/products/trash/4`)
+  await button(page, 'Delete for good').click()
+  await expect(inDialog(page, 'Cancel')).toBeFocused()
+  await restored(page, ownServer, 4)
+
+  await inDialog(page, 'Delete for good').click()
+
+  // The page no longer offers what can't be done.
+  await expect(since(page)).toHaveCount(0)
+  await expect(button(page, 'Restore')).toHaveCount(0)
+  expect(await status(page, ownServer, '/records/4')).toBe(200)
+})
+
 test('only the keyboard', async ({ page, ownServer, browserName }) => {
   test.skip(browserName === 'webkit', 'WebKit reaches buttons with Tab only when the system setting says so')
   await open(page, ownServer, '/products/4')
