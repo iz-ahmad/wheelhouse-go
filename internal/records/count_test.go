@@ -2,6 +2,7 @@ package records_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -447,5 +448,31 @@ func TestCachedTotalsAreReadOnce(t *testing.T) {
 	other := totals[testapp.Product](t, ctx, q, measures[0])
 	if len(other.Plain) != 1 || len(other.Grouped) != 0 {
 		t.Errorf("got %+v", other)
+	}
+}
+
+// NULL and "" are different values, and so are their counts.
+func TestNullAndEmptyNeverShareACount(t *testing.T) {
+	t.Parallel()
+
+	ctx := testapp.New(t, nil).Context()
+	for range 3 {
+		stored(t, ctx, &testapp.Note{Title: "", Rank: 1})
+	}
+	q := cursored("rank", "id", false)
+	q.Total = records.Cached
+	of := func(title sql.NullString) int {
+		t.Helper()
+
+		q.Scope = func(q any) any { return q.(*model.Builder[testapp.Note]).Where("title", "=", title) }
+
+		return paged(t, ctx, records.Of[testapp.Note](), q).Total.N
+	}
+
+	if got := of(sql.NullString{Valid: true}); got != 3 {
+		t.Errorf("empty: counted %d", got)
+	}
+	if got := of(sql.NullString{}); got != 0 {
+		t.Errorf("NULL: counted %d", got)
 	}
 }
