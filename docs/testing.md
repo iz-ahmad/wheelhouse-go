@@ -88,6 +88,20 @@ products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(0)
 
 An action or an input the resource doesn't have fails the test with the closest name, because a refusal would look the same.
 
+## The trash
+
+For a resource with a [trash](resources.md#the-trash), `Delete` moves a record there, and `Restore` and `ForceDelete` act on one that is in it:
+
+```go
+products.Delete(mine.ID).AssertNoContent()
+products.AssertTrashed(mine.ID).AssertDoesNotSee(mine.ID)
+products.ForceDelete(mine.ID).AssertForbidden()
+products.Restore(mine.ID).AssertNoContent()
+products.AssertSees(mine.ID)
+```
+
+`AssertTrashed` wants each record in the trash, where the user can open it. `Tab("trash")` looks at the trash as the list shows it.
+
 ## Search everything
 
 `Search` is what the user finds in the command palette, over every resource:
