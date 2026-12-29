@@ -152,6 +152,7 @@ func TestABrokenCacheStopsExportsAndNothingElse(t *testing.T) {
 	client, _ := exportShop(t, true, nil, laraveltest.Env(map[string]string{"CACHE_STORE": "database"}))
 
 	client.PostJSON(exportsBase+"products/export", asCSV).AssertStatus(http.StatusInternalServerError)
+	client.GetJSON("/admin/api/v1/search?search=chair").AssertStatus(http.StatusInternalServerError)
 	client.GetJSON(exportsBase + "products/records?search=chair").AssertOK()
 	client.DeleteJSON(exportsBase + "products/records/999999").AssertNotFound()
 }
