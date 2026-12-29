@@ -61,6 +61,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Changed
 
+- `policy.Policy` has a new method, `MayExport`, so a policy written by hand rather than with `policy.For` has to add it.
 - `Meta.SkipTotal` is replaced by `Meta.Total`: write `Total: resource.NoTotal` where you wrote `SkipTotal: true`. The counts in the panel's API are now `{count, more}`.
 - A model with a nullable `deleted_at` is no longer deleted for good: the panel moves its records to a trash. Set `Meta.NoTrash` to delete them as before. A user model with a `deleted_at` needs its user provider to refuse the trash; see `docs/sign-in.md`. A policy `Scope` that filtered `deleted_at` itself leaves the trash empty, so take that condition out.
 - Requires Laravel Go 0.7.0 or later. Read [its upgrade guide](https://github.com/laravel/go-framework/blob/v0.7.0/docs/upgrade.md) first, from 0.6.0 on: some default table names changed in 0.6.0, and decimals can no longer be compared with `==` since 0.7.0.
