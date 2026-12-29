@@ -191,6 +191,7 @@ test('the page is in the user menu, and says when there is nothing', async ({ pa
   // The menu may open before an item has focus, when its script arrives late.
   await page.keyboard.press('Home')
   await expect(page.getByRole('menuitem', { name: 'Exports' })).toBeFocused()
+  await shot(page, 'exports', 'menu')
   await page.keyboard.press('Enter')
 
   await expect(heading(page)).toBeFocused()
