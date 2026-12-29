@@ -1,8 +1,8 @@
 import { useId } from 'react'
 import { Link, useLocation } from 'wouter'
-import type { NavigationItem } from '../api/queries'
+import type { Counted, NavigationItem } from '../api/queries'
 import type { PanelConfig } from '../config'
-import { formatNumber } from '../list/format'
+import { formatCounted } from '../list/format'
 import { m } from '../messages'
 import { Icon } from '../ui/Icon'
 import { grouped } from './pages'
@@ -30,7 +30,7 @@ export function Brand({ config, collapsed, onNavigate }: { config: PanelConfig; 
 
 interface Props {
   items: NavigationItem[]
-  counts: Record<string, number>
+  counts: Record<string, Counted>
   locale: string
   collapsed?: boolean
   onNavigate?: (to: string) => void
@@ -84,7 +84,7 @@ function Item({ item, counts, locale, collapsed, onNavigate }: Omit<Props, 'item
       <span className={collapsed ? 'sr-only' : 'min-w-0 grow truncate'}>{item.label}</span>
       {count !== undefined && (
         <span className={collapsed ? 'sr-only' : 'rounded-md bg-sunken px-1.5 text-xs leading-5 font-medium text-muted tabular-nums'}>
-          {formatNumber(String(count), locale)}
+          {formatCounted(count, locale)}
         </span>
       )}
     </Link>

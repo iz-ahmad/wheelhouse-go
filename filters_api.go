@@ -7,6 +7,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 func (p *Panel[U]) tabCounts(r *web.Request) *web.Response {
@@ -18,8 +19,12 @@ func (p *Panel[U]) tabCounts(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	out := api.TabCounts{Counts: map[string]api.Counted{}}
+	for name, count := range counts {
+		out.Counts[name] = apiCounted(count)
+	}
 
-	return web.JSON(api.TabCounts{Counts: counts})
+	return web.JSON(out)
 }
 
 func (p *Panel[U]) filterOptions(r *web.Request) *web.Response {
@@ -59,7 +64,7 @@ func filtered(r *web.Request, offered []screens.Filter) []api.Filter {
 func tabbed(r *web.Request, s *screens.Screen) []api.Tab {
 	out := []api.Tab{}
 	for _, t := range s.Tabs {
-		out = append(out, api.Tab{Name: t.Name(), Label: translated(r, screens.TabLabel(t)), Count: t.Counted() && !s.SkipTotal})
+		out = append(out, api.Tab{Name: t.Name(), Label: translated(r, screens.TabLabel(t)), Count: t.Counted() && s.Total != resource.NoTotal})
 	}
 	if s.SeesTrash() {
 		// The trash is a tab beside the list's own, or beside all of it.

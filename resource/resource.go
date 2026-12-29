@@ -38,8 +38,12 @@ type Meta struct {
 	DefaultSort string
 	// Count shows how many records there are in the menu.
 	Count bool
-	// SkipTotal lists pages without counting, for very large tables.
-	SkipTotal bool
+	// Total says how the records of the list, its tabs and the menu are
+	// counted, such as CappedTotal for a very large table.
+	Total Total
+	// Paging is how the list is paged. CursorPaging stays fast however far in,
+	// for a very large table.
+	Paging Paging
 	// NoTrash deletes records for good, and lists those with a deleted_at,
 	// for a model that would have a trash.
 	NoTrash bool
@@ -54,6 +58,32 @@ type Meta struct {
 	// NoGlobalSearch leaves the resource out of the panel's Ctrl+K search.
 	NoGlobalSearch bool
 }
+
+// Total is how a resource's records are counted.
+type Total int
+
+const (
+	// ExactTotal counts them on every request.
+	ExactTotal Total = iota
+	// CachedTotal keeps a count, and the totals, for a minute. A write
+	// through the panel starts them afresh.
+	CachedTotal
+	// CappedTotal stops at 10,000 and shows "10,000+".
+	CappedTotal
+	// NoTotal counts nothing.
+	NoTotal
+)
+
+// Paging is how a list is paged.
+type Paging int
+
+const (
+	// NumberedPaging has page numbers.
+	NumberedPaging Paging = iota
+	// CursorPaging has only Previous and Next, and sorts only columns that
+	// can't be empty.
+	CursorPaging
+)
 
 // Resource is a model the panel manages. Embed [Base].
 type Resource interface {

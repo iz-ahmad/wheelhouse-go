@@ -198,8 +198,11 @@ func TestATotalThatCannotBeStopsTheStart(t *testing.T) {
 		`Table: column.Number("category.id") has Count, but a related column can't be totalled.`: totalledProducts{
 			columns: []column.Column{column.Number("category.id").Count()},
 		},
-		`Table: column.Number("stock") has Sum, but Meta.SkipTotal says not to read every record.`: totalledProducts{
-			columns: []column.Column{column.Number("stock").Sum()}, meta: resource.Meta{SkipTotal: true},
+		`Table: column.Number("stock") has Sum, but Meta.Total is NoTotal, so the list isn't read to its end.`: totalledProducts{
+			columns: []column.Column{column.Number("stock").Sum()}, meta: resource.Meta{Total: resource.NoTotal},
+		},
+		`Meta.Total is 9, which isn't one of them.`: totalledProducts{
+			columns: []column.Column{column.Number("stock")}, meta: resource.Meta{Total: 9},
 		},
 	} {
 		if got := startupProblems(r, true); !strings.Contains(got, want) {

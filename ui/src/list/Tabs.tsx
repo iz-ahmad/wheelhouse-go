@@ -1,8 +1,11 @@
 import { Trash2Icon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'wouter'
+import type { Counted } from '../api/queries'
 import type { components } from '../api/schema'
-import { formatNumber } from './format'
+import { formatCounted } from './format'
+
+const none: Counted = { count: 0, more: false }
 
 interface Props {
   /** The list's name. */
@@ -10,7 +13,7 @@ interface Props {
   tabs: components['schemas']['ApiTab'][]
   current: string
   /** Undefined until they arrive. */
-  counts: Record<string, number> | undefined
+  counts: Record<string, Counted> | undefined
   href: (name: string) => string
   locale: string
   /** The tab named "trash" is the panel's view of the trash. */
@@ -55,7 +58,7 @@ export function Tabs({ label, tabs, current, counts, href, locale, trash }: Prop
               {tab.label}
               {tab.count && (
                 <span className="min-w-7 rounded-md bg-sunken px-1.5 text-center text-xs tabular-nums">
-                  {counts && formatNumber(String(counts[tab.name] ?? 0), locale)}
+                  {counts && formatCounted(counts[tab.name] ?? none, locale)}
                 </span>
               )}
             </Link>

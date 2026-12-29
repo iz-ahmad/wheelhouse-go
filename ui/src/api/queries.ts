@@ -18,6 +18,7 @@ export type FormNode = components['schemas']['ApiFormNode']
 export type RecordDetail = components['schemas']['ApiRecordDetail']
 export type ApiAction = components['schemas']['ApiAction']
 export type ActionResult = components['schemas']['ApiActionResult']
+export type Counted = components['schemas']['ApiCounted']
 type Inputs = components['schemas']['ApiInputs']
 export type DetailSchema = components['schemas']['ApiDetail']
 /** Where a picker's records come from: a form, a filter or an action's form. */
@@ -106,6 +107,7 @@ export function useRecords(slug: string, state: ListState, offered: ApiFilter[] 
     search: state.search,
     tab: state.tab,
     filter: forApi(state.filters, offered ?? [], today),
+    ...(state.cursor !== '' && { cursor: state.cursor }),
   }
 
   return useQuery({
@@ -144,6 +146,17 @@ export function useMatching(state: ListState, offered: ApiFilter[] | undefined) 
   const today = useToday()
 
   return { tab: state.tab, search: state.search, filter: forApi(state.filters, offered ?? [], today) }
+}
+
+/** Counts what a run over all that match would take, for a list that has no number. */
+export function useCountMatching(slug: string) {
+  const api = useApi()
+  // A mutation, so that a session's end is noticed.
+  const count = useMutation({
+    mutationFn: (matching: ReturnType<typeof useMatching>) => api.get('/resources/{resource}/matching', { params: { resource: slug }, query: matching }),
+  })
+
+  return count.mutateAsync
 }
 
 type SelectionPart = { keys?: string[]; matching?: components['schemas']['ApiMatching'] }

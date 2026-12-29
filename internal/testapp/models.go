@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -233,6 +234,29 @@ type Shipment struct {
 	ID      int64
 	OrderID int64
 	Order   *Order `model:"belongs_to"`
+}
+
+// Sample has a date, a decimal and a time that can't be empty.
+type Sample struct {
+	model.Model
+	ID      int64
+	Day     date.Date
+	Amount  numeric.Decimal
+	TakenAt time.Time
+	Memo    string
+	Level   Level
+}
+
+// Level is kept as a number and written as a word.
+type Level int
+
+func (l Level) MarshalText() ([]byte, error) { return []byte("level " + strconv.Itoa(int(l))), nil }
+
+func (l *Level) UnmarshalText(text []byte) error {
+	n, err := strconv.Atoi(strings.TrimPrefix(string(text), "level "))
+	*l = Level(n)
+
+	return err
 }
 
 // Folder and Note have a trash.

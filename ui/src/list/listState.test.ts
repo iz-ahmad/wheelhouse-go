@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { firstPage, type ListState, narrowed, nextSort, readState, withFilter, writeState, viewQuery } from './listState'
+import { changed, firstPage, type ListState, narrowed, nextSort, readState, withFilter, writeState, viewQuery } from './listState'
 
 const read = (query: string) => readState(new URLSearchParams(query))
-const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {} }
+const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {}, cursor: '' }
 
 describe('readState', () => {
   it('starts on the first page of 25', () => {
@@ -17,6 +17,7 @@ describe('readState', () => {
       search: '50% & more',
       tab: '',
       filters: {},
+      cursor: '',
     })
   })
 
@@ -144,5 +145,31 @@ describe('viewQuery', () => {
 
   it('cannot lead off the list', () => {
     expect(viewQuery(readState(new URLSearchParams('?next=//example.com&../users')), defaults)).toBe('')
+  })
+})
+
+describe('cursor pages', () => {
+  it('reads and writes the cursor', () => {
+    expect(read('cursor=eyJpZCI6M30').cursor).toBe('eyJpZCI6M30')
+    expect(writeState({ ...fresh, cursor: 'eyJpZCI6M30' }, fresh)).toBe('?cursor=eyJpZCI6M30')
+  })
+
+  it('has no cursor longer than the server reads', () => {
+    expect(read(`cursor=${'a'.repeat(2001)}`).cursor).toBe('')
+  })
+
+  it.each([{ sort: '-rank' }, { search: 'x' }, { tab: 'errors' }, { filters: { kind: ['error'] } }, { perPage: 50 }])(
+    'drops the cursor for %o',
+    (change) => {
+      expect(changed({ ...fresh, cursor: 'abc' }, change)).toEqual({ ...fresh, ...change })
+    },
+  )
+
+  it('keeps a cursor that the change itself brings', () => {
+    expect(changed({ ...fresh, cursor: 'abc' }, { cursor: 'def' }).cursor).toBe('def')
+  })
+
+  it('is never kept in a saved view', () => {
+    expect(viewQuery({ ...fresh, sort: '-rank', cursor: 'abc' }, fresh)).toBe('sort=-rank')
   })
 })

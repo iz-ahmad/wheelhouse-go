@@ -293,11 +293,27 @@
         ],
         "type": "object"
       },
+      "ApiCounted": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "more": {
+            "description": "Whether there are more than count, which then is where counting stopped.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "more"
+        ],
+        "type": "object"
+      },
       "ApiCounts": {
         "properties": {
           "counts": {
             "additionalProperties": {
-              "type": "integer"
+              "$ref": "#/components/schemas/ApiCounted"
             },
             "description": "Records per resource.",
             "type": "object"
@@ -948,11 +964,23 @@
           "has_more": {
             "type": "boolean"
           },
+          "next_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "page": {
             "type": "integer"
           },
           "per_page": {
             "type": "integer"
+          },
+          "previous_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "search_fallback": {
             "description": "The search engine didn't answer, so these are plain text matches.",
@@ -972,6 +1000,10 @@
               "null",
               "integer"
             ]
+          },
+          "total_capped": {
+            "description": "Whether there are more than total.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -979,6 +1011,9 @@
           "page",
           "per_page",
           "total",
+          "next_cursor",
+          "previous_cursor",
+          "total_capped",
           "has_more",
           "sort",
           "tab",
@@ -1050,6 +1085,14 @@
             },
             "type": "array"
           },
+          "paging": {
+            "description": "Cursor pages have no numbers, only a next and a previous one.",
+            "enum": [
+              "numbered",
+              "cursor"
+            ],
+            "type": "string"
+          },
           "per_page": {
             "items": {
               "type": "integer"
@@ -1092,6 +1135,7 @@
           "searchable",
           "sort",
           "per_page",
+          "paging",
           "columns",
           "filters",
           "tabs",
@@ -1222,7 +1266,7 @@
         "properties": {
           "counts": {
             "additionalProperties": {
-              "type": "integer"
+              "$ref": "#/components/schemas/ApiCounted"
             },
             "description": "Records per tab, within what the user may see.",
             "type": "object"
@@ -2259,6 +2303,116 @@
         "summary": "Describe a resource's form."
       }
     },
+    "/resources/{resource}/matching": {
+      "get": {
+        "operationId": "matching",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tab's name.",
+            "in": "query",
+            "name": "tab",
+            "schema": {
+              "description": "A tab's name.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Each name:value, repeated. A range is name:from..to.",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Each name:value, repeated. A range is name:from..to.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiCounted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Count what a run over all that match would act on, up to 10,000."
+      }
+    },
     "/resources/{resource}/options/{field}": {
       "get": {
         "operationId": "options",
@@ -2357,6 +2511,16 @@
             "schema": {
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Where to start, for cursor paging. One that can't be read gives the first page.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Where to start, for cursor paging. One that can't be read gives the first page.",
+              "maxLength": 2000,
+              "type": "string"
             }
           },
           {

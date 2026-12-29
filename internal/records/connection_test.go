@@ -30,8 +30,11 @@ func TestAScopeOrTabCantPickADatabase(t *testing.T) {
 	} {
 		q := records.Query{Scope: tt.scope, Narrow: tt.narrow, Columns: []string{"name"}, Sort: "id", Key: "id", Page: pagination.Page{Number: 1, Size: 10}}
 		reads := map[string]func() error{
-			"list":     func() error { _, err := source.List(ctx, q); return err },
-			"count":    func() error { _, err := source.Count(ctx, tt.scope, tt.narrow); return err },
+			"list": func() error { _, err := source.List(ctx, q); return err },
+			"count": func() error {
+				_, err := source.Count(ctx, records.Query{Scope: tt.scope, Narrow: tt.narrow})
+				return err
+			},
 			"keys":     func() error { _, err := source.Keys(ctx, q, nil, 10); return err },
 			"matching": func() error { _, err := source.Matching(ctx, q); return err },
 		}

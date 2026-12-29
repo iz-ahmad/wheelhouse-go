@@ -1,7 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import { decimalSeparator, formatDate, formatMoney, formatNumber, formatSince } from './format'
+import { decimalSeparator, formatCounted, formatDate, formatMoney, formatNumber, formatRange, formatShown, formatSince } from './format'
 
 const plain = (text: string) => text.replace(/\s/g, ' ')
+
+describe('formatCounted', () => {
+  it.each([
+    [{ count: 4210, more: false }, '4,210'],
+    [{ count: 10000, more: true }, '10,000+'],
+    [{ count: 0, more: false }, '0'],
+  ])('writes %o as %s', (counted, want) => {
+    expect(formatCounted(counted, 'en')).toBe(want)
+  })
+})
+
+describe('formatRange', () => {
+  it.each([
+    [{ count: 128, more: false }, '26–50 of 128'],
+    [{ count: 10000, more: true }, '26–50 of 10,000+'],
+    [null, '26–50'],
+  ])('writes the rows of a numbered page with %o', (total, want) => {
+    expect(formatRange(2, 25, 25, total, 'en')).toBe(want)
+  })
+})
+
+describe('formatShown', () => {
+  it.each([
+    [25, { count: 10000, more: true }, '25 of 10,000+'],
+    [25, { count: 4210, more: false }, '25 of 4,210'],
+    [25, null, '25 events'],
+    [1, null, '1 event'],
+  ])('writes %s rows of a cursor page with %o', (shown, total, want) => {
+    expect(formatShown(shown, total, { one: 'event', many: 'events' }, 'en')).toBe(want)
+  })
+})
 
 describe('formatMoney', () => {
   it.each([

@@ -1,5 +1,6 @@
 // Values arrive as text, so that no digit is lost to a float on the way.
 
+import type { Counted } from '../api/queries'
 import { m } from '../messages'
 
 type Numeric = `${number}`
@@ -68,6 +69,11 @@ export function formatNumber(value: string, locale: string, currency?: string): 
   return currency ? `${written} ${currency}` : written
 }
 
+/** A count that stopped short of the end reads "10,000+". */
+export function formatCounted({ count, more }: Counted, locale: string): string {
+  return formatNumber(String(count), locale) + (more ? '+' : '')
+}
+
 /** An amount in minor units, such as cents, with its currency's own digits unless the server says otherwise. */
 export function formatMoney(minor: string, currency: string, locale: string, decimals?: number): string {
   if (!/^-?\d+$/.test(minor)) {
@@ -122,10 +128,19 @@ export function formatSince(iso: string, now: Date, locale: string, finest: 'day
 }
 
 /** Which rows these are, such as "26–50 of 128". */
-export function formatRange(page: number, perPage: number, shown: number, total: number | null, locale: string): string {
+export function formatRange(page: number, perPage: number, shown: number, total: Counted | null, locale: string): string {
   const written = (value: number) => formatNumber(String(value), locale)
   const before = (page - 1) * perPage
   const range = { from: written(before + 1), to: written(before + shown) }
 
-  return total === null ? m('range', range) : m('rangeOf', { ...range, total: written(total) })
+  return total === null ? m('range', range) : m('rangeOf', { ...range, total: formatCounted(total, locale) })
+}
+
+/** How many rows a page without a number shows, such as "25 of 10,000+". */
+export function formatShown(shown: number, total: Counted | null, noun: { one: string; many: string }, locale: string): string {
+  const count = formatNumber(String(shown), locale)
+
+  return total === null
+    ? m('shown', { count, name: shown === 1 ? noun.one : noun.many })
+    : m('shownOf', { shown: count, total: formatCounted(total, locale) })
 }

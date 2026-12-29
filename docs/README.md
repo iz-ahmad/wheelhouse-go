@@ -7,9 +7,10 @@ Start with the tutorial. The rest is in the order you're likely to need it.
 3. [Resources](resources.md): lists, forms, policies and the panel's name and color.
 4. [Actions](actions.md): what people do with records besides editing them.
 5. [Search](search.md): searching lists with Meilisearch or Typesense.
-6. [Signing in](sign-in.md): who gets in, and how.
-7. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
-8. [Testing your panel](testing.md): what each user sees and may change.
+6. [Large tables](large-tables.md): counting and paging when there are very many rows.
+7. [Signing in](sign-in.md): who gets in, and how.
+8. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
+9. [Testing your panel](testing.md): what each user sees and may change.
 
 ## Why it works this way
 
@@ -32,6 +33,7 @@ Decision records, one for each choice that was hard to make:
 - [015. Actions](adr/015-actions.md)
 - [016. Editing in place](adr/016-editing-in-place.md)
 - [017. A trash for models with a deleted_at](adr/017-trash.md)
+- [018. Large tables](adr/018-large-tables.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved

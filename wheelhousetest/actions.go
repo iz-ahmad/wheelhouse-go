@@ -106,12 +106,16 @@ func (r *Resource) ActOnAll(name string, values Values) *Outcome {
 	if r.tab != "" {
 		query.Set("tab", r.tab)
 	}
-	found := decode[listing](p, r.listed(r.url("records")+"?"+query.Encode()))
-	r.check(found)
-	if found.Total == nil {
-		p.t.Fatalf("%s: %s isn't counted, so it can't be selected all at once", p.who, r.slug)
+	r.check(decode[listing](p, r.listed(r.url("records")+"?"+query.Encode())))
+	// Not the list's own total, which may be capped, cached or missing.
+	found := decode[struct {
+		Count int  `json:"count"`
+		More  bool `json:"more"`
+	}](p, r.listed(r.url("matching")+"?"+query.Encode()))
+	if found.More {
+		p.t.Fatalf("%s: more than %d of %s match, too many to select all at once", p.who, found.Count, r.slug)
 	}
-	left := *found.Total
+	left := found.Count
 	matching := map[string]any{"tab": r.tab, "filter": r.filters, "count": left}
 	for left > 0 {
 		matching["left"] = left

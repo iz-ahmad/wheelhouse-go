@@ -43,7 +43,7 @@ func TestAScreenFromTheModelAlone(t *testing.T) {
 
 	s := build(t, resource.Of[testapp.Product]())[0]
 
-	if s.Slug != "products" || s.Label != "Products" || s.Icon != "package" || s.Sort != "-created_at" || s.Group != "" || s.Count || s.SkipTotal {
+	if s.Slug != "products" || s.Label != "Products" || s.Icon != "package" || s.Sort != "-created_at" || s.Group != "" || s.Count || s.Total != resource.ExactTotal {
 		t.Errorf("got %+v", s)
 	}
 	want := []string{"name(text)", "category.name(text)", "status(badge)", "price(money)", "weight(decimal)", "stock(number)", "created_at(datetime)"}
@@ -158,7 +158,7 @@ func TestTrimmingNeverChangesTheOriginal(t *testing.T) {
 type grouped struct{ resource.Base[testapp.Product] }
 
 func (grouped) Meta() resource.Meta {
-	return resource.Meta{Group: "Shop", DefaultSort: "-price", Count: true, SkipTotal: true}
+	return resource.Meta{Group: "Shop", DefaultSort: "-price", Count: true, Total: resource.NoTotal}
 }
 
 type labelled struct{ resource.Base[testapp.Product] }
@@ -178,7 +178,7 @@ func TestAPartlyWrittenMeta(t *testing.T) {
 
 	s := build(t, grouped{})[0]
 
-	if s.Slug != "products" || s.Label != "Products" || s.Icon != "package" || s.Group != "Shop" || s.Sort != "-price" || !s.Count || !s.SkipTotal {
+	if s.Slug != "products" || s.Label != "Products" || s.Icon != "package" || s.Group != "Shop" || s.Sort != "-price" || !s.Count || s.Total != resource.NoTotal {
 		t.Errorf("got %+v", s)
 	}
 }

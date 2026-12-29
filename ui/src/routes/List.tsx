@@ -10,16 +10,16 @@ import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
 import { useBringBack } from '../actions/useTrash'
 import { ApiError } from '../api/client'
-import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useMatching, useRecords, useResource, useTabCounts, useTotals, useViews } from '../api/queries'
+import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useCountMatching, useMatching, useRecords, useResource, useTabCounts, useTotals, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
 import { Chips } from '../list/Chips'
 import { Columns } from '../list/Columns'
 import { shownColumn } from '../list/columns'
 import { chipText } from '../list/filters'
 import { Filters } from '../list/Filters'
-import { formatNumber, formatRange } from '../list/format'
+import { formatNumber, formatRange, formatShown } from '../list/format'
 import { ListTable } from '../list/ListTable'
-import { chosen, firstPage, type ListState, nextSort, readState, viewQuery, withFilter, writeState } from '../list/listState'
+import { changed, chosen, firstPage, type ListState, nextSort, readState, viewQuery, withFilter, writeState } from '../list/listState'
 import { Pagination } from '../list/Pagination'
 import { SearchBox } from '../list/SearchBox'
 import { Tabs } from '../list/Tabs'
@@ -107,6 +107,7 @@ export default function List({ slug, items, locale }: Props) {
     }
   })
   const matched = useMatching(state, resource.data?.filters)
+  const countMatching = useCountMatching(slug)
   // A selection is for the list it was made on: it lasts across pages and
   // sorting, and ends when the tab, search or filters change.
   const narrowedTo = JSON.stringify([state.tab, state.search, state.filters])
@@ -181,7 +182,7 @@ export default function List({ slug, items, locale }: Props) {
 
   const defaults = { ...firstPage, sort: resource.data?.sort ?? '' }
   const go = (change: Partial<ListState>, replace = false) => {
-    const next = writeState({ ...state, ...change }, defaults)
+    const next = writeState(changed(state, change), defaults)
     // A second press before the answer arrives would add the same entry again.
     if (shown.current && next !== writeState(state, defaults)) {
       navigate(`/${slug}${next}`, { replace })
@@ -190,10 +191,11 @@ export default function List({ slug, items, locale }: Props) {
     return next
   }
   // One visit to the panel is one step for Back, however many changes it makes.
-  const filter = (changed: string, values: string[]) => {
+  const filter = (of: string, values: string[]) => {
     const again = visit.current === writeState(state, defaults)
-    visit.current = go({ filters: withFilter(state.filters, changed, values), page: 1 }, again)
+    visit.current = go({ filters: withFilter(state.filters, of, values), page: 1 }, again)
   }
+  const toCursor = (cursor: string | null) => (cursor === null ? undefined : () => go({ cursor }))
   const current = viewQuery(state, defaults)
   const saved = views.data?.views ?? []
   const matching = saved.filter((view) => viewQuery(readState(new URLSearchParams(view.query)), defaults) === current)
@@ -203,6 +205,10 @@ export default function List({ slug, items, locale }: Props) {
     setLast(selected.id)
   }
   const page = records.data
+  const cursors = resource.data?.paging === 'cursor'
+  // A cursor page has no number: any cursor is away from the start.
+  const later = cursors ? state.cursor !== '' : state.page > 1
+  const total = page && page.total !== null ? { count: page.total, more: page.total_capped } : null
   const offered = resource.data?.filters ?? []
   // What the server says it used, and the address still asks for.
   const chips = (page?.filters ?? []).flatMap((applied) => {
@@ -221,7 +227,7 @@ export default function List({ slug, items, locale }: Props) {
   const waiting = page === undefined || (page.data.length === 0 && records.isPlaceholderData)
   const name = label ?? ''
   const emptyTitle =
-    state.page > 1
+    later
       ? m('pageEmpty')
       : chips.length > 0
         ? m('noMatchFilters', { name })
@@ -235,8 +241,16 @@ export default function List({ slug, items, locale }: Props) {
   // What a search engine adds to a list: its order, or that it didn’t answer.
   const searched = page && state.search !== '' && !records.isPlaceholderData ? page : undefined
   const about = searched?.search_fallback ? m('searchDown') : searched?.sort === '' && !none ? m('bestFirst') : ''
-  const range = page && !waiting ? formatRange(page.page, page.per_page, page.data.length, page.total, locale) : ''
-  const announcement = error || !resource.data ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text), about].filter(Boolean).join('. ')
+  const noun = { one: inSentence(resource.data?.singular ?? '', locale), many: inSentence(name, locale) }
+  const range =
+    !page || waiting
+      ? ''
+      : cursors
+        ? formatShown(page.data.length, total, noun, locale)
+        : formatRange(page.page, page.per_page, page.data.length, total, locale)
+  // A cursor page says the same as the one before it, so it goes quiet in between to be read out again.
+  const turning = cursors && records.isPlaceholderData
+  const announcement = error || !resource.data || turning ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text), about].filter(Boolean).join('. ')
   const unfilter = () => go({ filters: {}, page: 1 })
   const clear = () => {
     go({ search: '', page: 1 }, true)
@@ -263,7 +277,7 @@ export default function List({ slug, items, locale }: Props) {
           data: summed?.data,
           error: outdated ? null : totals.error,
           name:
-            page.total === null
+            page.total === null || page.total_capped
               ? m('totalsMatching')
               : page.total === 1
                 ? m('totalsOne', { count: 1, name: inSentence(resource.data.singular, locale) })
@@ -319,11 +333,21 @@ export default function List({ slug, items, locale }: Props) {
       : undefined
   const picks = count(selection)
   // Every match can be selected once the whole page is, unless the search
-  // service left its say out or the list isn't counted.
-  const matches =
-    !selection.all && page && !waiting && !records.isPlaceholderData && !page.search_fallback && page.total !== null && page.total > page.data.length && page.data.length > 0 && page.data.every((record) => selection.keys.has(record.key))
-      ? page.total
-      : undefined
+  // service left its say out.
+  const ticked =
+    !selection.all && page && !waiting && !records.isPlaceholderData && !page.search_fallback && page.data.length > 0 && page.data.every((record) => selection.keys.has(record.key))
+  const elsewhere = page !== undefined && (page.has_more || page.previous_cursor !== null || page.page > 1)
+  const matches = !ticked
+    ? undefined
+    : total === null
+      ? elsewhere
+        ? 'uncounted'
+        : undefined
+      : total.more
+        ? 'over'
+        : total.count > page.data.length
+          ? total.count
+          : undefined
   const runOn = (action: ApiAction, from: HTMLElement | null) => {
     notice(undefined)
     // Each run has a dialog of its own, also after one that never got to open.
@@ -374,7 +398,7 @@ export default function List({ slug, items, locale }: Props) {
             tabs={tabs}
             current={tab}
             counts={counts.data?.counts}
-            href={(to) => `/${slug}${writeState({ ...state, tab: to === tabs[0]?.name ? '' : to, page: 1 }, defaults)}`}
+            href={(to) => `/${slug}${writeState(changed(state, { tab: to === tabs[0]?.name ? '' : to, page: 1 }), defaults)}`}
             locale={locale}
             trash={resource.data.trash}
           />
@@ -410,7 +434,7 @@ export default function List({ slug, items, locale }: Props) {
                 onOpen={(view) => {
                   setLast(view.id)
                   // Read and written again, so nothing in it leads off the list.
-                  go({ ...readState(new URLSearchParams(view.query)), page: 1 })
+                  go({ ...readState(new URLSearchParams(view.query)), page: 1, cursor: '' })
                 }}
               />
               <Columns columns={resource.data.columns} chosen={choice} ready={views.isFetched} onChoose={choose} />
@@ -438,7 +462,7 @@ export default function List({ slug, items, locale }: Props) {
           />
         ) : !resource.data || !columns ? (
           <output className="wait block px-6 py-16 text-center text-muted">{m('loading')}</output>
-        ) : none && state.page > 1 ? (
+        ) : none && later ? (
           <State
             kind="empty"
             title={emptyTitle}
@@ -449,7 +473,7 @@ export default function List({ slug, items, locale }: Props) {
                   heading.current?.focus()
                 }}
               >
-                {m('goFirstPage')}
+                {m(cursors ? 'goFirst' : 'goFirstPage')}
               </Button>
             }
           />
@@ -499,11 +523,16 @@ export default function List({ slug, items, locale }: Props) {
             {!waiting && (
               <Pagination
                 range={range}
-                page={page.page}
                 perPage={state.perPage}
-                hasMore={page.has_more}
                 locale={locale}
-                onPage={(to) => go({ page: to })}
+                onPrevious={
+                  cursors
+                    ? toCursor(page.previous_cursor)
+                    : page.page > 1
+                      ? () => go({ page: page.page - 1 })
+                      : undefined
+                }
+                onNext={cursors ? toCursor(page.next_cursor) : page.has_more ? () => go({ page: page.page + 1 }) : undefined}
                 onPerPage={(perPage) => go({ perPage, page: 1 })}
               />
             )}
@@ -518,8 +547,9 @@ export default function List({ slug, items, locale }: Props) {
           canDelete={canDelete}
           deleteLabel={m(inTrash ? 'forceDelete' : 'delete')}
           locale={locale}
-          onAll={() => {
-            if (matches !== undefined) select({ all: true, count: matches })
+          onCount={() => countMatching(matched)}
+          onAll={(found) => {
+            select({ all: true, count: found })
             // The button that was pressed goes away.
             table.current?.focus()
           }}

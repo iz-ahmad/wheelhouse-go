@@ -166,7 +166,18 @@ Search looks in the `Searchable` columns, ignores case and takes up to 100 chara
 
 Rows can be ticked to delete them together, or to run an [action](actions.md#selections) on them. `Meta.NoBulkDelete` leaves deleting to one record at a time.
 
-`Meta.Count` shows the number of records in the menu. `Meta.SkipTotal` lists pages without counting them, for very large tables.
+`Meta.Count` shows the number of records in the menu. `Meta.Total` chooses how the list, its tabs and the menu count, which matters on a large table:
+
+| `Meta.Total` | What is counted |
+|---|---|
+| `resource.ExactTotal` | Every matching record, on every request. The default |
+| `resource.CachedTotal` | The same, kept for a minute, as are the totals under the list. A write through the panel starts them afresh, and a write from elsewhere shows up to a minute late |
+| `resource.CappedTotal` | Up to 10,000, and then it reads "10,000+" |
+| `resource.NoTotal` | Nothing |
+
+`Meta.Paging` chooses between page numbers and [cursor pages](large-tables.md#cursor-pages), which stay fast on a very large table. [Large tables](large-tables.md) says which to choose.
+
+People share a cached count only when their queries and values are the same. Don't use `CachedTotal` where the database itself decides who sees which rows, as with PostgreSQL's row-level security or a `search_path` set per request: there the query is the same for everyone.
 
 ## Editing in the list
 
@@ -208,7 +219,7 @@ A total is of every record the list matches, with its tab, filters and search, n
 
 Money is added for each currency apart, the most used first, and ten currencies are shown. An average is rounded half away from zero: money to its smallest unit, other numbers to two decimal places, or to as many as the sum has if that is more.
 
-Totals read every matching record again whenever the tab, filters or search change, and after records are changed: one query for all the columns, and one more for each money column that keeps its currency in a column. On a large table, index what you filter by, or leave totals out. Startup stops at a total on a resource with `Meta.SkipTotal`. Totals are asked for only while a column that has them is shown.
+Totals read every matching record again whenever the tab, filters or search change, and after records are changed: one query for all the columns, and one more for each money column that keeps its currency in a column. On a large table, index what you filter by, or leave totals out. Startup stops at a total on a resource with `NoTotal`. Totals are asked for only while a column that has them is shown.
 
 ## Filters
 
@@ -265,7 +276,7 @@ func (Posts) Tabs() []tab.Tab {
 }
 ```
 
-A tab's name is lowercase words with dashes, and is in the list's address. Its label comes from the name, or from `Label`. Each tab shows how many records it has among those the user may see, whatever the filters and search. `NoCount` leaves the number off a tab that is slow to count, and `Meta.SkipTotal` counts none. A list has at most 12 tabs.
+A tab's name is lowercase words with dashes, and is in the list's address. Its label comes from the name, or from `Label`. Each tab shows how many records it has among those the user may see, whatever the filters and search. `NoCount` leaves the number off a tab that is slow to count. Tabs are counted as `Meta.Total` says, and `NoTotal` counts none. A list has at most 12 tabs.
 
 A tab is not a permission: it narrows what the policy's `Scope` allows and can't widen it, and anyone who may open the list may open every tab. Keep records from people with `Scope`.
 

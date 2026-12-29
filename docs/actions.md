@@ -139,7 +139,7 @@ If it fails then, the change stays and the error is reported.
 
 ## Selections
 
-An `Each` action without `Single` runs on many records at once. People tick rows in the list, across pages, and Shift+click takes a range. With the whole page ticked, "Select all" takes everything the list matches. A bar then floats at the bottom with the actions and, where the policy lets people delete, Delete. The selection ends when the tab, search or filters change.
+An `Each` action without `Single` runs on many records at once. People tick rows in the list, across pages, and Shift+click takes a range. With the whole page ticked, "Select all" takes everything the list matches, and on a list without a total it counts them first. A bar then floats at the bottom with the actions and, where the policy lets people delete, Delete. The selection ends when the tab, search or filters change.
 
 Each record gets its own transaction and the same checks, so one that refuses doesn't stop the rest. Who may run an action is asked record by record: the bar offers it, and the records someone may not run it on are listed as refused.
 
@@ -150,7 +150,7 @@ A run goes in parts of at most 100 records, and a part starts no new record afte
 - **Stopped:** someone stopped it, a function returned an unexpected error, or the server refused a later part. The rest weren't changed.
 - **Lost:** a part got no answer, so up to 100 more records may have been done. The panel never sends a part again. It offers to reload the list.
 
-At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It isn't offered with `Meta.SkipTotal`, or while the search service is down.
+At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It works whatever `Meta.Total` says: without an exact total the panel counts first, no further than 10,000. It isn't offered while the search service is down.
 
 Deleting a selection is built in where the policy lets people delete. `Meta.NoBulkDelete` removes it.
 

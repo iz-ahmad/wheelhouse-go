@@ -490,13 +490,13 @@ func (f Filter) picked(ctx context.Context, values []string) (records.Match, []C
 
 	title := related.Model.Title()
 	page, err := related.Source.List(ctx, records.Query{
-		Scope:     related.Visible(ctx),
-		Matches:   []records.Match{{Column: owner.Name, In: keys}},
-		Columns:   []string{owner.Name, title.Name},
-		Sort:      related.Model.Key.Name,
-		Key:       related.Model.Key.Name,
-		Page:      pagination.Page{Number: 1, Size: len(keys)},
-		SkipTotal: true,
+		Scope:   related.Visible(ctx),
+		Matches: []records.Match{{Column: owner.Name, In: keys}},
+		Columns: []string{owner.Name, title.Name},
+		Sort:    related.Model.Key.Name,
+		Key:     related.Model.Key.Name,
+		Page:    pagination.Page{Number: 1, Size: len(keys)},
+		Total:   records.None,
 	})
 	if err != nil {
 		return records.Match{}, nil, err

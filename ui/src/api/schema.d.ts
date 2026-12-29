@@ -208,6 +208,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/matching": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count what a run over all that match would act on, up to 10,000. */
+        get: operations["matching"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/options/{field}": {
         parameters: {
             query?: never;
@@ -492,10 +509,15 @@ export interface components {
             current: components["schemas"]["ApiRecordDetail"];
             message: string;
         };
+        ApiCounted: {
+            count: number;
+            /** @description Whether there are more than count, which then is where counting stopped. */
+            more: boolean;
+        };
         ApiCounts: {
             /** @description Records per resource. */
             counts: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["ApiCounted"];
             };
         };
         ApiCreated: {
@@ -690,8 +712,10 @@ export interface components {
             /** @description What narrowed the list. What it didn't know is left out. */
             filters: components["schemas"]["ApiAppliedFilter"][];
             has_more: boolean;
+            next_cursor: null | string;
             page: number;
             per_page: number;
+            previous_cursor: null | string;
             /** @description The search engine didn't answer, so these are plain text matches. */
             search_fallback: boolean;
             /** @description The order used, or empty for a search's best match first. */
@@ -700,6 +724,8 @@ export interface components {
             tab: string;
             /** @description Null when the resource doesn't count. */
             total: null | number;
+            /** @description Whether there are more than total. */
+            total_capped: boolean;
         };
         ApiResource: {
             /** @description What may be done to a record; the record says which apply. */
@@ -725,6 +751,11 @@ export interface components {
             label: string;
             /** @description Those the user may run, on no record. */
             page_actions: components["schemas"]["ApiAction"][];
+            /**
+             * @description Cursor pages have no numbers, only a next and a previous one.
+             * @enum {string}
+             */
+            paging: "numbered" | "cursor";
             per_page: number[];
             searchable: boolean;
             /** @description What one record is called. */
@@ -772,7 +803,7 @@ export interface components {
         ApiTabCounts: {
             /** @description Records per tab, within what the user may see. */
             counts: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["ApiCounted"];
             };
         };
         ApiTotal: {
@@ -1496,6 +1527,80 @@ export interface operations {
             };
         };
     };
+    matching: {
+        parameters: {
+            query?: {
+                search?: string;
+                /** @description A tab's name. */
+                tab?: string;
+                /** @description Each name:value, repeated. A range is name:from..to. */
+                filter?: string[];
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiCounted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     options: {
         parameters: {
             query?: {
@@ -1563,6 +1668,8 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                /** @description Where to start, for cursor paging. One that can't be read gives the first page. */
+                cursor?: string;
                 /** @description Another size than the resource's means 25. */
                 per_page?: number;
                 /** @description A sortable column, with - in front for descending. */

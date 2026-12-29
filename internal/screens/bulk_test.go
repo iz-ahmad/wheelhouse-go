@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/pagination"
 	"go.laravel.com/routing"
 	"go.laravel.com/search"
 	"go.laravel.com/web"
@@ -554,9 +556,6 @@ func TestMatchingIsRefusedWhenItCannotBeTold(t *testing.T) {
 	searching.Matching.Search = "acme"
 	refusedWith(t, "down", down.post("/bulk/poke", searching), http.StatusServiceUnavailable, "The search service isn't answering")
 
-	uncounted := bulkOf(t, []resource.Resource{engined{meta: resource.Meta{SkipTotal: true}, actions: []action.Action{poke}}})
-	refusedWith(t, "not counted", uncounted.post("/bulk/poke", matching("", 1)), http.StatusUnprocessableEntity, "Select records one by one")
-
 	r := bulkOf(t, []resource.Resource{drafts{stocked{actions: []action.Action{selling(ran, nil)}}}})
 	r.named(t, "a")
 	refusedWith(t, "too many", r.post("/bulk/sell", matching("", 10_001)), http.StatusUnprocessableEntity, "at most 10,000 records at once")
@@ -582,6 +581,98 @@ func TestMatchingIsRefusedWhenItCannotBeTold(t *testing.T) {
 	}
 	if ran.Load() != 0 {
 		t.Errorf("ran %d times", ran.Load())
+	}
+}
+
+// poking counts how often it ran on a record.
+func poking(ran *atomic.Int64) []action.Action {
+	return []action.Action{action.Each("poke", func(context.Context, *tagged, action.Input) (action.Result, error) {
+		ran.Add(1)
+
+		return action.Result{}, nil
+	})}
+}
+
+func TestSelectingAllWithoutATotal(t *testing.T) {
+	t.Parallel()
+
+	for _, total := range []resource.Total{resource.NoTotal, resource.CappedTotal, resource.CachedTotal} {
+		ran := &atomic.Int64{}
+		r := bulkOf(t, []resource.Resource{engined{meta: resource.Meta{Total: total}, actions: poking(ran)}})
+		for _, name := range []string{"a", "b", "c"} {
+			if err := model.Create(r.client.Context(), &tagged{Name: name}); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// The count confirmed may be out of date.
+		res := r.post("/bulk/poke", matching("", 2))
+		if res.Status != http.StatusConflict || !strings.Contains(res.Body, "3") || ran.Load() != 0 {
+			t.Errorf("total %d, two confirmed: got %d %s", total, res.Status, res.Body)
+		}
+		if got := r.over(t, "poke", matching("", 3)); got.Done != 3 || ran.Load() != 3 {
+			t.Errorf("total %d: got %+v, ran %d times", total, got, ran.Load())
+		}
+	}
+}
+
+func TestSelectingOverTenThousandIsRefused(t *testing.T) {
+	t.Parallel()
+
+	ran := &atomic.Int64{}
+	r := bulkOf(t, []resource.Resource{engined{meta: resource.Meta{Total: resource.NoTotal}, actions: poking(ran)}})
+	rows := make([]db.Values, 1000)
+	for i := range rows {
+		rows[i] = db.Values{"team_id": 1, "name": "acme"}
+	}
+	for range 10 {
+		if err := db.Table("categories").Insert(r.client.Context(), rows...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Table("categories").Insert(r.client.Context(), rows[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	// What was confirmed is within the limit, and what matches now isn't.
+	refusedWith(t, "10,001 match", r.post("/bulk/poke", matching("", 10_000)), http.StatusUnprocessableEntity, "at most 10,000 records at once")
+	if ran.Load() != 0 {
+		t.Errorf("ran %d times", ran.Load())
+	}
+}
+
+func (r runner) total(t *testing.T) int {
+	t.Helper()
+
+	list, err := r.screen.List(r.client.Context(), screens.Request{Page: pagination.Page{Number: 1, Size: 10}})
+	if err != nil || list.Total == nil {
+		t.Fatal(list.Total, err)
+	}
+
+	return list.Total.N
+}
+
+// What an action writes is its own, so a cached count starts afresh after it.
+func TestAnActionStartsTheCountAfresh(t *testing.T) {
+	t.Parallel()
+
+	add := action.Each("poke", func(ctx context.Context, record *tagged, _ action.Input) (action.Result, error) {
+		return action.Result{}, model.Create(ctx, &tagged{Name: record.Name})
+	})
+	screen := engined{meta: resource.Meta{Total: resource.CachedTotal, Count: true}, actions: []action.Action{add}}
+	r := bulkOf(t, []resource.Resource{screen})
+	first := tagged{Name: "a"}
+	if err := model.Create(r.client.Context(), &first); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.total(t); got != 1 {
+		t.Fatalf("counted %d", got)
+	}
+
+	r.over(t, "poke", keys(strconv.FormatInt(first.ID, 10)))
+
+	if got := r.total(t); got != 2 {
+		t.Errorf("counted %d after the action", got)
 	}
 }
 

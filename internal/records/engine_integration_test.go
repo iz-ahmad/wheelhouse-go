@@ -108,7 +108,7 @@ func titles(t *testing.T, client *laraveltest.Client, engine, terms string) ([]s
 		out = append(out, record.(*memo).Title)
 	}
 
-	return out, *page.Total
+	return out, page.Total.N
 }
 
 // within tries until the index has caught up.
@@ -156,6 +156,28 @@ func TestTheRealEngines(t *testing.T) {
 			found("carbonera", "Carbonara")
 			found("red chair", "Red chair")
 			found("walnut")
+			// By cursor, what the engine finds comes in the list's order.
+			paged := records.Query{
+				Scope:  func(query any) any { return query.(*model.Builder[memo]).WhereEq("team_id", 1) },
+				Search: "red", SearchIn: []string{"title"}, Engine: engine, ByRank: true, Columns: []string{"title"},
+				Sort: "id", Key: "id", Page: pagination.Page{Number: 1, Size: 1}, Total: records.Exact, Cursors: true,
+			}
+			var walked []string
+			for range 5 {
+				page, err := records.Of[memo]().List(client.Context(), paged)
+				if err != nil || page.Fallback || page.Ranked || page.Total.N != 2 {
+					t.Fatalf("by cursor: got %+v, %v", page, err)
+				}
+				for _, record := range page.Records {
+					walked = append(walked, record.(*memo).Title)
+				}
+				if paged.Cursor = page.Next; paged.Cursor == "" {
+					break
+				}
+			}
+			if !slices.Equal(walked, []string{"Red chair", "Red table"}) {
+				t.Errorf("by cursor: got %q", walked)
+			}
 			// The totals are of what the engine finds, within the scope.
 			sums, err := records.Of[memo]().Totals(client.Context(), records.Query{
 				Scope:  func(query any) any { return query.(*model.Builder[memo]).WhereEq("team_id", 1) },

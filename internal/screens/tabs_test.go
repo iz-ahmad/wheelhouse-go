@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/model"
 
+	recordspkg "github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
@@ -41,7 +42,7 @@ func TestAnUnknownTabIsTheFirst(t *testing.T) {
 		rows int
 	}{"": {"all", 2}, "nope": {"all", 2}, "all": {"all", 2}, "tools": {"tools", 1}} {
 		got := list(t, a, s, screens.Request{Tab: send})
-		if got.Tab != want.tab || len(got.Rows) != want.rows || *got.Total != want.rows {
+		if got.Tab != want.tab || len(got.Rows) != want.rows || got.Total.N != want.rows {
 			t.Errorf("%q: tab %q with %d rows", send, got.Tab, len(got.Rows))
 		}
 	}
@@ -63,13 +64,21 @@ func TestTabCountsStayInTheScope(t *testing.T) {
 	with := []tab.Tab{tab.All(), onlyNamed("tools"), onlyNamed("toys").NoCount(), onlyNamed("games")}
 
 	got, err := screen(t, tabs{with: with}).TabCounts(a.ctx)
-	if want := map[string]int{"all": 2, "tools": 1, "games": 0}; err != nil || !maps.Equal(got, want) {
+	want := map[string]recordspkg.Counted{"all": {N: 2}, "tools": {N: 1}, "games": {}}
+	if err != nil || !maps.Equal(got, want) {
 		t.Errorf("got %v, %v", got, err)
 	}
 
-	got, err = screen(t, tabs{with: with, meta: resource.Meta{SkipTotal: true}}).TabCounts(a.ctx)
+	for _, total := range []resource.Total{resource.CachedTotal, resource.CappedTotal} {
+		got, err = screen(t, tabs{with: with, meta: resource.Meta{Total: total}}).TabCounts(a.ctx)
+		if err != nil || !maps.Equal(got, want) {
+			t.Errorf("total %d: %v, %v", total, got, err)
+		}
+	}
+
+	got, err = screen(t, tabs{with: with, meta: resource.Meta{Total: resource.NoTotal}}).TabCounts(a.ctx)
 	if err != nil || len(got) != 0 {
-		t.Errorf("with SkipTotal: %v, %v", got, err)
+		t.Errorf("with NoTotal: %v, %v", got, err)
 	}
 }
 

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 	"github.com/iz-ahmad/wheelhouse-go/tab"
 )
 
@@ -86,17 +88,17 @@ func (s *Screen) Everything(ctx context.Context) (string, bool) {
 }
 
 // TabCounts is how many records each tab has for the user in ctx, by name. A
-// resource with SkipTotal counts nothing.
-func (s *Screen) TabCounts(ctx context.Context) (map[string]int, error) {
-	counts := map[string]int{}
-	if s.SkipTotal {
+// resource with NoTotal counts nothing.
+func (s *Screen) TabCounts(ctx context.Context) (map[string]records.Counted, error) {
+	counts := map[string]records.Counted{}
+	if s.Total == resource.NoTotal {
 		return counts, nil
 	}
 	for _, t := range s.Tabs {
 		if !t.Counted() {
 			continue
 		}
-		count, err := s.Source.Count(ctx, s.Visible(ctx), t.Narrow(ctx))
+		count, err := s.Source.Count(ctx, records.Query{Scope: s.Visible(ctx), Narrow: t.Narrow(ctx), Total: s.counting()})
 		if err != nil {
 			return nil, err
 		}

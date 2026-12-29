@@ -293,8 +293,8 @@ func TestWhatAFilterReads(t *testing.T) {
 		{[]string{"status:li\x00ve", "status:\xff"}, all, nil},
 	} {
 		got := list(t, a, s, screens.Request{Sort: "name", Filters: tt.send})
-		if names := values(got, "name"); !slices.Equal(names, tt.want) || *got.Total != len(tt.want) {
-			t.Errorf("%q: got %v of %d, want %v", tt.send, names, *got.Total, tt.want)
+		if names := values(got, "name"); !slices.Equal(names, tt.want) || got.Total.N != len(tt.want) {
+			t.Errorf("%q: got %v of %v, want %v", tt.send, names, *got.Total, tt.want)
 		}
 		if used := applied(got); !slices.Equal(used, tt.used) {
 			t.Errorf("%q: used %v, want %v", tt.send, used, tt.used)

@@ -17,6 +17,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 type tabled interface{ Table() []column.Column }
@@ -33,7 +34,14 @@ func (b builder) screen() *Screen {
 	if m, ok := b.resource.(described); ok {
 		written := m.Meta()
 		s.Slug, s.Label, s.Icon, s.Group = written.Slug, written.Label, written.Icon, written.Group
-		s.Count, s.SkipTotal, s.Sort = written.Count, written.SkipTotal, written.DefaultSort
+		s.Count, s.Total, s.Sort = written.Count, written.Total, written.DefaultSort
+		s.Paging = written.Paging
+		if s.Paging < resource.NumberedPaging || s.Paging > resource.CursorPaging {
+			b.add(fmt.Sprintf("Meta.Paging is %d, which isn't one of them.", s.Paging), "Use NumberedPaging or CursorPaging.")
+		}
+		if s.Total < resource.ExactTotal || s.Total > resource.NoTotal {
+			b.add(fmt.Sprintf("Meta.Total is %d, which isn't one of them.", s.Total), "Use ExactTotal, CachedTotal, CappedTotal or NoTotal.")
+		}
 		s.NoDrafts, s.NoBulkDelete = written.NoDrafts, written.NoBulkDelete
 		noTrash = written.NoTrash
 		if written.Singular != "" {
@@ -59,9 +67,12 @@ func (b builder) screen() *Screen {
 	}
 	_, s.Written.Table = b.resource.(tabled)
 	_, s.Written.Form = b.resource.(formed)
-	s.Sort = b.sort(s.Sort)
+	s.Sort = b.sort(s.Sort, s.Paging)
 	var listed []column.Column
 	s.Columns, listed = b.columns()
+	if s.Paging == resource.CursorPaging {
+		b.filled(s)
+	}
 	b.totalled(s)
 	if !s.Written.Table {
 		for _, c := range listed {
@@ -72,9 +83,33 @@ func (b builder) screen() *Screen {
 	return s
 }
 
-func (b builder) sort(written string) string {
+// filled takes Sortable off the columns cursor pages can't sort, those that can
+// be empty or a cursor holds inexactly, and refuses one the application wrote.
+func (b builder) filled(s *Screen) {
+	for i, c := range s.Columns {
+		if !c.Sortable || c.Relation != nil || !c.Field.Nullable && !rounded(c.Field) {
+			continue
+		}
+		if s.Written.Table {
+			what, fix := "it can be empty, which cursor pages can't sort", "Remove Sortable, or make the column NOT NULL."
+			if !c.Field.Nullable {
+				what, fix = "cursor pages can't hold its values exactly", "Remove Sortable, or make the field a float64."
+			}
+			b.add(fmt.Sprintf("Table: column.%s(%q) is Sortable, but %s.", constructor(c.Kind), c.Name, what), fix)
+		}
+		s.Columns[i].Sortable = false
+	}
+}
+
+// A float32 is rounded once it is read, so a cursor never finds its row again.
+func rounded(c meta.Column) bool {
+	return c.Type != nil && meta.ValueType(c.Type).Kind() == reflect.Float32
+}
+
+func (b builder) sort(written string, paging resource.Paging) string {
+	cursors := paging == resource.CursorPaging
 	if written == "" {
-		if _, ok := b.model.Column("created_at"); ok {
+		if c, ok := b.model.Column("created_at"); ok && (!cursors || !c.Nullable) {
 			return "-created_at"
 		}
 
@@ -82,10 +117,10 @@ func (b builder) sort(written string) string {
 	}
 
 	name := strings.TrimPrefix(written, "-")
-	if _, _, money := b.model.Money(name); money {
-		return written
-	}
 	c, ok := b.model.Column(name)
+	if amount, _, money := b.model.Money(name); money {
+		c, ok = amount, true
+	}
 	switch {
 	case !ok:
 		b.unknown("DefaultSort", name, b.model.Type, "column", b.names())
@@ -93,6 +128,10 @@ func (b builder) sort(written string) string {
 		b.secret("DefaultSort", name)
 	case c.Family == meta.Other && c.Name != b.model.Key.Name:
 		b.add(fmt.Sprintf("DefaultSort: %q can't be sorted by.", name), "Name a text, number or date column.")
+	case cursors && c.Nullable:
+		b.add(fmt.Sprintf("DefaultSort: %q can be empty, which cursor pages can't sort.", name), "Name another column, or make it NOT NULL.")
+	case cursors && rounded(c):
+		b.add(fmt.Sprintf("DefaultSort: cursor pages can't hold %q exactly.", name), "Name another column, or make the field a float64.")
 	}
 
 	return written

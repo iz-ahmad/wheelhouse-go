@@ -13,6 +13,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/currency"
 	"github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 // How many currencies of a column are shown.
@@ -65,6 +66,7 @@ func (s *Screen) Totals(ctx context.Context, req Request) (totals map[string][]T
 	if err != nil {
 		return nil, false, err
 	}
+	query.Total = s.counting()
 	sums, err := s.from(req.Tab).Totals(ctx, query, measures, mostCurrencies+1)
 	if err != nil {
 		return nil, false, err
@@ -148,8 +150,8 @@ func (b builder) totalled(s *Screen) {
 				b.add(says+"which is for numbers and money.", "Remove it.")
 			case (of == "min" || of == "max") && !numbers && !dates:
 				b.add(says+"which is for numbers, money and dates.", "Remove it.")
-			case s.SkipTotal:
-				b.add(says+"but Meta.SkipTotal says not to read every record.", "Remove it, or SkipTotal.")
+			case s.Total == resource.NoTotal:
+				b.add(says+"but Meta.Total is NoTotal, so the list isn't read to its end.", "Remove it, or choose another Total.")
 			}
 		}
 	}
