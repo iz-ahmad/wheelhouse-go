@@ -86,10 +86,7 @@ func TestAPageOfAMillionRowsIsFast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	middle, err := pagination.ParseCursor(first.Next)
-	if err != nil {
-		t.Fatal(err)
-	}
+	middle := opened(t, ctx, first.Next)
 	middle.Values["samples.id"] = million / 2
 	middle.Values["samples.taken_at"] = time.Date(2026, 1, 1, 0, 0, million/2, 0, time.UTC)
 
@@ -121,7 +118,7 @@ func TestAPageOfAMillionRowsIsFast(t *testing.T) {
 		return screens.Request{Page: pagination.Page{Number: number, Size: 25}, Cursor: cursor}
 	}
 	measured("by cursor, the first page", cursors, page(1, ""), million)
-	measured("by cursor, after 500,000 rows", cursors, page(1, middle.String()), million/2-1)
+	measured("by cursor, after 500,000 rows", cursors, page(1, sealed(t, ctx, middle.String())), million/2-1)
 	for number := 1; number <= 10; number++ {
 		measured("numbered page "+strconv.Itoa(number), numbers, page(number, ""), million-25*(number-1))
 	}
