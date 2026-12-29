@@ -453,6 +453,8 @@ test('filters work with the keyboard alone', async ({ page }) => {
   await filtersButton(page).focus()
   await page.keyboard.press('Enter')
   await expect(panel(page)).toBeVisible()
+  // The panel takes the focus a frame after it shows, which a Tab sent before would race.
+  await expect(panel(page).locator(':focus')).toHaveCount(1)
   const draft = group(page, 'Status').getByRole('checkbox', { name: 'Draft' })
   for (let i = 0; i < 4 && !(await draft.evaluate((one) => one === document.activeElement)); i++) {
     await page.keyboard.press('Tab')
