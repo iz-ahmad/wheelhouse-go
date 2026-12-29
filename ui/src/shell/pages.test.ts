@@ -43,7 +43,7 @@ describe('the pages that match', () => {
 })
 
 describe('the actions that match', () => {
-  const action = (name: string, label: string) => ({ name, label, icon: '', confirm: '', danger: false, form: false, bulk: false })
+  const action = (name: string, label: string) => ({ name, label, icon: '', confirm: '', danger: false, form: false, bulk: false, queue: false })
   const shop: NavigationItem[] = [
     { ...page('Products'), singular: 'Product', can_create: true, actions: [action('sync', 'Sync stock')] },
     { ...page('Cafés'), singular: 'Café', can_create: true },
