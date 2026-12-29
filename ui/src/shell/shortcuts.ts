@@ -35,6 +35,11 @@ export function pressed(event: KeyboardEvent, key: Key): boolean {
   return event.key === key || (!event.shiftKey && event.key.toLowerCase() === key)
 }
 
+/** Also by where the key is, for layouts that type no Latin letter there. */
+export function letter(event: KeyboardEvent, key: 's' | 'k'): boolean {
+  return event.key.toLowerCase() === key || (event.key.length === 1 && event.key > '~' && event.code === `Key${key.toUpperCase()}`)
+}
+
 // Keeps count of what answers on the page, for the list of shortcuts, and
 // listens while it does.
 function useKeydown(shortcut: Shortcut, handle: (event: KeyboardEvent) => void, on: boolean): void {
@@ -80,7 +85,7 @@ export function useSaveKey(save: () => void): void {
     'save',
     (event) => {
       const held = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-      if (!held || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return
+      if (!held || event.altKey || event.shiftKey || !letter(event, 's')) return
       event.preventDefault()
       if (!event.repeat && !event.isComposing && !document.querySelector(overlay)) save()
     },
