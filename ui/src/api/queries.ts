@@ -21,6 +21,7 @@ export type ActionResult = components['schemas']['ApiActionResult']
 export type Counted = components['schemas']['ApiCounted']
 type Inputs = components['schemas']['ApiInputs']
 export type DetailSchema = components['schemas']['ApiDetail']
+export type ApiExport = components['schemas']['ApiExport']
 /** Where a picker's records come from: a form, a filter or an action's form. */
 export type OptionSource = 'options' | 'filters' | { action: string }
 
@@ -199,6 +200,31 @@ export function useSavePreferences() {
     // One at a time, so the last choice is the one kept.
     scope: { id: 'preferences' },
     mutationFn: (preferences: Preferences) => api.put('/preferences', preferences),
+  })
+}
+
+const unfinished = ({ state }: ApiExport) => state === 'waiting' || state === 'running'
+
+/** The user's exports, asked again every so often while one is unfinished and the page is looked at. */
+export function useExports(every: number) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['exports'],
+    queryFn: ({ signal }) => api.get('/exports', { signal }),
+    staleTime: 0,
+    refetchInterval: ({ state }) => (state.data?.exports.some(unfinished) ? every : false),
+  })
+}
+
+export function useRemoveExport() {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: number) => api.delete('/exports/{export}', { params: { export: id } }),
+    // Also after a failure: it may be gone already.
+    onSettled: () => queries.invalidateQueries({ queryKey: ['exports'] }),
   })
 }
 
