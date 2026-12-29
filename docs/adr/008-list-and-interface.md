@@ -29,7 +29,7 @@ Libraries: a router that reads and writes the query string, a cache for server d
 ## Decision
 
 - One query path, in `internal/records`, for rows, totals and counts.
-- Offset paging with a total. `Meta.SkipTotal` leaves the count out for large tables.
+- Offset paging with a total. `Meta.Total` chooses how it is counted, and can leave it out for large tables.
 - Values travel as strings or null. The browser formats them without converting money or large numbers to floating point.
 - A currency's decimals come from our ISO 4217 list, not from the browser, which gives cash digits for some currencies.
 - An encrypted, `HttpOnly` cookie holds the theme and sidebar choice.
