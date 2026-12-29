@@ -353,7 +353,9 @@ export function useForceDelete(slug: string, key: string) {
 
   return useMutation({
     mutationFn: () => api.delete('/resources/{resource}/trash/{key}', { params: { resource: slug, key } }),
+    // Done, the record isn't read again. Refused, what is on screen is out of date.
     onSuccess: () => removed(queries),
+    onError: () => changed(queries),
   })
 }
 
