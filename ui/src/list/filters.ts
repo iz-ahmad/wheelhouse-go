@@ -97,7 +97,7 @@ function chipValue(filter: ApiFilter, applied: components['schemas']['ApiApplied
 
 // A range of days as the server takes it: days as they are, or for a column of
 // times, from the start of the first day to the start of the day after the last.
-function dates(value: string, moment: boolean, now: Date): string | undefined {
+export function dates(value: string, moment: boolean, now: Date): string | undefined {
   const range = readRange(value)
   if (range === undefined) {
     return undefined
