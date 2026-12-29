@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/theme"
@@ -47,6 +48,34 @@ type Exports struct {
 	// Direct is the most records a file is written with while the user waits,
 	// up to 100,000. Zero means 10,000.
 	Direct int
+	// Queue writes lists over Direct on the queue, to be downloaded from the
+	// panel's Exports page. It needs a queue worker.
+	Queue bool
+	// Disk keeps the queued files until they are downloaded. Empty is the
+	// default disk, and it can't be a public one.
+	Disk string
+	// Keep is how long a queued file is kept, from an hour to 30 days. Zero
+	// means 24 hours.
+	Keep time.Duration
+}
+
+// A file on a disk that serves its files would be anyone's who has its path.
+func (e Exports) checkDisk(disks config.Filesystems, found *problems.List) {
+	name := e.Disk
+	if name == "" {
+		if !e.Queue {
+			return
+		}
+		name = disks.Default
+	}
+	disk, configured := disks.Disks[name]
+	local, _ := disk.(config.LocalDisk)
+	switch {
+	case !configured:
+		found.Add("Config.Exports.Disk", fmt.Sprintf("there's no disk %q.", name), "Name one of config.Filesystems.Disks, such as \"local\".")
+	case name == "public" || local.Public:
+		found.Add("Config.Exports.Disk", fmt.Sprintf("the disk %q is public, so anyone with a file's address could read it.", name), "Name a private disk, such as \"local\".")
+	}
 }
 
 // Notices is how the messages that report a finished action leave the screen.
@@ -90,6 +119,8 @@ const (
 	defaultNotice = 4 * time.Second
 	defaultDirect = 10_000
 	mostDirect    = 100_000
+	defaultKeep   = 24 * time.Hour
+	mostKeep      = 30 * 24 * time.Hour
 )
 
 var pathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)+$`)
@@ -116,6 +147,12 @@ func (c *Config[U]) check(appName string, found *problems.List) {
 		found.Add("Config.Exports.Direct", fmt.Sprintf("%d is outside 1 to 100,000.", d), "Write one such as 20_000, or leave it 0 for 10,000.")
 	case d == 0:
 		c.Exports.Direct = defaultDirect
+	}
+	switch keep := c.Exports.Keep; {
+	case keep != 0 && (keep < time.Hour || keep > mostKeep):
+		found.Add("Config.Exports.Keep", keep.String()+" is outside 1 hour to 30 days.", "Write one such as 48 * time.Hour, or leave it 0 for 24 hours.")
+	case keep == 0:
+		c.Exports.Keep = defaultKeep
 	}
 }
 

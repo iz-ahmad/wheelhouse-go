@@ -212,6 +212,25 @@ func (Shelves) Policy() policy.Policy {
 
 func exportCategories() auth.Ability[models.User] { return viewCategories() }
 
+// TeamGoods has the scope of docs/exports.md, for a job that has no request.
+type TeamGoods struct{ resource.Base[models.Product] }
+
+type teamKey struct{}
+
+func (TeamGoods) Policy() policy.Policy {
+	return policy.For[models.User, models.Product]{
+		ViewAny: viewCategories,
+		Scope: func(ctx context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] {
+			team, ok := ctx.Value(teamKey{}).(int64)
+			if !ok {
+				return q.WhereRaw("1 = 0")
+			}
+
+			return q.WhereEq("team_id", team)
+		},
+	}
+}
+
 // History is the resource of docs/large-tables.md.
 type History struct{ resource.Base[models.Note] }
 
@@ -255,6 +274,12 @@ func Example_notices() {
 func Example_exports() {
 	wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 		cfg.Exports.Direct = 50_000
+	})
+}
+
+func Example_queuedExports() {
+	wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+		cfg.Exports.Queue = true
 	})
 }
 

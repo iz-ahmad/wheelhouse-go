@@ -144,7 +144,7 @@ type Options struct {
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // Paths the panel keeps for itself.
-var reserved = []string{"api", "assets", "login", "logout", "pages", "profile", "settings"}
+var reserved = []string{"api", "assets", "exports", "login", "logout", "pages", "profile", "settings"}
 
 // Build checks the resources and returns their screens, adding everything
 // that is wrong to found.

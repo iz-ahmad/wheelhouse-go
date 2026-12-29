@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"go.laravel.com/db"
+	"go.laravel.com/queue"
 	"go.laravel.com/schema"
 )
 
@@ -13,6 +14,7 @@ var All = []db.Migration{
 	{Name: "2026_12_24_000000_create_store_tables", Run: createStore},
 	{Name: "2026_12_29_000000_add_trash_to_products", Run: addTrash},
 	{Name: "2026_12_29_100000_create_events_table", Run: createEvents},
+	{Name: "2026_12_29_200000_create_jobs_table", Run: queue.CreateTables},
 }
 
 func createUsers(ctx context.Context) error {

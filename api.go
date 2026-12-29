@@ -59,6 +59,7 @@ func (p *Panel[U]) meta(r *web.Request) *web.Response {
 		User:        signedIn(auth.User[U](r)),
 		Navigation:  navigation,
 		Preferences: readPreferences(r),
+		Exports:     p.hasExports(r),
 	})
 }
 

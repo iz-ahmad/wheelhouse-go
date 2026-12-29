@@ -3,6 +3,7 @@
 package doctor
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -46,6 +47,8 @@ type Subject struct {
 	User    *meta.Model
 	App     *config.Config
 	Path    string
+	// Queued says that large exports are queued.
+	Queued bool
 	// Open says that Config.CanAccess is set.
 	Open bool
 	// Broken is what closed the panel.
@@ -65,6 +68,7 @@ func Examine(ctx context.Context, s Subject) []Finding {
 		}
 	}
 	out = append(out, trashedUsers(s)...)
+	out = append(out, queue(ctx, s)...)
 	if s.App.App.Env == config.Production {
 		out = append(out, production(s.App)...)
 	}
@@ -92,6 +96,41 @@ func panel(s Subject) []Finding {
 	}
 
 	return out
+}
+
+// queue warns of a queue that queued exports would not get through. Whether a
+// worker is running can't be seen.
+func queue(ctx context.Context, s Subject) []Finding {
+	if !s.Queued {
+		return nil
+	}
+	name := s.App.Queue.Default
+	connection := s.App.Queue.Connections[name]
+	warn := func(what, fix string) []Finding {
+		return []Finding{{Level: Warning, Where: "Config.Exports.Queue", What: what, Fix: fix}}
+	}
+	const another = "Set QUEUE_CONNECTION to one a worker reads, such as database."
+	switch connection.Driver {
+	case "sync":
+		return warn(fmt.Sprintf("the queue connection %q writes an export inside the request.", name), another)
+	case "discard":
+		return warn(fmt.Sprintf("the queue connection %q throws jobs away.", name), another)
+	case "database":
+		// Another database is left to the application.
+		if connection.Connection != "" {
+			return nil
+		}
+		table := cmp.Or(connection.Table, "jobs")
+		exists, err := schema.HasTable(ctx, table)
+		switch {
+		case err != nil:
+			return nil // The database can't be read, which is already said.
+		case !exists:
+			return warn(fmt.Sprintf("there is no table %q for the queue.", table), "Add a migration that runs queue.CreateTables.")
+		}
+	}
+
+	return nil
 }
 
 // The panel hides a user it moved to the trash, but the application's own

@@ -71,7 +71,7 @@ func (hiddenExports) Policy() policy.Policy {
 const exportsBase = "/admin/api/v1/resources/"
 
 // exportShop is a panel with four products, one of them nobody's.
-func exportShop(t *testing.T, admin bool, configure func(*settings)) (*laraveltest.Client, []string) {
+func exportShop(t *testing.T, admin bool, configure func(*settings), with ...laraveltest.Option) (*laraveltest.Client, []string) {
 	t.Helper()
 
 	client := serve(t, func(cfg *settings) {
@@ -80,7 +80,7 @@ func exportShop(t *testing.T, admin bool, configure func(*settings)) (*laravelte
 		if configure != nil {
 			configure(cfg)
 		}
-	})
+	}, with...)
 	user := testapp.User{Name: "Ana", Email: "ana@example.com", IsAdmin: admin}
 	seed(t, client, &user)
 

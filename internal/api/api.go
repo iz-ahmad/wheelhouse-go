@@ -17,6 +17,7 @@ type Meta struct {
 	User        User             `json:"user" required:"true"`
 	Navigation  []NavigationItem `json:"navigation" required:"true" nullable:"false" description:"The resources the user may open."`
 	Preferences Preferences      `json:"preferences" required:"true"`
+	Exports     bool             `json:"exports" required:"true" description:"There is an Exports page."`
 }
 
 type User struct {
@@ -356,6 +357,31 @@ type ExportInput struct {
 	Keys    []string `json:"keys,omitempty" maxItems:"100" description:"A selection. Then only the tab and the order count."`
 }
 
+// Export is a file that a worker writes for the user.
+type Export struct {
+	ID        int64  `json:"id" required:"true"`
+	Resource  string `json:"resource" required:"true" description:"The resource's slug."`
+	Label     string `json:"label" required:"true"`
+	Format    string `json:"format" required:"true" enum:"csv,xlsx"`
+	Name      string `json:"name" required:"true" description:"What the file is saved as."`
+	State     string `json:"state" required:"true" enum:"waiting,running,ready,failed"`
+	Problem   string `json:"problem" required:"true" description:"Why it failed, or empty."`
+	Done      int    `json:"done" required:"true" description:"Records written so far."`
+	Total     int    `json:"total" required:"true" description:"Records to write, or 0 while it isn't known."`
+	Size      int64  `json:"size" required:"true" description:"Bytes of the ready file."`
+	ExpiresAt string `json:"expiresAt" required:"true" format:"date-time"`
+	CreatedAt string `json:"createdAt" required:"true" format:"date-time"`
+	Slow      bool   `json:"slow" required:"true" description:"It has waited over a minute for a worker."`
+}
+
+type Exports struct {
+	Exports []Export `json:"exports" required:"true" nullable:"false"`
+}
+
+type ExportFileRequest struct {
+	Export int64 `path:"export"`
+}
+
 type SearchRequest struct {
 	Search string `query:"search" maxLength:"100"`
 }
@@ -478,10 +504,16 @@ type Operation struct {
 	Status int
 	// Response is a sample of the success body's type, if there is one.
 	Response any
+	// Accepted is a sample of what a 202 answers, for work left to a worker.
+	Accepted any
 	// Files are the content types of a success that is a file.
 	Files []string
 	// Errors are the statuses it can fail with, besides 401 and 403.
 	Errors []int
+}
+
+func exportedTypes() []string {
+	return []string{"text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
 }
 
 func Operations() []Operation {
@@ -496,7 +528,10 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/matching", ID: "matching", Summary: "Count what a run over all that match would act on, up to 10,000.", Request: TotalsRequest{}, Status: ok, Response: Counted{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/totals", ID: "totals", Summary: "Total the columns that ask for it.", Request: TotalsRequest{}, Status: ok, Response: Totals{}, Errors: []int{missing, invalid}},
-		{Method: http.MethodPost, Path: "/resources/{resource}/export", ID: "export", Summary: "Write what a list shows to a file.", Request: ExportRequest{}, Body: ExportInput{}, Status: ok, Files: []string{"text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}, Errors: []int{missing, invalid, http.StatusServiceUnavailable}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/export", ID: "export", Summary: "Write what a list shows to a file.", Request: ExportRequest{}, Body: ExportInput{}, Status: ok, Files: exportedTypes(), Accepted: Export{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable}},
+		{Method: http.MethodGet, Path: "/exports", ID: "exports", Summary: "List the user's exports.", Status: ok, Response: Exports{}, Errors: []int{missing}},
+		{Method: http.MethodDelete, Path: "/exports/{export}", ID: "removeExport", Summary: "Delete an export, stopping one that is being written.", Request: ExportFileRequest{}, Status: gone, Errors: []int{missing}},
+		{Method: http.MethodGet, Path: "/exports/{export}/file", ID: "exportFile", Summary: "Download a ready export.", Request: ExportFileRequest{}, Status: ok, Files: exportedTypes(), Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/detail", ID: "detail", Summary: "Describe the page a record is read on.", Request: ResourceRequest{}, Status: ok, Response: Detail{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/form", ID: "form", Summary: "Describe a resource's form.", Request: ResourceRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: ResourceRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid}},

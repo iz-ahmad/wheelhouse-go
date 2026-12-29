@@ -27,6 +27,7 @@ func (Events) Policy() policy.Policy {
 	return policy.For[models.User, models.Event]{
 		ViewAny:    policies.Staff,
 		View:       policies.Any[models.Event](policies.Staff),
+		Export:     policies.Staff,
 		Delete:     policies.Any[models.Event](policies.Admins),
 		AllRecords: true,
 	}

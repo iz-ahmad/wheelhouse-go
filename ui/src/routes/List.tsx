@@ -362,6 +362,8 @@ export default function List({ slug, items, locale }: Props) {
       columns: columns.map((column) => column.name),
       keys,
       done: what === undefined ? m('exportedAll', { name: noun.many }) : m('exported', { what }),
+      // Only a number that is the whole of it is said.
+      preparing: total && !total.more ? m('exportPreparing', { what: counted(total.count) }) : m('exportPreparingFile'),
     }
 
     const tooMany = keys !== undefined && keys.length > mostExported

@@ -1,5 +1,5 @@
-// Package saved keeps the panel's own rows: each user's saved views and column
-// choices. An application's records are read by internal/records alone.
+// Package saved keeps the panel's own rows: each user's saved views, column
+// choices and exports. An application's records are read by internal/records alone.
 package saved
 
 import (
@@ -21,7 +21,7 @@ const MostViews = 50
 // What Add and Change refuse.
 var (
 	ErrNameTaken = errors.New("saved: the name is taken")
-	ErrTooMany   = errors.New("saved: there are too many views")
+	ErrTooMany   = errors.New("saved: there are too many")
 )
 
 // There is one panel until an application can have more.

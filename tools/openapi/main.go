@@ -52,6 +52,9 @@ func run() error {
 		if len(op.Files) == 0 {
 			context.AddRespStructure(op.Response, openapi.WithHTTPStatus(op.Status))
 		}
+		if op.Accepted != nil {
+			context.AddRespStructure(op.Accepted, openapi.WithHTTPStatus(http.StatusAccepted))
+		}
 		for _, contentType := range op.Files {
 			context.AddRespStructure(nil, openapi.WithHTTPStatus(op.Status), openapi.WithContentType(contentType))
 		}

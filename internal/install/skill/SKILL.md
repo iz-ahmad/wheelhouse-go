@@ -64,6 +64,7 @@ A list filters by its main columns without any code. `Filters` chooses the filte
 - A model with a `deleted_at` has a trash: `Delete` moves a record there, and `Restore` and `ForceDelete` are abilities of their own. Your own queries still read the trash, so add `WhereNull("deleted_at")`.
 - In an action, use the `ctx` it is given, and hold mail and HTTP calls with `db.AfterCommit`.
 - Lists are exported as Excel or CSV only where a policy has `Export`. It takes every record the list matches, so give it to fewer people than `ViewAny`.
+- With `Config.Exports.Queue`, a large export runs in a queue job: a `Scope` and tabs get the user but not the request, and an export whose query comes out different there is refused.
 - A tab, a filter or a hidden column is not a permission. Keep records from people with `Scope`, and leave a column they mustn't see out of `Table`.
 - Columns, fields and relationships are named by strings and checked at startup. Fix what the startup error names.
 - Never show a password, token or other secret. Tag such a field `json:"-"`.

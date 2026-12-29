@@ -7,6 +7,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Added
 
 - Lists, and records picked from them, as Excel or CSV files, for those a policy's new `Export` ability allows, up to `Config.Exports.Direct` records (10,000). `wheelhousetest` has `Export` and `AssertRows`. See `docs/exports.md`.
+- Queued exports, with `Config.Exports.Queue`: a list over the limit is written by your queue worker, up to 1,000,000 records, and downloaded from an Exports page for a day. It needs a migration of the panel's (`laravel migrate`). See `docs/exports.md`.
 - `wheelhouse:doctor` warns when a table of over 10,000 rows has no index for a sort, a filter or the trash its list uses, and with `APP_DEBUG` the log says so as lists are sorted and filtered. See `docs/large-tables.md`.
 - `Meta.Paging: resource.CursorPaging` for very large tables: Previous and Next by cursor, as fast far in as on the first page, sorting only by columns that can't be empty. See `docs/large-tables.md`.
 - `Meta.Total` for large tables: `CachedTotal` keeps counts and totals for a minute, and `CappedTotal` stops at 10,000. "Select all that match" also works with a capped total or none. See `docs/resources.md`.

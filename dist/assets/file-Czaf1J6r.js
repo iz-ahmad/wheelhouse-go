@@ -1,0 +1,1 @@
+var e=(e,t)=>`${e}/exports/${t}/file`;export{e as t};

@@ -1,6 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
-import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
+import { CheckIcon, FileDownIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
 import { type Ref, useState } from 'react'
+import { Link, useLocation } from 'wouter'
 import type { Meta, Preferences } from '../api/queries'
 import { m } from '../messages'
 import { useArrived } from '../ui/motion'
@@ -23,25 +24,49 @@ export interface UserMenuProps {
   notSaved: boolean
   /** Where signing out posts to, or '' when the panel doesn't offer it. */
   signOutTo: string
+  /** There is an Exports page to go to. */
+  exports: boolean
 }
 
-export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo }: UserMenuProps) {
+export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo, exports }: UserMenuProps) {
   const name = user.name || user.email
   const arrived = useArrived()
   const [open, setOpen] = useState(defaultOpen)
+  const [location] = useLocation()
+  // The new page's heading takes the focus, which the closing menu mustn't take back.
+  const [toPage, setToPage] = useState(false)
 
   return (
-    <Menu.Root open={arrived && open} onOpenChange={setOpen}>
+    <Menu.Root
+      open={arrived && open}
+      onOpenChange={(next) => {
+        if (next) setToPage(false)
+        setOpen(next)
+      }}
+    >
       <Menu.Trigger ref={triggerRef} className={userButtonClass}>
         <UserFace user={user} />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-20">
-          <Menu.Popup className="menu pop min-w-56 p-1">
+          <Menu.Popup finalFocus={toPage ? false : undefined} className="menu pop min-w-56 p-1">
             <Menu.Group className="border-b border-line px-2 py-1.5">
               <Menu.GroupLabel className="font-semibold wrap-anywhere">{name}</Menu.GroupLabel>
               <p className="text-muted wrap-anywhere">{user.email}</p>
             </Menu.Group>
+            {exports && (
+              <Menu.Group className="border-b border-line py-1">
+                <Menu.LinkItem
+                  render={<Link href="/exports" />}
+                  closeOnClick
+                  onClick={() => setToPage(location !== '/exports')}
+                  className="menu-item"
+                >
+                  <FileDownIcon aria-hidden="true" className="size-4" />
+                  {m('exportList')}
+                </Menu.LinkItem>
+              </Menu.Group>
+            )}
             <Menu.RadioGroup value={theme} onValueChange={onTheme} className="pt-1">
               <Menu.GroupLabel className="px-2 py-1 text-xs font-semibold text-muted">{m('theme')}</Menu.GroupLabel>
               {themes.map(({ value, label, icon: Drawn }) => (

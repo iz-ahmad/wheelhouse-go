@@ -70,9 +70,18 @@ export interface Download {
   name: string
 }
 
+/** What a worker will write instead of what was asked for. */
+export interface Queued<T> {
+  queued: T
+}
+
 export interface Api {
   /** Posts for a file. Its download has no time limit, and one cut short is an error. */
-  file<P extends FilePath>(path: P, body: BodyOf<Operation<P, 'post'>>, options?: FileOptions<Operation<P, 'post'>>): Promise<Download>
+  file<P extends FilePath>(
+    path: P,
+    body: BodyOf<Operation<P, 'post'>>,
+    options?: FileOptions<Operation<P, 'post'>>,
+  ): Promise<Download | Queued<Answered<Operation<P, 'post'>, 202>>>
   get<P extends GetPath>(path: P, options?: GetOptions<P>): Promise<Answered<Operation<P, 'get'>, 200>>
   post<P extends PostPath>(path: P, body: Sent<Operation<P, 'post'>>, options?: SendOptions<Operation<P, 'post'>>): Promise<Posted<Operation<P, 'post'>>>
   put<P extends PutPath>(path: P, body: BodyOf<Operation<P, 'put'>>, options?: SendOptions<Operation<P, 'put'>>): Promise<Saved<Operation<P, 'put'>>>
@@ -134,7 +143,7 @@ export function createApi(apiBase: string, timeout = 20_000, fileTimeout = 120_0
     return body
   }
 
-  async function file(path: string, content: unknown, { params, query, signal: given }: FileOptions<object> = {}): Promise<Download> {
+  async function file<T>(path: string, content: unknown, { params, query, signal: given }: FileOptions<object> = {}): Promise<Download | Queued<T>> {
     // The server writes a file before it answers. The limit is on that wait, not on the download.
     const waiting = new AbortController()
     const slow = setTimeout(() => waiting.abort(), fileTimeout)
@@ -161,6 +170,9 @@ export function createApi(apiBase: string, timeout = 20_000, fileTimeout = 120_0
     }
     if (!response.ok) {
       throw failure(response, await response.json().catch(() => undefined))
+    }
+    if (response.status === 202) {
+      return { queued: (await response.json()) as T }
     }
     const name = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
     // A page where a file was due, such as a proxy's, is not saved as one.
