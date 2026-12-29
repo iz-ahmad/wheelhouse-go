@@ -83,19 +83,27 @@ func (b builder) screen() *Screen {
 	return s
 }
 
-// filled takes Sortable off the columns that can be empty, which cursor pages
-// can't sort, and refuses one the application wrote.
+// filled takes Sortable off the columns cursor pages can't sort, those that can
+// be empty or a cursor holds inexactly, and refuses one the application wrote.
 func (b builder) filled(s *Screen) {
 	for i, c := range s.Columns {
-		if !c.Sortable || c.Relation != nil || !c.Field.Nullable {
+		if !c.Sortable || c.Relation != nil || !c.Field.Nullable && !rounded(c.Field) {
 			continue
 		}
 		if s.Written.Table {
-			b.add(fmt.Sprintf("Table: column.%s(%q) is Sortable, but it can be empty, which cursor pages can't sort.", constructor(c.Kind), c.Name),
-				"Remove Sortable, or make the column NOT NULL.")
+			what, fix := "it can be empty, which cursor pages can't sort", "Remove Sortable, or make the column NOT NULL."
+			if !c.Field.Nullable {
+				what, fix = "cursor pages can't hold its values exactly", "Remove Sortable, or make the field a float64."
+			}
+			b.add(fmt.Sprintf("Table: column.%s(%q) is Sortable, but %s.", constructor(c.Kind), c.Name, what), fix)
 		}
 		s.Columns[i].Sortable = false
 	}
+}
+
+// A float32 is rounded once it is read, so a cursor never finds its row again.
+func rounded(c meta.Column) bool {
+	return c.Type != nil && meta.ValueType(c.Type).Kind() == reflect.Float32
 }
 
 func (b builder) sort(written string, paging resource.Paging) string {
@@ -122,6 +130,8 @@ func (b builder) sort(written string, paging resource.Paging) string {
 		b.add(fmt.Sprintf("DefaultSort: %q can't be sorted by.", name), "Name a text, number or date column.")
 	case cursors && c.Nullable:
 		b.add(fmt.Sprintf("DefaultSort: %q can be empty, which cursor pages can't sort.", name), "Name another column, or make it NOT NULL.")
+	case cursors && rounded(c):
+		b.add(fmt.Sprintf("DefaultSort: cursor pages can't hold %q exactly.", name), "Name another column, or make the field a float64.")
 	}
 
 	return written
