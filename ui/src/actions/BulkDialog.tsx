@@ -44,6 +44,7 @@ export default function BulkDialog(props: Props) {
   const [part, setPart] = useState(false)
   const [running, setRunning] = useState(!asks)
   const [stopping, setStopping] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   const stop = useRef(new AbortController())
   const { send, settle } = useRunSelection(slug)
   const notice = useNotice()
@@ -90,6 +91,7 @@ export default function BulkDialog(props: Props) {
           setPart(true)
           setSum(now)
         },
+        setWaiting,
       )
       settle()
       const clean = result.end === 'finished' && result.failures.length + result.notApplicable + result.gone === 0
@@ -160,6 +162,7 @@ export default function BulkDialog(props: Props) {
     <div className="flex flex-col gap-1">
       <p className="tabular-nums">{m('progress', { done: number(handled), total: number(total) })}</p>
       <progress aria-label={action.label} className="meter" value={handled} max={total} />
+      <output className="text-muted">{waiting ? m('runWaiting') : ''}</output>
     </div>
   )
   const over = !running && sum !== undefined

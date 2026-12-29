@@ -189,7 +189,7 @@ describe('api.put', () => {
   it('sends JSON with the CSRF token and takes an empty answer', async () => {
     fetched.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
-    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open' })).resolves.toBeUndefined()
+    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open', shortcuts: 'on' })).resolves.toBeUndefined()
 
     const [url, init] = fetched.mock.calls[0] ?? []
     const headers = new Headers(init?.headers)
@@ -198,13 +198,13 @@ describe('api.put', () => {
     expect(init?.credentials).toBe('same-origin')
     expect(headers.get('X-CSRF-TOKEN')).toBe('first')
     expect(headers.get('Content-Type')).toBe('application/json')
-    expect(JSON.parse(String(init?.body))).toEqual({ theme: 'dark', sidebar: 'open' })
+    expect(JSON.parse(String(init?.body))).toEqual({ theme: 'dark', sidebar: 'open', shortcuts: 'on' })
   })
 
   it('carries the server’s message when refused', async () => {
     answer(422, '{"message":"Invalid.","errors":{"theme":["No such theme."]}}')
 
-    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open' })).rejects.toMatchObject({
+    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open', shortcuts: 'on' })).rejects.toMatchObject({
       status: 422,
       errors: { theme: ['No such theme.'] },
     })
@@ -277,6 +277,18 @@ describe('api writes', () => {
 })
 
 describe('api refusals that carry more', () => {
+  it('keeps how long a limit asks to wait, in seconds', async () => {
+    fetched.mockResolvedValueOnce(new Response('{"message":"Too Many Attempts."}', { status: 429, headers: { 'Retry-After': '7' } }))
+
+    await expect(failure()).resolves.toMatchObject({ status: 429, retryAfter: 7 })
+  })
+
+  it.each([[{}], [{ 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }]])('has no wait where none is said in seconds', async (headers) => {
+    fetched.mockResolvedValueOnce(new Response('{"message":"Too Many Attempts."}', { status: 429, headers }))
+
+    expect((await failure()).retryAfter).toBeUndefined()
+  })
+
   it('keeps the current record of a conflict', async () => {
     answer(409, '{"message":"Changed.","current":{"key":"1","version":"v2"}}')
 

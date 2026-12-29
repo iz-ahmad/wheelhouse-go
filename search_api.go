@@ -18,9 +18,8 @@ import (
 
 // What one palette search can cost: every one of them queries each resource.
 const (
-	searchesPerMinute = 120
-	searchedAtOnce    = 4
-	searchTime        = 3 * time.Second
+	searchedAtOnce = 4
+	searchTime     = 3 * time.Second
 )
 
 type searchedResource struct {
@@ -40,9 +39,8 @@ func (p *Panel[U]) search(r *web.Request) *web.Response {
 	if screens.CleanSearch(text) == "" {
 		return web.JSON(out)
 	}
-	key := "wheelhouse:search:" + (*auth.User[U](r)).AuthIdentifier()
-	if _, err := rate.Attempt(r, key, rate.PerMinute(searchesPerMinute)); err != nil {
-		return web.Fail(err)
+	if refused := p.spend(r, "search", rate.PerMinute(searchesPerMinute)); refused != nil {
+		return refused
 	}
 
 	var global []*screens.Screen

@@ -39,6 +39,10 @@ Every secure default is listed here with the test that proves it.
 | Exported files are never kept on a public disk | `TestAPublicDiskIsRefused` |
 | A failed export never says why to the person who asked | `TestAFailedExportHidesWhy` |
 | Exported files, and what a stopped worker left of one, are removed when they expire | `TestExpiredExportsAreCleared`, `TestNothingAWorkerLeftOutlivesItsExport`, `TestClearingIsScheduledOnlyWithAQueue` |
+| One person can start 10 exports a minute and 100 a day | `TestExportsAreLimited` |
+| One person's searches of lists, pickers and filters, and live checks of a form, are limited to 240 a minute | `TestSearchingIsLimited`, `TestALiveCheckIsNoChange` |
+| One person's changes are limited to 300 a minute | `TestChangesAreLimited` |
+| A cache that can't count refuses exports and the palette's search, and lets lists and changes go on | `TestABrokenCacheStopsExportsAndNothingElse` |
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
 | The cache never holds a typed login | `TestTheCacheNeverHoldsTheLogin` |
 | Signing in starts a new session with a new CSRF token | `TestTheSessionChangesOnSigningIn` |
@@ -137,7 +141,7 @@ A queued export runs outside a request. One whose `Scope` or tab makes another q
 
 Where `Config.Exports.Disk` is a bucket, keep it private. The panel refuses the `public` disk and a local disk marked public, but can't see how a bucket is set.
 
-The limits on signing in are counted in the application's cache. With more than one process, set `CACHE_STORE` to a shared store: `memory` counts in each process apart, and `discard` counts nothing. Behind a load balancer, list it in `Middleware.TrustedProxies`, or every visitor shares one network's count, and one person's guessing locks everyone out.
+The limits on signing in, and on each person's exports, searches and changes, are counted in the application's cache. With more than one process, set `CACHE_STORE` to a shared store: `memory` counts in each process apart, and `discard` counts nothing. Behind a load balancer, list it in `Middleware.TrustedProxies`, or every visitor shares one network's count, and one person's guessing locks everyone out.
 
 With `SESSION_DRIVER=cookie`, the framework's default when none is set, the session lives in the browser's cookie. Signing out clears it there, but can't recall a copy made earlier, which works until the session lapses or the password changes. Use the `database` or `redis` driver where that matters.
 

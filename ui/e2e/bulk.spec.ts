@@ -268,6 +268,31 @@ test('Stop ends it between parts', async ({ page, bigServer }) => {
   await expect(dialog(page)).toHaveCount(0)
 })
 
+test('a run over many records waits out the limit', async ({ page, bigServer, problems }) => {
+  test.slow()
+  problems.allowConsole(/status of 429/)
+  await open(page, bigServer, '/products?search=Sample+print')
+  await selectAll(page, '1,200')
+  let part = 0
+  await page.route('**/selection', async (route) => {
+    if (++part !== 2) return route.continue()
+    await route.fulfill({ status: 429, headers: { 'Retry-After': '3' }, json: { message: 'Too Many Attempts.' } })
+  })
+  const made = requests(page)
+
+  await act(page, 'Publish')
+  await inDialog(page, 'Publish').click()
+
+  await expect(dialog(page)).toContainText('Waiting a moment, then going on.')
+  await expect(inDialog(page, 'Stop')).toBeEnabled()
+  await shot(page, 'bulk', 'waiting')
+  await expectAccessible(page)
+  await expect(notice(page, 'Publish: 1,200 done.')).toBeVisible({ timeout: 60_000 })
+  // The refused part was sent again, as it was.
+  expect(made[2]?.postData()).toBe(made[1]?.postData())
+  expect(await total(page, bigServer, 'search=Sample+print&tab=drafts')).toBe(0)
+})
+
 test('Stop keeps its name once pressed, and Close doesn’t take its press', async ({ page, bigServer }) => {
   await open(page, bigServer, '/products?search=Sample+print')
   await selectAll(page, '1,200')

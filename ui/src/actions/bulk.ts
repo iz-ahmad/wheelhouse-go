@@ -31,8 +31,33 @@ function mayHaveRun(error: unknown): boolean {
   return error.status < 400 || (error.status >= 500 && error.status !== 503)
 }
 
+// A limit's refusal ran nothing, so the part can be sent again once it has
+// waited. Answers false when told to stop instead.
+function waited(seconds: number | undefined, signal: AbortSignal): Promise<boolean> {
+  return new Promise((done) => {
+    if (signal.aborted) {
+      done(false)
+
+      return
+    }
+    const stop = () => {
+      clearTimeout(timer)
+      done(false)
+    }
+    const timer = setTimeout(
+      () => {
+        signal.removeEventListener('abort', stop)
+        done(true)
+      },
+      Math.min(seconds ?? 10, 60) * 1000,
+    )
+    signal.addEventListener('abort', stop, { once: true })
+  })
+}
+
 /**
- * Sends one part after another, and never one a second time. It rejects when the
+ * Sends one part after another, and never one a second time unless a limit
+ * refused it. It rejects when the
  * first part was refused, so that nothing ran at all.
  */
 export async function runParts(
@@ -41,6 +66,7 @@ export async function runParts(
   matching: ApiMatching,
   signal: AbortSignal,
   onProgress: (sum: Sum) => void,
+  onWait: (waiting: boolean) => void = () => {},
 ): Promise<Sum> {
   const queue = selection.all ? [] : [...selection.keys.keys()]
   let left = selection.all ? selection.count : 0
@@ -55,7 +81,23 @@ export async function runParts(
       : { matching: { ...matching, count: selection.all ? selection.count : 0, left, ...(after !== undefined && { after }) } }
     let result: BulkResult
     try {
-      result = await send(part)
+      for (;;) {
+        try {
+          result = await send(part)
+
+          break
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 429)) throw error
+          onWait(true)
+          const go = await waited(error.retryAfter, signal)
+          onWait(false)
+          if (!go) {
+            queue.unshift(...(keys ?? []))
+
+            return ended('cancelled')
+          }
+        }
+      }
     } catch (error) {
       if (mayHaveRun(error)) {
         sum = { ...sum, unsure: keys ? keys.length : Math.min(most, left) }

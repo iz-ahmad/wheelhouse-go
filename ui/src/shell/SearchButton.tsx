@@ -2,8 +2,7 @@ import { SearchIcon } from 'lucide-react'
 import { type Ref, useEffect, useEffectEvent } from 'react'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
-
-const apple = /Mac|iPhone|iPad/.test(navigator.platform)
+import { apple, letter } from './shortcuts'
 
 interface Props {
   ref: Ref<HTMLButtonElement>
@@ -18,7 +17,7 @@ export function SearchButton({ ref, open, onOpen, onIntent }: Props) {
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     // Control+K on a Mac deletes to the end of the line.
     const held = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-    if (!held || event.altKey || event.shiftKey || event.isComposing || event.key.toLowerCase() !== 'k') {
+    if (!held || event.altKey || event.shiftKey || event.isComposing || !letter(event, 'k')) {
       return
     }
     if (!open) {

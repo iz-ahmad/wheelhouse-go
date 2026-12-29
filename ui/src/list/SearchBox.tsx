@@ -7,9 +7,11 @@ interface Props {
   value: string
   onSearch: (search: string) => void
   ref: Ref<HTMLInputElement>
+  /** The shortcut that comes here. */
+  shortcut: string | undefined
 }
 
-export function SearchBox({ value, onSearch, ref }: Props) {
+export function SearchBox({ value, onSearch, ref, shortcut }: Props) {
   const [draft, setDraft] = useState(value)
   const [written, setWritten] = useState(value)
   // The address changed by itself, as on Back.
@@ -41,6 +43,7 @@ export function SearchBox({ value, onSearch, ref }: Props) {
         ref={ref}
         type="search"
         aria-label={m('search')}
+        aria-keyshortcuts={shortcut}
         placeholder={m('search')}
         maxLength={longestSearch}
         value={draft}
