@@ -20,7 +20,8 @@ import (
 
 const (
 	longestViewName = 60
-	longestView     = 2000
+	// Room for an advanced filter, written into an address.
+	longestView = 8000
 )
 
 type viewForm struct {
