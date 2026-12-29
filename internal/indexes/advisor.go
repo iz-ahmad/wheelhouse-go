@@ -51,7 +51,7 @@ func (a *Advisor) Check(ctx context.Context, table string, needs []Need) error {
 	}
 	lacking := make([]Need, len(advice))
 	for i, one := range advice {
-		lacking[i] = Need{one.Column, one.Why}
+		lacking[i] = Need{Column: one.Column, Why: one.Why}
 	}
 	// Another request may have said it meanwhile.
 	settled := a.settle(table, lacking)

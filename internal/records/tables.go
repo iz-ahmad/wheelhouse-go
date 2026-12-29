@@ -7,6 +7,33 @@ import (
 	"go.laravel.com/db"
 )
 
+// Indexing is how a database uses the indexes a list needs.
+type Indexing struct {
+	// Behind: an index that leads with deleted_at serves a sort by the column
+	// after it. PostgreSQL filters on deleted_at before it looks further.
+	Behind bool
+	// Empties: a plain index serves a sort by a column that can be empty. A
+	// list puts those values where PostgreSQL's plain index doesn't.
+	Empties bool
+	// Trash: an index on deleted_at alone helps the trash and does no harm.
+	// SQLite picks it over the sort's and then sorts the whole table.
+	Trash bool
+}
+
+// IndexingOn is how that database uses them.
+func IndexingOn(dialect db.Dialect) Indexing {
+	return Indexing{
+		Behind:  dialect != db.Postgres,
+		Empties: dialect != db.Postgres,
+		Trash:   dialect == db.Postgres || dialect == db.MySQL,
+	}
+}
+
+// IndexingOf is how the database in ctx uses them.
+func IndexingOf(ctx context.Context) Indexing {
+	return IndexingOn(db.From(ctx).Dialect())
+}
+
 // The B-tree indexes over every row of a table, a column a row. The column is
 // null for an expression or a prefix.
 const (

@@ -151,7 +151,7 @@ func tables(ctx context.Context, s Subject) []Finding {
 
 	needs := map[string][]indexes.Need{}
 	for _, screen := range s.Screens {
-		needs[screen.Model.Table] = append(needs[screen.Model.Table], indexes.Needs(screen)...)
+		needs[screen.Model.Table] = append(needs[screen.Model.Table], indexes.Needs(screen, records.IndexingOf(ctx))...)
 	}
 
 	var out []Finding

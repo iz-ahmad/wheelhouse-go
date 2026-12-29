@@ -185,7 +185,7 @@ func (p *Panel[U]) advise(r *web.Request, s *screens.Screen, list screens.List) 
 	for i, f := range list.Filters {
 		filters[i] = f.Name
 	}
-	needs := indexes.Asked(s, list.Sort, filters, list.Tab == screens.TrashTab)
+	needs := indexes.Asked(s, records.IndexingOf(r), list.Sort, filters, list.Tab == screens.TrashTab)
 	r.Background(func(ctx context.Context) error {
 		return p.advisor.Check(ctx, s.Model.Table, needs)
 	})
