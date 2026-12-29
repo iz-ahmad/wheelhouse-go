@@ -94,11 +94,16 @@ func (indexedProducts) Policy() policy.Policy {
 // current lets one client, made for the whole fuzz run, report to each run's t.
 type current struct{ testing.TB }
 
+// One user sends every input of a fuzz run, so a cache that counts nothing keeps
+// the limits from answering instead of the panel.
+func unlimited() laraveltest.Option {
+	return laraveltest.Env(map[string]string{"CACHE_STORE": "discard"})
+}
+
 func FuzzListParameters(f *testing.F) {
 	now := &current{TB: f}
 	stub := &engineStub{}
-	// One user sends every input, so a cache that counts nothing keeps the limits away.
-	with := append(searchedBy(stub, indexedProduct{}), laraveltest.Env(map[string]string{"CACHE_STORE": "discard"}))
+	with := append(searchedBy(stub, indexedProduct{}), unlimited())
 	client := testapp.New(now, wheelhouse.New(func(cfg *settings) {
 		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
 		cfg.Resources = []resource.Resource{fuzzedProducts{}, teamCategories{}, indexedProducts{}, totalledFuzz{}}
@@ -212,7 +217,7 @@ func FuzzSelection(f *testing.F) {
 			defer mu.Unlock()
 			seen = append(seen, key)
 		}}, teamCategories{}}
-	}))
+	}), unlimited())
 	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
 	if err := model.Create(client.Context(), &user); err != nil {
 		f.Fatal(err)
@@ -282,7 +287,7 @@ func FuzzEdit(f *testing.F) {
 		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
 		cfg.AllowAll = true
 		cfg.Resources = []resource.Resource{formProducts{}, teamCategories{}}
-	}))
+	}), unlimited())
 	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
 	product := goods("Saw")
 	if err := model.Create(client.Context(), &user); err != nil {
