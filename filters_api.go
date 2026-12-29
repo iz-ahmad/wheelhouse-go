@@ -61,6 +61,13 @@ func tabbed(r *web.Request, s *screens.Screen) []api.Tab {
 	for _, t := range s.Tabs {
 		out = append(out, api.Tab{Name: t.Name(), Label: translated(r, screens.TabLabel(t)), Count: t.Counted() && !s.SkipTotal})
 	}
+	if s.SeesTrash() {
+		// The trash is a tab beside the list's own, or beside all of it.
+		if len(out) == 0 {
+			out = append(out, api.Tab{Name: "all", Label: translated(r, "All")})
+		}
+		out = append(out, api.Tab{Name: screens.TrashTab, Label: translated(r, "Trash")})
+	}
 
 	return out
 }

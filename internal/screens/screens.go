@@ -28,6 +28,9 @@ type Screen struct {
 	Slug, Label, Icon, Group string
 	Count, SkipTotal         bool
 	NoBulkDelete             bool
+	// Trash says deleting moves a record to the trash. Source leaves out what
+	// is there.
+	Trash bool
 	// Sort is a column's name, with "-" in front for descending.
 	Sort    string
 	Columns []Column
@@ -275,6 +278,30 @@ func (s *Screen) MayDelete(ctx context.Context, record any) error {
 	}
 
 	return s.open()
+}
+
+// MayRestore reports whether the user may take a record out of the trash.
+func (s *Screen) MayRestore(ctx context.Context, record any) error {
+	if s.Policy != nil {
+		return s.Policy.MayRestore(ctx, record)
+	}
+
+	return s.open()
+}
+
+// MayForceDelete reports whether the user may delete a trashed record for good.
+func (s *Screen) MayForceDelete(ctx context.Context, record any) error {
+	if s.Policy != nil {
+		return s.Policy.MayForceDelete(ctx, record)
+	}
+
+	return s.open()
+}
+
+// Can says whether anyone may do the operation: "delete", "restore" or
+// "forceDelete".
+func (s *Screen) Can(operation string) bool {
+	return s.Policy == nil || s.Policy.Has(operation)
 }
 
 // CreateWarning is CreateOff for a resource that would otherwise create.

@@ -11,7 +11,7 @@ import { useNotice } from '../shell/Notices'
 import { PageSkeleton } from '../ui/Skeleton'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
-import { RecordHeading, Unshown } from './RecordHeading'
+import { lookIn, RecordHeading, Unshown } from './RecordHeading'
 
 const DetailPage = lazy(() => import('./Detail'))
 
@@ -75,7 +75,7 @@ function FormPage({ slug, recordKey, items, locale, resource }: Omit<Props, 'edi
   useCrumb(status === 403 ? undefined : title, resource.data?.detail ? `/${slug}/${encodeURIComponent(recordKey)}` : undefined)
 
   if (gone) {
-    return <NotFound />
+    return <NotFound trash={lookIn(resource.data)} />
   }
   // What is on screen outlasts a server that can't answer for a while.
   if (status === 403 || !record.data || !form.data || !resource.data) {

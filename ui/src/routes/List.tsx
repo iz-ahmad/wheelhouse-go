@@ -1,5 +1,5 @@
 import { PlusIcon } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { useHistoryState, useSearch } from 'wouter/use-browser-location'
 import { ActionButtons } from '../actions/ActionButtons'
@@ -8,6 +8,7 @@ import type { ApiMatching, Sum } from '../actions/bulk'
 import { count, none as nothingPicked, type Row, type Selection, toggle, togglePage } from '../actions/selection'
 import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
+import { useBringBack } from '../actions/useTrash'
 import { ApiError } from '../api/client'
 import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useMatching, useRecords, useResource, useTabCounts, useTotals, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
@@ -61,11 +62,23 @@ export default function List({ slug, items, locale }: Props) {
   const filtersButton = useRef<HTMLButtonElement>(null)
   // The address the open filter panel last wrote.
   const visit = useRef<string>(undefined)
+  // While the next page's script loads, this list is hidden and still mounted:
+  // a search or a filter typed just before must not call the person back. React
+  // takes layout effects off what it hides.
+  const shown = useRef(false)
+  useLayoutEffect(() => {
+    shown.current = true
+
+    return () => {
+      shown.current = false
+    }
+  }, [])
   const tabs = resource.data?.tabs ?? []
   const counts = useTabCounts(slug, tabs.some((tab) => tab.count))
   const views = useViews(slug)
   const actions = useAction(slug)
-  const remove = useRowDelete(slug, resource.data?.singular ?? '')
+  const remove = useRowDelete(slug, resource.data?.singular ?? '', resource.data?.trash ?? false)
+  const bringBack = useBringBack(slug)
   // A page action picked in the palette, which this list is to ask about or run.
   const request = useHistoryState<{ action?: string } | null>()?.action
   const notice = useNotice()
@@ -170,7 +183,7 @@ export default function List({ slug, items, locale }: Props) {
   const go = (change: Partial<ListState>, replace = false) => {
     const next = writeState({ ...state, ...change }, defaults)
     // A second press before the answer arrives would add the same entry again.
-    if (next !== writeState(state, defaults)) {
+    if (shown.current && next !== writeState(state, defaults)) {
       navigate(`/${slug}${next}`, { replace })
     }
 
@@ -201,7 +214,9 @@ export default function List({ slug, items, locale }: Props) {
       : []
   })
   const tab = (tabs.find((one) => one.name === state.tab) ?? tabs[0])?.name ?? ''
-  const narrowing = tabs.find((one) => one.name === page?.tab && one.name !== 'all')
+  // The panel's own tab: only a resource with a trash has it under this name.
+  const inTrash = (resource.data?.trash ?? false) && tab === 'trash'
+  const narrowing = inTrash ? undefined : tabs.find((one) => one.name === page?.tab && one.name !== 'all')
   const none = page !== undefined && page.data.length === 0 && !records.isPlaceholderData
   const waiting = page === undefined || (page.data.length === 0 && records.isPlaceholderData)
   const name = label ?? ''
@@ -212,9 +227,11 @@ export default function List({ slug, items, locale }: Props) {
         ? m('noMatchFilters', { name })
         : state.search !== ''
           ? m('noMatch', { name, search: state.search })
-          : narrowing
-            ? m('noneOnTab', { name, tab: narrowing.label })
-            : m('noneYet', { name })
+          : inTrash
+            ? m('trashEmpty')
+            : narrowing
+              ? m('noneOnTab', { name, tab: narrowing.label })
+              : m('noneYet', { name })
   // What a search engine adds to a list: its order, or that it didn’t answer.
   const searched = page && state.search !== '' && !records.isPlaceholderData ? page : undefined
   const about = searched?.search_fallback ? m('searchDown') : searched?.sort === '' && !none ? m('bestFirst') : ''
@@ -231,13 +248,13 @@ export default function List({ slug, items, locale }: Props) {
     void (resource.isError ? resource.refetch() : records.refetch())
   }
 
-  const create = resource.data?.can_create && (
+  const create = !inTrash && resource.data?.can_create && (
     <Link href={`/${slug}/new`} className={buttonClass('primary')}>
       <PlusIcon aria-hidden="true" className="size-4" />
       {m('newOne', { name: inSentence(resource.data.singular, locale) })}
     </Link>
   )
-  const address = (key: string) => `/${slug}/${encodeURIComponent(key)}`
+  const address = (key: string) => `/${slug}/${inTrash ? 'trash/' : ''}${encodeURIComponent(key)}`
   const canView = resource.data?.can_view
   const busy = waiting || records.isPlaceholderData
   const footer =
@@ -258,29 +275,38 @@ export default function List({ slug, items, locale }: Props) {
           },
         }
       : undefined
-  const offers = canView && resource.data && (resource.data.actions.length > 0 || resource.data.can_delete) ? resource.data.actions : undefined
+  const canRestore = resource.data?.can_restore ?? false
+  const canPurge = resource.data?.can_force_delete ?? false
+  const binned = inTrash && (canRestore || canPurge)
+  const offers = !inTrash && canView && resource.data && (resource.data.actions.length > 0 || resource.data.can_delete) ? resource.data.actions : undefined
   const toTable = () => (table.current ?? heading.current)?.focus()
   const menu =
-    offers &&
-    ((key: string, record: string) => {
-      // The row may have left by the time there is focus to give back.
-      const back = (from: HTMLElement | null) => () => (from?.isConnected ? from : (table.current ?? heading.current))
+    offers || (binned && canView)
+      ? (key: string, record: string) => {
+          // The row may have left by the time there is focus to give back.
+          const back = (from: HTMLElement | null) => () => (from?.isConnected ? from : (table.current ?? heading.current))
 
-      return (
-        <RowActions
-          slug={slug}
-          recordKey={key}
-          name={record}
-          actions={offers}
-          onPick={(action, of, from) => actions.start(action, { kind: 'record', key, title: of }, back(from))}
-          onDelete={(of, from) => remove.ask(key, of, back(from))}
-          onLost={toTable}
-        />
-      )
-    })
+          return (
+            <RowActions
+              slug={slug}
+              recordKey={key}
+              name={record}
+              actions={offers ?? []}
+              onPick={(action, of, from) => actions.start(action, { kind: 'record', key, title: of }, back(from))}
+              onDelete={(of, from, restorable) =>
+                inTrash ? remove.askForGood(key, of, back(from)) : remove.ask(key, of, back(from), restorable)
+              }
+              trash={inTrash ? { onRestore: (of) => void bringBack(key, of) } : undefined}
+              onLost={toTable}
+            />
+          )
+        }
+      : undefined
 
-  const bulk = resource.data?.actions.filter((action) => action.bulk) ?? []
-  const canDelete = resource.data?.bulk_delete ?? false
+  // In the trash a selection is only restored, or deleted for good.
+  const restoring: ApiAction = { name: 'restore', label: m('restore'), icon: '', confirm: '', danger: false, form: false, bulk: true }
+  const bulk = inTrash ? (canRestore ? [restoring] : []) : (resource.data?.actions.filter((action) => action.bulk) ?? [])
+  const canDelete = (inTrash ? resource.data?.bulk_force_delete : resource.data?.bulk_delete) ?? false
   const pick =
     bulk.length > 0 || canDelete
       ? {
@@ -305,7 +331,17 @@ export default function List({ slug, items, locale }: Props) {
     setRunning({ id: runs.current, action, selection, matching: { ...matched, count: 0, left: 0 }, open: true, from })
     void askBulk().then((arrived) => arrived || setRunning(undefined))
   }
-  const deleting: ApiAction = { name: 'delete', label: m('delete'), icon: '', confirm: m('deleteHint'), danger: true, form: false, bulk: true }
+  const deleting: ApiAction = {
+    ...(inTrash
+      ? { name: 'force-delete', label: m('forceDelete'), confirm: m('deleteHint') }
+      : resource.data?.trash
+        ? { name: 'delete', label: m('moveToTrash'), confirm: m(canRestore ? 'restorableMany' : 'restorableLaterMany') }
+        : { name: 'delete', label: m('delete'), confirm: m('deleteHint') }),
+    icon: '',
+    danger: true,
+    form: false,
+    bulk: true,
+  }
   // What a run left undone or was refused stays selected, to be put right.
   const ran = (sum: Sum) => {
     const titles = running && !running.selection.all ? running.selection.keys : undefined
@@ -323,7 +359,7 @@ export default function List({ slug, items, locale }: Props) {
           </h1>
           <div className={`flex flex-wrap items-center gap-3 ${resource.data?.page_actions.length ? 'max-sm:basis-full' : ''}`}>
             <ActionButtons
-              actions={resource.data?.page_actions ?? []}
+              actions={inTrash ? [] : (resource.data?.page_actions ?? [])}
               busy={actions.busy}
               onPick={(action, from) => actions.start(action, { kind: 'page' }, () => from)}
             />
@@ -340,6 +376,7 @@ export default function List({ slug, items, locale }: Props) {
             counts={counts.data?.counts}
             href={(to) => `/${slug}${writeState({ ...state, tab: to === tabs[0]?.name ? '' : to, page: 1 }, defaults)}`}
             locale={locale}
+            trash={resource.data.trash}
           />
         )}
         {resource.data && (
@@ -443,7 +480,8 @@ export default function List({ slug, items, locale }: Props) {
                 ref={table}
                 editing={{ slug, readAt: page?.readAt ?? 0, Editor, ask: askEditor, onSaved }}
                 label={resource.data.label}
-                columns={columns}
+                // Nothing is changed in the trash.
+                columns={inTrash ? columns.map((column) => ({ ...column, edits: '' })) : columns}
                 records={waiting ? undefined : page.data}
                 expected={state.perPage}
                 sort={page?.sort ?? resource.data.sort}
@@ -478,6 +516,7 @@ export default function List({ slug, items, locale }: Props) {
           matches={matches}
           actions={bulk}
           canDelete={canDelete}
+          deleteLabel={m(inTrash ? 'forceDelete' : 'delete')}
           locale={locale}
           onAll={() => {
             if (matches !== undefined) select({ all: true, count: matches })

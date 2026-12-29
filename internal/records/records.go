@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
@@ -38,6 +39,16 @@ type Source interface {
 	Create(ctx context.Context, record any, zeros db.Values) error
 	Update(ctx context.Context, record any, values db.Values) error
 	Delete(ctx context.Context, record any) error
+	// Kept is the source of a model with a trash: its reads leave out the
+	// records whose column, deleted_at, is set. Trash reads only those, and
+	// WithTrash both, for naming a record that another one points at.
+	Kept(column string) Source
+	Trash() Source
+	WithTrash() Source
+	SetDeleted(ctx context.Context, record any, at *time.Time) error
+	// Holds reports whether a record, whoever may see it, has the value in the
+	// column, other than the record with the key except, unless that is nil.
+	Holds(ctx context.Context, column string, value, except any) (bool, error)
 	// Count is how many records the scope allows and narrow, which may be
 	// nil, keeps.
 	Count(ctx context.Context, scope, narrow Scope) (int, error)
@@ -96,7 +107,11 @@ func Of[T any]() Source {
 	return source[T]{}
 }
 
-type source[T any] struct{}
+type source[T any] struct {
+	// trash is the column that says a record is in the trash, or "".
+	trash string
+	half  half
+}
 
 func (source[T]) ModelType() reflect.Type {
 	return reflect.TypeFor[T]()
@@ -109,7 +124,13 @@ func (s source[T]) query(ctx context.Context, scope Scope) (*model.Builder[T], e
 		return nil, fmt.Errorf("wheelhouse: no scope for %s: a list needs a policy's Scope or AllRecords", s.ModelType())
 	}
 
-	return s.apply(ctx, model.Query[T](), scope, "policy for %s: Scope")
+	// Before the scope, so that nothing in it can widen past the trash.
+	q, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+
+	return s.apply(ctx, q, scope, "policy for %s: Scope")
 }
 
 // narrowed is query with a tab applied, which can't widen what the scope allows.

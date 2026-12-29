@@ -3,7 +3,7 @@ import { type ComponentType, type ReactNode, type Ref, useLayoutEffect, useRef, 
 import { Link } from 'wouter'
 import { useAction } from '../actions/useAction'
 import { ApiError } from '../api/client'
-import { type NavigationItem, useDetail, useFormSchema, useRecord, useReread } from '../api/queries'
+import { type NavigationItem, useDetail, useFormSchema, useRecord, useReread, useResource } from '../api/queries'
 import type { components } from '../api/schema'
 import type { CellEditorProps, EditorHandle } from '../edit/CellEditor'
 import type { Result } from '../edit/useEditField'
@@ -17,7 +17,7 @@ import { useOnDemand } from '../shell/onDemand'
 import { isUnsaved } from '../shell/unsaved'
 import { buttonClass } from '../ui/Button'
 import { NotFound } from './NotFound'
-import { RecordHeading, Unshown } from './RecordHeading'
+import { lookIn, RecordHeading, Unshown } from './RecordHeading'
 
 const loadEditor = () => import('../edit/CellEditor')
 
@@ -31,6 +31,7 @@ interface Props {
 /** The page a record is read on, where one value at a time can be changed. */
 export default function DetailPage({ slug, recordKey, items, locale }: Props) {
   const detail = useDetail(slug)
+  const resource = useResource(slug)
   const form = useFormSchema(slug)
   const record = useRecord(slug, recordKey, false)
   const reread = useReread()
@@ -63,7 +64,7 @@ export default function DetailPage({ slug, recordKey, items, locale }: Props) {
   useCrumb(denied ? undefined : title)
 
   if (gone) {
-    return <NotFound />
+    return <NotFound trash={lookIn(resource.data)} />
   }
   // What is on screen outlasts a server that can't answer for a while.
   if (denied || !record.data || !detail.data || !form.data) {
@@ -188,7 +189,7 @@ interface RowProps {
   onClose: (result: Result | undefined) => void
 }
 
-function Row({ column, value, onEdit, editor, onClose }: RowProps) {
+export function Row({ column, value, onEdit, editor, onClose }: RowProps) {
   const box = useRef<HTMLElement>(null)
   const pencil = useRef<HTMLButtonElement>(null)
   const back = useRef(false)

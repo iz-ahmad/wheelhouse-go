@@ -23,6 +23,7 @@ const loadPalette = () => import('./Palette')
 const List = lazy(() => import('../routes/List'))
 const CreatePage = lazy(() => import('../routes/Create'))
 const RecordPage = lazy(() => import('../routes/Record'))
+const TrashedPage = lazy(() => import('../routes/Trashed'))
 
 interface Props {
   config: PanelConfig
@@ -137,6 +138,17 @@ export function Shell({ config, meta, retried }: Props) {
                   <Route path="/:resource/:key">
                     {({ resource }) => (
                       <RecordPage key={location} slug={resource} recordKey={segment()} items={meta.navigation} locale={meta.locale} />
+                    )}
+                  </Route>
+                  {/* The form of a record whose key is "trash". */}
+                  <Route path="/:resource/trash/edit">
+                    {({ resource }) => (
+                      <RecordPage key={location} editing slug={resource} recordKey="trash" items={meta.navigation} locale={meta.locale} />
+                    )}
+                  </Route>
+                  <Route path="/:resource/trash/:key">
+                    {({ resource }) => (
+                      <TrashedPage key={location} slug={resource} recordKey={segment()} items={meta.navigation} locale={meta.locale} />
                     )}
                   </Route>
                   <Route path="/:resource/:key/edit">

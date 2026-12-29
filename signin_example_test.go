@@ -57,7 +57,8 @@ func challenge(r *web.Request) *web.Response {
 	return auth.RedirectIntended("/")
 }
 
-// suspendable is the guide's models.User, with its suspended_at column.
+// suspendable is the guide's models.User, with its suspended_at column and
+// the deleted_at that gives users a trash.
 type suspendable struct {
 	model.Model
 	ID            int64
@@ -66,6 +67,7 @@ type suspendable struct {
 	Password      string
 	RememberToken *string
 	SuspendedAt   *time.Time
+	DeletedAt     *time.Time
 }
 
 func (suspendable) TableName() string        { return "users" }
@@ -80,6 +82,24 @@ func (u suspendable) AuthRememberToken() string {
 	return *u.RememberToken
 }
 
+type trashedOut struct{ auth.ModelUsers[suspendable] }
+
+func (trashedOut) Find(ctx context.Context, id string) (*suspendable, error) {
+	user, err := model.Query[suspendable]().WhereNull("deleted_at").Find(ctx, id)
+
+	return &user, err
+}
+
+func (trashedOut) FindForLogin(ctx context.Context, email string) (*suspendable, error) {
+	user, err := model.Query[suspendable]().WhereNull("deleted_at").WhereEq("email", email).First(ctx)
+
+	return &user, err
+}
+
+func (u trashedOut) FindByEmail(ctx context.Context, email string) (*suspendable, error) {
+	return u.FindForLogin(ctx, email)
+}
+
 type suspendedOut struct{ auth.ModelUsers[suspendable] }
 
 func (suspendedOut) Find(ctx context.Context, id string) (*suspendable, error) {
@@ -92,4 +112,8 @@ func (suspendedOut) FindForLogin(ctx context.Context, email string) (*suspendabl
 	user, err := model.Query[suspendable]().WhereNull("suspended_at").WhereEq("email", email).First(ctx)
 
 	return &user, err
+}
+
+func (u suspendedOut) FindByEmail(ctx context.Context, email string) (*suspendable, error) {
+	return u.FindForLogin(ctx, email)
 }

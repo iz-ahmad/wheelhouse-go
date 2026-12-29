@@ -11,10 +11,12 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/filter"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
+	"github.com/iz-ahmad/wheelhouse-go/policy"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 	"github.com/iz-ahmad/wheelhouse-go/tab"
 
 	"app/models"
+	"app/policies"
 )
 
 // Products is written out. Categories needs no code at all.
@@ -22,6 +24,23 @@ type Products struct{ resource.Base[models.Product] }
 
 func (Products) Meta() resource.Meta {
 	return resource.Meta{Group: "Shop", Icon: "package", Count: true}
+}
+
+// Policy lets staff delete a product into the trash and take it back. Only an
+// admin deletes it for good.
+func (Products) Policy() policy.Policy {
+	staff := policies.Any[models.Product](policies.Staff)
+
+	return policy.For[models.User, models.Product]{
+		ViewAny:     policies.Staff,
+		View:        staff,
+		Create:      policies.Staff,
+		Update:      staff,
+		Delete:      staff,
+		Restore:     staff,
+		ForceDelete: policies.Any[models.Product](policies.Admins),
+		AllRecords:  true,
+	}
 }
 
 func (Products) Table() []column.Column {

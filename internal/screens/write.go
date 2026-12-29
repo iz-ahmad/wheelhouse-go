@@ -19,6 +19,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 )
 
 // Record is one record, as its page and its form show it.
@@ -32,6 +33,10 @@ type Record struct {
 	Actions []string
 	// Cells are what the resource's Detail shows, and nil without one.
 	Cells map[string]Cell
+	// DeletedAt is when a record in the trash was moved there, and nil for a
+	// live one.
+	DeletedAt                  *string
+	MayRestore, MayForceDelete bool
 }
 
 // Stale is a save of a record that was changed after it was read.
@@ -74,10 +79,12 @@ func (s *Screen) Record(ctx context.Context, key string) (Record, error) {
 		return Record{}, err
 	}
 
-	return s.describe(ctx, record)
+	return s.describe(ctx, record, false)
 }
 
-func (s *Screen) describe(ctx context.Context, record any) (Record, error) {
+// describe reads a record for its page. One in the trash can only be restored
+// or deleted for good.
+func (s *Screen) describe(ctx context.Context, record any, trashed bool) (Record, error) {
 	value := reflect.ValueOf(record).Elem()
 	out := Record{Key: keyOf(value, s.Model.Key), Version: s.Version(value), Values: s.Values(value)}
 	if out.Title = Text(value, s.Model.Title()); out.Title == "" {
@@ -107,6 +114,25 @@ func (s *Screen) describe(ctx context.Context, record any) (Record, error) {
 	}
 
 	var err error
+	if trashed {
+		at, _ := s.Model.DeletedAt()
+		if since, ok := plain(fieldOf(value, at.Index)); ok {
+			written := format(spec.DateTime, since)
+			out.DeletedAt = &written
+		}
+		if out.MayRestore, err = allowed(s.MayRestore(ctx, record)); err != nil {
+			return Record{}, err
+		}
+		out.MayForceDelete, err = allowed(s.MayForceDelete(ctx, record))
+
+		return out, err
+	}
+	if s.Trash {
+		// Asked now, so that undoing a delete is offered only when it works.
+		if out.MayRestore, err = allowed(s.MayRestore(ctx, s.asDeleted(ctx, record))); err != nil {
+			return Record{}, err
+		}
+	}
 	if out.MayUpdate, err = allowed(s.MayUpdate(ctx, record)); err != nil {
 		return Record{}, err
 	}
@@ -134,7 +160,8 @@ func (f Field) linked(ctx context.Context, record reflect.Value, input Value) (V
 		return input, nil
 	}
 	title := f.Related.Model.Title()
-	found, err := f.pickable(ctx, []string{title.Name}, key.Interface())
+	// The record it has is named even from the trash.
+	found, err := f.readable(ctx, f.Related.Source.WithTrash(), []string{title.Name}, key.Interface())
 	switch {
 	case err != nil:
 		return input, err
@@ -149,13 +176,18 @@ func (f Field) linked(ctx context.Context, record reflect.Value, input Value) (V
 	return input, nil
 }
 
-// pickable reads the related record with the key, if the user may see it.
+// pickable reads the related record with the key, if it may be chosen.
 func (f Field) pickable(ctx context.Context, columns []string, key any) ([]any, error) {
+	return f.readable(ctx, f.Related.Source, columns, key)
+}
+
+// readable reads it from source, if the user may see it.
+func (f Field) readable(ctx context.Context, source records.Source, columns []string, key any) ([]any, error) {
 	if seen, err := allowed(f.Related.MayViewAny(ctx)); !seen {
 		return nil, err
 	}
 
-	return f.Related.Source.ByKeys(ctx, f.Related.Visible(ctx), f.Relation.OwnerKey, columns, []any{key})
+	return source.ByKeys(ctx, f.Related.Visible(ctx), f.Relation.OwnerKey, columns, []any{key})
 }
 
 // Create makes a record from the request's inputs and returns its key.
@@ -292,7 +324,7 @@ func (s *Screen) delete(ctx context.Context, key string) (title string, err erro
 			return err
 		}
 
-		return s.Source.Delete(ctx, record)
+		return s.remove(ctx, record)
 	})
 	if err != nil {
 		return title, refusal(ctx, err, true, nil)
@@ -306,7 +338,7 @@ func (s *Screen) unchanged(ctx context.Context, record any, version string) erro
 	if version == s.Version(reflect.ValueOf(record).Elem()) {
 		return nil
 	}
-	current, err := s.describe(ctx, record)
+	current, err := s.describe(ctx, record, false)
 	if err != nil {
 		return err
 	}

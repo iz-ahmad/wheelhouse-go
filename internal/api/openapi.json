@@ -875,6 +875,13 @@
           "can_delete": {
             "type": "boolean"
           },
+          "can_force_delete": {
+            "type": "boolean"
+          },
+          "can_restore": {
+            "description": "Whether it may be taken out of the trash, or put back there after deleting.",
+            "type": "boolean"
+          },
           "can_update": {
             "type": "boolean"
           },
@@ -884,6 +891,13 @@
             },
             "description": "What the detail page shows, by column; left out without one.",
             "type": "object"
+          },
+          "deleted_at": {
+            "description": "When it was moved to the trash; left out for a live record.",
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "key": {
             "type": "string"
@@ -910,7 +924,9 @@
           "values",
           "can_update",
           "can_delete",
-          "actions"
+          "actions",
+          "can_restore",
+          "can_force_delete"
         ],
         "type": "object"
       },
@@ -984,11 +1000,23 @@
             "description": "Whether a selection may be deleted.",
             "type": "boolean"
           },
+          "bulk_force_delete": {
+            "description": "Whether a selection may be deleted for good.",
+            "type": "boolean"
+          },
           "can_create": {
             "type": "boolean"
           },
           "can_delete": {
             "description": "Whether records may be deleted; the record says which.",
+            "type": "boolean"
+          },
+          "can_force_delete": {
+            "description": "Whether records in the trash may be deleted for good.",
+            "type": "boolean"
+          },
+          "can_restore": {
+            "description": "Whether records may be restored; the record says which.",
             "type": "boolean"
           },
           "can_view": {
@@ -1048,6 +1076,10 @@
               "$ref": "#/components/schemas/ApiTab"
             },
             "type": "array"
+          },
+          "trash": {
+            "description": "Whether deleting moves a record to the trash, the last tab.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1066,7 +1098,11 @@
           "actions",
           "page_actions",
           "can_delete",
-          "bulk_delete"
+          "bulk_delete",
+          "trash",
+          "can_restore",
+          "can_force_delete",
+          "bulk_force_delete"
         ],
         "type": "object"
       },
@@ -3106,6 +3142,220 @@
           }
         },
         "summary": "Total the columns that ask for it."
+      }
+    },
+    "/resources/{resource}/trash/{key}": {
+      "delete": {
+        "operationId": "forceDelete",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Delete a record in the trash for good."
+      },
+      "get": {
+        "operationId": "trashed",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRecordDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Read a record in the trash."
+      }
+    },
+    "/resources/{resource}/trash/{key}/restore": {
+      "post": {
+        "operationId": "restore",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A record's key.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "A record's key.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Take a record out of the trash."
       }
     },
     "/resources/{resource}/views": {

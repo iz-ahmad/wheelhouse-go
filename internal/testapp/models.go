@@ -234,3 +234,26 @@ type Shipment struct {
 	OrderID int64
 	Order   *Order `model:"belongs_to"`
 }
+
+// Folder and Note have a trash.
+type Folder struct {
+	model.Model
+	ID        int64
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+}
+
+type Note struct {
+	model.Model
+	ID        int64
+	Title     string
+	FolderID  *int64
+	Body      *string
+	Rank      int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+	Folder    *Folder `model:"belongs_to"`
+}

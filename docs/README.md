@@ -31,6 +31,7 @@ Decision records, one for each choice that was hard to make:
 - [014. Searching with a search engine](adr/014-search.md)
 - [015. Actions](adr/015-actions.md)
 - [016. Editing in place](adr/016-editing-in-place.md)
+- [017. A trash for models with a deleted_at](adr/017-trash.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved

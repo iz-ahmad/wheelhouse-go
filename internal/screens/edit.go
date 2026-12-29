@@ -103,7 +103,7 @@ func (s *Screen) edit(r *web.Request, key string, edit FieldEdit) (Record, error
 		}
 
 		// It was saved before, and the answer was lost.
-		return s.describe(r, record)
+		return s.describe(r, record, false)
 	}
 
 	body := map[string]any{"_version": s.Version(value)}
@@ -147,7 +147,7 @@ func exactly(values map[string]*string, inputs []string) bool {
 }
 
 func (s *Screen) moved(r *web.Request, record any, inputs []string) error {
-	current, err := s.describe(r, record)
+	current, err := s.describe(r, record, false)
 	if err != nil {
 		return err
 	}

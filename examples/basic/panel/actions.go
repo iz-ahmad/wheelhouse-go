@@ -70,7 +70,9 @@ func restock(ctx context.Context, p *models.Product, in action.Input) (action.Re
 
 // A page action has no transaction of its own; one statement needs none.
 func archiveSoldOut(ctx context.Context, _ action.Input) (action.Result, error) {
+	// A query of your own reads the trash too.
 	archived, err := model.Query[models.Product]().
+		WhereNull("deleted_at").
 		WhereEq("stock", 0).
 		WhereGroup(func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
 			return q.WhereNull("status").OrWhere("status", "!=", models.Archived)

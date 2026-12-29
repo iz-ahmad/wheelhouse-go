@@ -177,6 +177,39 @@ func TestARecordThatCantBeCreatedIsAWarning(t *testing.T) {
 	}
 }
 
+type keptForGood struct{ resource.Base[testapp.Note] }
+
+func (keptForGood) Meta() resource.Meta { return resource.Meta{NoTrash: true} }
+
+// The panel hides a trashed user's row, but the application's own provider
+// decides who signs in.
+func TestUsersInTheTrashAreAWarning(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, wheelhouse.New[testapp.User]())
+	moved := warning("notes",
+		"deleting a user here moves it to the trash, but it can still sign in unless your user provider refuses it.",
+		`Leave out rows with deleted_at in the provider. See "Users in the trash" in docs/sign-in.md.`)
+
+	for what, tt := range map[string]struct {
+		resource resource.Resource
+		users    bool
+		want     []doctor.Finding
+	}{
+		"users with a trash":   {resource.Of[testapp.Note](), true, []doctor.Finding{moved}},
+		"deleted for good":     {keptForGood{}, true, nil},
+		"something else's bin": {resource.Of[testapp.Note](), false, nil},
+	} {
+		s := subject(t, tt.resource)
+		if tt.users {
+			s.User = read[testapp.Note](t)
+		}
+		if got := wrong(doctor.Examine(client.Context(), s)); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: got  %+v\nwant %+v", what, got, tt.want)
+		}
+	}
+}
+
 func TestAnUnreadableDatabaseIsOneProblem(t *testing.T) {
 	t.Parallel()
 

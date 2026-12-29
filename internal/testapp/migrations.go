@@ -21,6 +21,7 @@ func migrations() []db.Migration {
 					t.String("remember_token").Nullable()
 					t.Boolean("is_admin").Default(false)
 					t.Timestamp("suspended_at").Nullable()
+					t.Timestamp("deleted_at").Nullable()
 					t.Text("two_factor").Nullable()
 				}),
 				schema.Create(ctx, "posts", func(t *schema.Blueprint) {
@@ -154,6 +155,31 @@ func migrations() []db.Migration {
 					t.ID()
 					t.String("name")
 					t.String("trail")
+				}),
+			)
+		},
+	}, {
+		Name: "2026_12_29_000000_create_trash_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "folders", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+					t.Timestamps()
+					t.Timestamp("deleted_at").Nullable()
+				}),
+				schema.Create(ctx, "notes", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("title")
+					t.BigInteger("folder_id").Nullable()
+					t.Text("body").Nullable()
+					t.BigInteger("rank")
+					t.Timestamps()
+					t.Timestamp("deleted_at").Nullable()
+				}),
+				schema.Create(ctx, "pins", func(t *schema.Blueprint) {
+					t.ID()
+					t.ForeignID("note_id").Constrained()
 				}),
 			)
 		},

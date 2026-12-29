@@ -49,3 +49,15 @@ func ExampleResource_Act() {
 		products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(0)
 	}
 }
+
+func ExampleResource_Restore() {
+	_ = func(t *testing.T, client *laraveltest.Client, support testapp.User, mine testapp.Product) {
+		products := wheelhousetest.As(t, client, &support).Resource("products")
+
+		products.Delete(mine.ID).AssertNoContent()
+		products.AssertTrashed(mine.ID).AssertDoesNotSee(mine.ID)
+		products.ForceDelete(mine.ID).AssertForbidden()
+		products.Restore(mine.ID).AssertNoContent()
+		products.AssertSees(mine.ID)
+	}
+}

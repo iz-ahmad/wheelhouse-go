@@ -184,7 +184,7 @@ test('a deleted record isn’t shown from an earlier answer', async ({ page, own
   await expect(option(page, /Cast iron skillet/)).toBeVisible()
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
   // The new answer is held back, so only an old one could show.
   await page.route(searched, () => {})

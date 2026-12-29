@@ -65,6 +65,10 @@ Every secure default is listed here with the test that proves it.
 | An action's error is never shown unless it was written for the person, and its record is left as it was | `TestAnUnexpectedErrorIsReportedAndNotShown`, `TestAnUnexpectedErrorStopsTheRun`, `TestOneFailureUndoesOneRecord` |
 | An action's picker offers and takes only what the related policy allows | `TestAPickedRecordMustBeVisible` |
 | Listing records runs no action's ability for each row | `TestTheListRunsNoAbilityForEachRow` |
+| A record in the trash is nowhere else: no list, count, total, search, picker, action, edit or address shows it, whatever the policy's `Scope` adds. Only its name still shows where another record points at it | `TestATrashedRecordIsNowhere`, `TestATrashedRecordCantBeChanged`, `TestAScopeCantBringATrashedRecordBack`, `TestAnEngineCantBringATrashedRecordBack` |
+| Moving to the trash, restoring and deleting for good each need their own ability, stay within the policy's scope, and are refused from another site | `TestEachOfTheThreeNeedsItsOwnAbility`, `TestTheTrashStaysWithinTheScope`, `TestTheTrashIsRefusedLikeEverythingElse` |
+| Only a record in the trash can be deleted for good, and a restore never leaves a record where its sender can't see it | `TestOnlyWhatIsInTheTrashCanBeRestoredOrDeletedForGood`, `TestARecordCantBeRestoredOutOfSight` |
+| The user provider of the sign-in guide keeps a user in the trash out, signed in or not | `TestTheGuidesProvidersKeepThemOut` |
 | An edit of one value is checked like a save: the same `Update` ability, scope, rules and hooks, and only a field the form shows for that record and can write | `TestAnEditNeedsUpdate`, `TestAnEditOutsideTheScopeIsNotFound`, `TestAnEditThatLeavesTheScopeIsUndone`, `TestAnEditOfAnUnknownReadOnlyOrHiddenField`, `TestAnEditRunsTheFormsRules`, `TestAnEditIsRefusedLikeEverythingElse` |
 | An edit of one value never overwrites one its sender didn't see | `TestAnEditOfAStaleFieldIsRefused`, `TestAChangeWhileAnEditIsSavedIsNotLost`, `TestTwoEditsAtOnceKeepOne` |
 | The answer to an edit, and its refusal, hold no secret | `TestAnEditAnswersWithNoSecret` |

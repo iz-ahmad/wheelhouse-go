@@ -1036,14 +1036,32 @@ func TestAProviderMayPassAMissingRowOn(t *testing.T) {
 	enter(client, "ana@example.com", password).AssertRedirect("/admin").AssertAuthenticated()
 }
 
-func TestTheGuidesProviderKeepsASuspendedUserOut(t *testing.T) {
+func TestTheGuidesProvidersKeepThemOut(t *testing.T) {
 	t.Parallel()
+
+	for what, guide := range map[string]struct {
+		users  auth.Users[suspendable]
+		column string
+	}{
+		"a suspended user":    {suspendedOut{}, "suspended_at"},
+		"a user in the trash": {trashedOut{}, "deleted_at"},
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+
+			keptOut(t, guide.users, guide.column)
+		})
+	}
+}
+
+func keptOut(t *testing.T, users auth.Users[suspendable], column string) {
+	t.Helper()
 
 	panel := wheelhouse.New(func(cfg *wheelhouse.Config[suspendable]) {
 		cfg.CanAccess = func(context.Context, *suspendable) error { return nil }
 	})
 	client := testapp.New(t, panel, laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
-		options.Users = []laravel.UserProvider{laravel.Users[suspendable](suspendedOut{})}
+		options.Users = []laravel.UserProvider{laravel.Users[suspendable](users)}
 	}))
 	ana := suspendable{Name: "Ana", Email: "ana@example.com", Password: hashed(t, client)}
 	if err := model.Create(client.Context(), &ana); err != nil {
@@ -1056,11 +1074,15 @@ func TestTheGuidesProviderKeepsASuspendedUserOut(t *testing.T) {
 	}
 	client.Get("/admin").AssertOK()
 
-	suspended := db.Values{"suspended_at": date.Now(client.Context())}
-	if _, err := db.Table("users").WhereEq("id", ana.ID).Update(client.Context(), suspended); err != nil {
+	out := db.Values{column: date.Now(client.Context())}
+	if _, err := db.Table("users").WhereEq("id", ana.ID).Update(client.Context(), out); err != nil {
 		t.Fatal(err)
 	}
 
+	// A password reset looks the user up by email.
+	if _, err := users.FindByEmail(client.Context(), "ana@example.com"); !db.IsNotFound(err) {
+		t.Errorf("found by email: %v", err)
+	}
 	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
 	remembered := client.NewBrowser()
 	remembered.SetCookie("remember_web", kept.Value)

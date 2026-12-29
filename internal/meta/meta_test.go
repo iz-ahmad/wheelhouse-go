@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/model"
 
@@ -194,6 +195,54 @@ func TestABadModelIsAnErrorThatNamesIt(t *testing.T) {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: %q doesn't mention %q", name, err, want)
 			}
+		}
+	}
+}
+
+type (
+	binned struct {
+		model.Model
+		ID        int64
+		DeletedAt *time.Time
+	}
+	binnedNull struct {
+		model.Model
+		ID        int64
+		DeletedAt sql.NullTime
+	}
+	alwaysDated struct {
+		model.Model
+		ID        int64
+		DeletedAt time.Time
+	}
+	dated struct {
+		model.Model
+		ID        int64
+		DeletedAt *string
+	}
+	elsewise struct {
+		model.Model
+		ID         int64
+		ArchivedAt *time.Time
+	}
+)
+
+func TestOnlyANullableTimeCalledDeletedAtSaysARecordIsInTheTrash(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		model *meta.Model
+		want  bool
+	}{
+		"a pointer":      {of[binned](t), true},
+		"a sql.NullTime": {of[binnedNull](t), true},
+		"never empty":    {of[alwaysDated](t), false},
+		"not a time":     {of[dated](t), false},
+		"another name":   {of[elsewise](t), false},
+	} {
+		c, ok := tt.model.DeletedAt()
+		if ok != tt.want || ok && c.Name != "deleted_at" {
+			t.Errorf("%s: got %q, %t, want %t", name, c.Name, ok, tt.want)
 		}
 	}
 }

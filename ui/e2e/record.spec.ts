@@ -40,7 +40,7 @@ test('deleting asks first, and says what happened', async ({ page, ownServer }) 
 
   await button(page, 'Delete').click()
 
-  await expect(dialog(page)).toContainText('Delete Percale sheet set?')
+  await expect(dialog(page)).toContainText('Move “Percale sheet set” to the trash?')
   await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused()
   await expectAccessible(page)
   await shot(page, 'record', 'delete')
@@ -49,10 +49,10 @@ test('deleting asks first, and says what happened', async ({ page, ownServer }) 
   await expect(button(page, 'Delete')).toBeFocused()
 
   await button(page, 'Delete').click()
-  await dialog(page).getByRole('button', { name: 'Delete' }).click()
+  await dialog(page).getByRole('button', { name: 'Move to trash' }).click()
 
   await expect(heading(page, 'Products')).toBeFocused()
-  await expect(notice(page, 'Product deleted.')).toBeVisible()
+  await expect(notice(page, '“Percale sheet set” is in the trash.')).toBeVisible()
   expect(new URL(page.url()).pathname).toBe('/admin/products')
   expect((await page.request.get(`${ownServer}/admin/api/v1/resources/products/records/2`)).status()).toBe(404)
 })
@@ -199,7 +199,7 @@ test('creating and deleting never ask', async ({ page, ownServer }) => {
 
   await name(page).fill('Changed, then deleted')
   await button(page, 'Delete').click()
-  await dialog(page).getByRole('button', { name: 'Delete' }).click()
+  await dialog(page).getByRole('button', { name: 'Move to trash' }).click()
 
   await expect(heading(page, 'Products')).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)

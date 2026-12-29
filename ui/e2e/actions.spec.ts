@@ -343,9 +343,9 @@ test('a row deletes its record after a question', async ({ page, ownServer }) =>
 
   await rowMenu(page, 'Jute rug').click()
   await item(page, 'Delete').click()
-  await confirm(page, 'Delete').click()
+  await confirm(page, 'Move to trash').click()
 
-  await expect(notice(page, 'Product deleted')).toBeVisible()
+  await expect(notice(page, '“Jute rug” is in the trash.')).toBeVisible()
   await expect(rowMenu(page, 'Jute rug')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Products' })).toBeFocused()
 })
@@ -594,7 +594,7 @@ test('after deleting the only record found, focus is on the page', async ({ page
 
   await rowMenu(page, 'Jute rug').click()
   await item(page, 'Delete').click()
-  await confirm(page, 'Delete').click()
+  await confirm(page, 'Move to trash').click()
 
   await expect(page.getByRole('table').locator('tbody').getByRole('row')).toHaveCount(0)
   await expect(dialog(page)).toHaveCount(0)

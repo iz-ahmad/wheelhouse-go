@@ -1,3 +1,4 @@
+import { Trash2Icon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'wouter'
 import type { components } from '../api/schema'
@@ -12,9 +13,11 @@ interface Props {
   counts: Record<string, number> | undefined
   href: (name: string) => string
   locale: string
+  /** The tab named "trash" is the panel's view of the trash. */
+  trash: boolean
 }
 
-export function Tabs({ label, tabs, current, counts, href, locale }: Props) {
+export function Tabs({ label, tabs, current, counts, href, locale, trash }: Props) {
   const row = useRef<HTMLUListElement>(null)
 
   // The line under the current tab, as under a form's.
@@ -48,6 +51,7 @@ export function Tabs({ label, tabs, current, counts, href, locale }: Props) {
               aria-current={tab.name === current ? 'page' : undefined}
               className="flex min-h-11 items-center gap-2 rounded-lg px-3 font-medium text-muted transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:text-ink"
             >
+              {trash && tab.name === 'trash' && <Trash2Icon aria-hidden="true" className="size-4" />}
               {tab.label}
               {tab.count && (
                 <span className="min-w-7 rounded-md bg-sunken px-1.5 text-center text-xs tabular-nums">

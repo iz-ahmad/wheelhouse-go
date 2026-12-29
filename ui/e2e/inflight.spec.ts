@@ -199,7 +199,7 @@ test('a delete that finishes after the page was left moves nobody', async ({ pag
   await open(page, ownServer)
   const remove = await hold(page, '**/resources/products/records/1', 'DELETE')
   await button(page, 'Delete').click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click()
   await remove.arrived
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
   await crumb(page, 'Products').click()
@@ -208,7 +208,7 @@ test('a delete that finishes after the page was left moves nobody', async ({ pag
 
   remove.go()
 
-  await expect(notice(page, 'Product deleted.')).toBeVisible()
+  await expect(notice(page, 'is in the trash.')).toBeVisible()
   await expect(name(page)).toHaveValue('Still typing')
   await expect(heading(page, 'New product')).toBeVisible()
 })

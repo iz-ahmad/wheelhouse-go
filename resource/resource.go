@@ -40,6 +40,9 @@ type Meta struct {
 	Count bool
 	// SkipTotal lists pages without counting, for very large tables.
 	SkipTotal bool
+	// NoTrash deletes records for good, and lists those with a deleted_at,
+	// for a model that would have a trash.
+	NoTrash bool
 	// NoBulkDelete leaves deleting to one record at a time.
 	NoBulkDelete bool
 	// NoDrafts keeps what is typed into this resource's forms out of the

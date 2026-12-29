@@ -99,6 +99,10 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 	}
 	out.Actions, out.CanDelete = recordActions(r, s), s.Policy == nil || s.Policy.Has("delete")
 	out.BulkDelete = out.CanDelete && !s.NoBulkDelete
+	if s.Trash {
+		out.Trash, out.CanRestore, out.CanForceDelete = true, s.Can("restore"), s.Can("forceDelete")
+		out.BulkForceDelete = out.CanForceDelete && !s.NoBulkDelete
+	}
 	for _, c := range s.Columns {
 		out.Searchable = out.Searchable || c.Searchable
 		out.Columns = append(out.Columns, apiColumn(r, c))

@@ -28,7 +28,7 @@ test('signing in, making, changing and deleting a product, and signing out', asy
   await expectAccessible(page)
 
   await button('Delete').click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click()
   await expect(heading('Products')).toBeVisible()
 
   await page.getByRole('button', { name: /Ada Admin|AA/ }).click()

@@ -4,11 +4,12 @@ import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { ActionButtons } from '../actions/ActionButtons'
 import type { useAction } from '../actions/useAction'
+import { deleteQuestion, useDeletedNotice } from '../actions/useTrash'
 import { type RecordDetail, useDelete, useResource } from '../api/queries'
+import type { components } from '../api/schema'
 import { browserStorage, removeDraft } from '../form/draft'
 import { m } from '../messages'
 import { useStillHere } from '../shell/context'
-import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
 import { release } from '../shell/unsaved'
 import { Button, buttonClass } from '../ui/Button'
@@ -16,6 +17,8 @@ import { PageSkeleton } from '../ui/Skeleton'
 import { State } from '../ui/State'
 
 const loadConfirm = () => import('../ui/Confirm')
+
+type Resource = components['schemas']['ApiResource']
 
 interface Props {
   slug: string
@@ -30,14 +33,20 @@ interface Props {
   children?: ReactNode
 }
 
+/** The trash of a resource, for who sees it: where a record that isn't found may be. */
+export function lookIn(resource: Resource | undefined): string | undefined {
+  return resource?.trash && resource.tabs.some((tab) => tab.name === 'trash') ? `/${resource.slug}?tab=trash` : undefined
+}
+
 /** A record's title, with what can be done to it. */
 export function RecordHeading({ slug, recordKey, record, singular, draftKey, heading, actions, children }: Props) {
-  const notice = useNotice()
   const here = useStillHere()
   const [, navigate] = useLocation()
   const queries = useQueryClient()
   const remove = useDelete(slug, recordKey)
   const resource = useResource(slug)
+  const trash = resource.data?.trash ?? false
+  const deleted = useDeletedNotice(slug, singular)
   const [Confirm, fetchConfirm, askConfirm] = useOnDemand(loadConfirm)
   // Undefined until first asked for, so that closing can hand focus back.
   const [asking, setAsking] = useState<boolean>()
@@ -69,7 +78,7 @@ export function RecordHeading({ slug, recordKey, record, singular, draftKey, hea
       release()
       navigate(`/${slug}`)
     }
-    notice(m('deleted', { name: singular }))
+    deleted(recordKey, record.title, trash, record.can_restore ?? false)
     queries.removeQueries({ queryKey: ['record', slug, recordKey] })
   }
 
@@ -111,10 +120,8 @@ export function RecordHeading({ slug, recordKey, record, singular, draftKey, hea
       {asking !== undefined && Confirm && (
         <Confirm
           open={asking}
-          title={m('deleteTitle', { name: record.title })}
-          hint={m('deleteHint')}
+          {...deleteQuestion(record.title, trash, record.can_restore ?? false)}
           cancel={m('cancel')}
-          confirm={m('delete')}
           danger
           busy={remove.isPending}
           failure={remove.error?.message}

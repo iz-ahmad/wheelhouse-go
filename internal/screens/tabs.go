@@ -38,6 +38,8 @@ func (b builder) tabs(s *Screen) {
 			b.add(fmt.Sprintf("Tabs: the tab name %q can't be used in a URL.", name), "Use lowercase words with dashes, such as on-sale.")
 		case seen[name]:
 			b.add(fmt.Sprintf("Tabs: two tabs are named %q.", name), "Rename one.")
+		case s.Trash && name == TrashTab:
+			b.add(`Tabs: "trash" is the panel's own.`, "Give it another name.")
 		case t.ModelType() != nil && t.ModelType() != b.model.Type:
 			b.add(fmt.Sprintf("Tabs: the tab %q queries %s, but the resource's model is %s.", name, t.ModelType(), b.model.Type), "")
 		}
@@ -53,6 +55,19 @@ func (s *Screen) tab(name string) (tab.Tab, bool) {
 	at := max(0, slices.IndexFunc(s.Tabs, func(t tab.Tab) bool { return t.Name() == name }))
 
 	return s.Tabs[at], true
+}
+
+// hasTab says a run over all that match may name the tab. A list with a trash
+// and no tabs of its own has "all" beside it.
+func (s *Screen) hasTab(name string) bool {
+	switch {
+	case name == "", s.inTrash(name):
+		return true
+	case len(s.Tabs) == 0:
+		return name == "all" && s.SeesTrash()
+	}
+
+	return slices.ContainsFunc(s.Tabs, func(t tab.Tab) bool { return t.Name() == name })
 }
 
 // Everything is the tab on which the list shows every record the user may see,

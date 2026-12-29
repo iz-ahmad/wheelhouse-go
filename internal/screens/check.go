@@ -29,14 +29,19 @@ var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 func (b builder) screen() *Screen {
 	s := &Screen{Model: b.model, Source: b.resource.Records(), Singular: words(db.ColumnName(b.model.Type.Name()))}
 
+	noTrash := false
 	if m, ok := b.resource.(described); ok {
 		written := m.Meta()
 		s.Slug, s.Label, s.Icon, s.Group = written.Slug, written.Label, written.Icon, written.Group
 		s.Count, s.SkipTotal, s.Sort = written.Count, written.SkipTotal, written.DefaultSort
 		s.NoDrafts, s.NoBulkDelete = written.NoDrafts, written.NoBulkDelete
+		noTrash = written.NoTrash
 		if written.Singular != "" {
 			s.Singular = written.Singular
 		}
+	}
+	if c, ok := b.model.DeletedAt(); ok && !noTrash {
+		s.Trash, s.Source = true, s.Source.Kept(c.Name)
 	}
 	if s.Slug == "" {
 		s.Slug = slugOf(b.model)

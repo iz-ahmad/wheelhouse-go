@@ -175,6 +175,38 @@ func teamID(ctx context.Context) int64 {
 	return auth.User[models.User](ctx).ID
 }
 
+type Notes struct{ resource.Base[models.Note] }
+
+func (Notes) Policy() policy.Policy {
+	return policy.For[models.User, models.Note]{
+		ViewAny:     viewNotes,
+		View:        viewNote,
+		Delete:      editNote,
+		Restore:     editNote,
+		ForceDelete: purgeNote,
+		AllRecords:  true,
+	}
+}
+
+func viewNotes() auth.Ability[models.User] {
+	return func(context.Context, *models.User) error { return nil }
+}
+
+func viewNote(*models.Note) auth.Ability[models.User] { return viewNotes() }
+
+func editNote(*models.Note) auth.Ability[models.User] { return viewNotes() }
+
+func purgeNote(*models.Note) auth.Ability[models.User] { return viewCategories() }
+
+// notTrashed is the application's own query of "The trash".
+func notTrashed(ctx context.Context) ([]models.Note, error) {
+	notes, err := model.Query[models.Note]().WhereNull("deleted_at").Get(ctx)
+
+	return notes, err
+}
+
+var _ = notTrashed
+
 func Example_brand() {
 	wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 		cfg.Brand = wheelhouse.Brand{
@@ -216,6 +248,9 @@ func TestTheGuidesResourcesStart(t *testing.T) {
 		"totalled": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.AllowAll = true
 			cfg.Resources = []resource.Resource{Takings{}, Categories{}}
+		},
+		"with a trash": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.Resources = []resource.Resource{Notes{}}
 		},
 		"with only a policy": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.Resources = []resource.Resource{Categories{}}

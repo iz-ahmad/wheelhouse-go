@@ -95,7 +95,24 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
   ['sign-in', '/login', async (page) => expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()],
 ]
 
+// These start with products in the trash.
+const trash: typeof pages = [
+  ['trash', '/products?tab=trash', async (page) => expect(page.getByRole('row').nth(2)).toBeVisible()],
+  ['trashed-record', '/products/trash/4', async (page) => expect(page.getByRole('button', { name: 'Delete for good' })).toBeVisible()],
+]
+
 for (const [name, path, ready] of pages) {
+  looks(name, path, ready)
+}
+
+test.describe(() => {
+  test.use({ trashed: [1, 4] })
+  for (const [name, path, ready] of trash) {
+    looks(name, path, ready)
+  }
+})
+
+function looks(name: string, path: string, ready: (page: Page) => Promise<void>) {
   test(`${name} looks as before`, async ({ page, frozen, problems }) => {
     problems.allowConsole(/status of 422/)
     await page.clock.setFixedTime(new Date(now))
