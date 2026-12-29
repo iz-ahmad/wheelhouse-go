@@ -58,6 +58,9 @@ type Source interface {
 	Indexed(ctx context.Context, engine string, columns []string) (bool, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
+	// Shape is the SQL a query's scope and narrow make, and the values they
+	// bind.
+	Shape(ctx context.Context, q Query) (string, []any, error)
 	// Ordered reads the keys of what a query matches, in the list's order, at
 	// most limit of them. It fails with [ErrSearchDown] when the engine does.
 	Ordered(ctx context.Context, q Query, limit int) ([]any, error)
@@ -197,6 +200,15 @@ func (s source[T]) enclose(ctx context.Context, base, changed *model.Builder[T])
 	}
 
 	return base.WhereIn(described.Key.Name, changed.Select(described.Key.Name)), nil
+}
+
+func (s source[T]) Shape(ctx context.Context, q Query) (string, []any, error) {
+	b, err := s.narrowed(ctx, q.Scope, q.Narrow)
+	if err != nil {
+		return "", nil, err
+	}
+
+	return b.ToSQL(ctx)
 }
 
 // filtered is every record a query matches, in no order. It is what a list
