@@ -37,15 +37,17 @@ t.Index("kind", "created_at", "id")
 
 `CappedTotal` counts no further than 10,000. The list, its tabs and the menu then read "10,000+".
 
-`CachedTotal` keeps counts and totals for a minute, in the application's cache. A write through the panel starts them afresh. A write from anywhere else shows up to a minute late. Two people share a cached count only when their queries and values are the same, so a scope that uses the present time, such as `expires_at > now`, is counted every time. Don't use it where the database itself decides who sees which rows, as with PostgreSQL's row-level security.
+`CachedTotal` keeps counts and totals for a minute, in the application's cache. Any write through the panel starts them all afresh, whichever table it is to. A write from anywhere else shows up to a minute late. Two people share a cached count only when their queries and values are the same, so a scope that binds the present time, such as `expires_at > now`, is counted every time. A time the database reads itself, as `now()` in `WhereRaw` does, leaves the query the same, and its count is kept like any other. Don't use it where the database itself decides who sees which rows, as with PostgreSQL's row-level security.
+
+A column with totals still adds up every matching record, however the list counts them. On a very large table, leave them off or use `CachedTotal`.
 
 ## Cursor pages
 
 A list with `CursorPaging` has Previous and Next, and no page numbers. It stays fast however far in, and rows that are added or deleted meanwhile don't make it show one twice or skip one.
 
-The address holds the cursor, so a page can be reloaded or linked. A new sort, filter, tab, search or page size starts at the first page, and so does a cursor that can't be read.
+The address holds the cursor, so a page can be reloaded or linked. It is encrypted and signed with `APP_KEY`, and only one the panel wrote is read. A new sort, filter, tab, search or page size starts at the first page, and so does a cursor that can't be read. A value too long for an address, as a long text can be, makes the cursor name its row instead. If that row is deleted or leaves the list meanwhile, the list starts at the first page again.
 
-Only columns that can't be empty can be sorted. A derived list leaves the others unsortable. In a `Table` you write, `Sortable()` on a field that is a pointer or a `sql.Null` type stops startup. The panel goes by the field's type: where the database allows NULL in a column whose field can't hold it, as `t.Timestamps()` does, a row that holds NULL there fails its page. Make such a column NOT NULL before sorting by it.
+Only columns that can't be empty can be sorted. A derived list leaves the others unsortable. In a `Table` you write, `Sortable()` on a field that is a pointer or a `sql.Null` type stops startup. The panel goes by the field's type: where the database allows NULL in a column whose field can't hold it, as `t.Timestamps()` does, a row that holds NULL there fails its page. Make such a column NOT NULL before sorting by it. A `float32` column can't be sorted either, since it is rounded once it is read; use a `float64`.
 
 With a [search engine](search.md), results come in the list's order rather than best match first.
 
