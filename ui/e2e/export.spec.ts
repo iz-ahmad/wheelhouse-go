@@ -121,6 +121,22 @@ test('a selection exports what was picked', async ({ page }) => {
   await expect(bar(page)).toContainText('2 selected')
 })
 
+test('more than 100 picked records are not offered for export', async ({ page }) => {
+  await open(page, '/products?per_page=100')
+  const pageBox = page.getByRole('checkbox', { name: 'Select all on this page' })
+
+  await pageBox.check()
+  await button(page, 'Next').click()
+  await expect(page).toHaveURL(/page=2/)
+  await pageBox.check()
+  await bar(page).getByRole('button', { name: 'Export', exact: true }).click()
+
+  await expect(page.getByRole('menu')).toContainText('Pick at most 100 records to export them.')
+  await expect(choice(page, 'Excel')).toHaveAttribute('aria-disabled', 'true')
+  await expect(choice(page, 'CSV')).toHaveAttribute('aria-disabled', 'true')
+  await shot(page, 'export', 'too-many')
+})
+
 test('an export is run by keyboard alone', async ({ page }) => {
   await open(page, '/products')
 
