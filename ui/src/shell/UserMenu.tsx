@@ -1,6 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
 import { CheckIcon, FileDownIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
-import { type Ref, useRef, useState } from 'react'
+import { type Ref, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import type { Meta, Preferences } from '../api/queries'
 import { m } from '../messages'
@@ -34,13 +34,13 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
   const [open, setOpen] = useState(defaultOpen)
   const [location] = useLocation()
   // The new page's heading takes the focus, which the closing menu mustn't take back.
-  const toPage = useRef(false)
+  const [toPage, setToPage] = useState(false)
 
   return (
     <Menu.Root
       open={arrived && open}
       onOpenChange={(next) => {
-        if (next) toPage.current = false
+        if (next) setToPage(false)
         setOpen(next)
       }}
     >
@@ -49,7 +49,7 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-20">
-          <Menu.Popup finalFocus={() => !toPage.current} className="menu pop min-w-56 p-1">
+          <Menu.Popup finalFocus={toPage ? false : undefined} className="menu pop min-w-56 p-1">
             <Menu.Group className="border-b border-line px-2 py-1.5">
               <Menu.GroupLabel className="font-semibold wrap-anywhere">{name}</Menu.GroupLabel>
               <p className="text-muted wrap-anywhere">{user.email}</p>
@@ -59,7 +59,7 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
                 <Menu.LinkItem
                   render={<Link href="/exports" />}
                   closeOnClick
-                  onClick={() => (toPage.current = location !== '/exports')}
+                  onClick={() => setToPage(location !== '/exports')}
                   className="menu-item"
                 >
                   <FileDownIcon aria-hidden="true" className="size-4" />
