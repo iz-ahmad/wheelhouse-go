@@ -162,6 +162,14 @@ func TestTheRealEngines(t *testing.T) {
 				Search: "red", SearchIn: []string{"title"}, Engine: engine, ByRank: true, Columns: []string{"title"},
 				Sort: "id", Key: "id", Page: pagination.Page{Number: 1, Size: 1}, Total: records.Exact, Cursors: true,
 			}
+			// The walk needs both, however the engine ranks them.
+			if !within(t, 10*time.Second, func() bool {
+				got, _ := titles(t, client, engine, "red")
+
+				return len(got) == 2
+			}) {
+				t.Fatal(`"red": the index didn't catch up`)
+			}
 			var walked []string
 			for range 5 {
 				page, err := records.Of[memo]().List(client.Context(), paged)
