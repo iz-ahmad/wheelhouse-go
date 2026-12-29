@@ -18,6 +18,15 @@ const (
 	Excel Format = "xlsx"
 )
 
+// ContentType is what a file of the format is served as.
+func (f Format) ContentType() string {
+	if f == Excel {
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	}
+
+	return "text/csv; charset=utf-8"
+}
+
 // Kind is what a value is.
 type Kind int
 
