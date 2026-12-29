@@ -2,6 +2,7 @@ package screens_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"reflect"
 	"slices"
@@ -134,9 +135,7 @@ func serveAsking(t *testing.T, seen *[]readForm, resources ...resource.Resource)
 	answer := func(value any, err error) *web.Response {
 		var recounted *screens.Recounted
 		switch {
-		case err != nil && strings.Contains(err.Error(), "records match now"):
-			recounted = err.(*screens.Recounted)
-
+		case errors.As(err, &recounted):
 			return web.JSON(recounted).WithStatus(recounted.StatusCode())
 		case err != nil:
 			return web.Fail(err)
