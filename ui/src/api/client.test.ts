@@ -189,7 +189,7 @@ describe('api.put', () => {
   it('sends JSON with the CSRF token and takes an empty answer', async () => {
     fetched.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
-    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open' })).resolves.toBeUndefined()
+    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open', shortcuts: 'on' })).resolves.toBeUndefined()
 
     const [url, init] = fetched.mock.calls[0] ?? []
     const headers = new Headers(init?.headers)
@@ -198,13 +198,13 @@ describe('api.put', () => {
     expect(init?.credentials).toBe('same-origin')
     expect(headers.get('X-CSRF-TOKEN')).toBe('first')
     expect(headers.get('Content-Type')).toBe('application/json')
-    expect(JSON.parse(String(init?.body))).toEqual({ theme: 'dark', sidebar: 'open' })
+    expect(JSON.parse(String(init?.body))).toEqual({ theme: 'dark', sidebar: 'open', shortcuts: 'on' })
   })
 
   it('carries the server’s message when refused', async () => {
     answer(422, '{"message":"Invalid.","errors":{"theme":["No such theme."]}}')
 
-    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open' })).rejects.toMatchObject({
+    await expect(api.put('/preferences', { theme: 'dark', sidebar: 'open', shortcuts: 'on' })).rejects.toMatchObject({
       status: 422,
       errors: { theme: ['No such theme.'] },
     })

@@ -97,7 +97,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Remember the user's theme and sidebar. */
+        /** Remember the user's theme, sidebar and shortcuts. */
         put: operations["preferences"];
         post?: never;
         delete?: never;
@@ -783,6 +783,11 @@ export interface components {
             options: components["schemas"]["ApiChoice"][];
         };
         ApiPreferences: {
+            /**
+             * @description Whether a single key runs a shortcut.
+             * @enum {string}
+             */
+            shortcuts: "on" | "off";
             /** @enum {string} */
             sidebar: "open" | "collapsed";
             /** @enum {string} */
