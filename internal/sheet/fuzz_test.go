@@ -15,7 +15,7 @@ var plain = regexp.MustCompile(`^[+-]?\d+(\.\d+)?$`)
 // Whatever the text, both files can be read again, and no cell of the CSV file
 // starts a formula.
 func FuzzSheet(f *testing.F) {
-	for _, seed := range []string{"", "=1+1", "a,b\"c\r\nd", "\x00\x1b\xff\uffff", "_x000D_", "]]>", "-5", "\t", "'"} {
+	for _, seed := range []string{"", "=1+1", "a,b\"c\r\nd", "x;=1", "+0\n0", "x\n\"-a", "\x00\x1b\xff\uffff", "_x000D_", "]]>", "-5", "\t", "'"} {
 		f.Add(seed, seed)
 	}
 	f.Fuzz(func(t *testing.T, heading, value string) {
@@ -32,6 +32,18 @@ func FuzzSheet(f *testing.F) {
 			for _, cell := range record {
 				if cell != "" && strings.ContainsRune("=+-@\t\r\n", rune(cell[0])) && !plain.MatchString(cell) {
 					t.Errorf("a cell starts a formula: %q", cell)
+				}
+				for i := range len(cell) {
+					if !strings.ContainsRune(";\t\n", rune(cell[i])) {
+						continue
+					}
+					part := strings.TrimLeft(cell[i+1:], `"`)
+					if end := strings.IndexAny(part, ";\t\n"); end >= 0 {
+						part = part[:end]
+					}
+					if part != "" && strings.ContainsRune("=+-@", rune(part[0])) && !plain.MatchString(part) {
+						t.Errorf("a part of a cell starts a formula: %q", cell)
+					}
 				}
 			}
 		}
