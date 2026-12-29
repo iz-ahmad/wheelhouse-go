@@ -403,6 +403,19 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 
 A notice that asks you to do something, such as checking a record someone else changed, always stays.
 
+## Keyboard
+
+| Key | Does |
+|---|---|
+| `?` | Lists the shortcuts, and which of them work on the page |
+| `/` | Goes to the list's search |
+| `n` | New record, where one can be created |
+| `e` | Edits the record on its page |
+| `Ctrl+K`, `⌘K` | [Searches pages and records](search.md#search-everything) |
+| `Ctrl+S`, `⌘S` | Saves the form |
+
+The single keys do nothing while someone types or with a dialog or menu open. Each person can turn them off in the list `?` opens, which is also in the user menu as "Keyboard shortcuts".
+
 ## Translate the interface
 
 The panel's text follows your application's locale. Translate it in your `lang/<locale>.json`, keyed by the English text, as you do your own:
