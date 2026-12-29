@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
@@ -96,10 +97,12 @@ type current struct{ testing.TB }
 func FuzzListParameters(f *testing.F) {
 	now := &current{TB: f}
 	stub := &engineStub{}
+	// One user sends every input, so a cache that counts nothing keeps the limits away.
+	with := append(searchedBy(stub, indexedProduct{}), laraveltest.Env(map[string]string{"CACHE_STORE": "discard"}))
 	client := testapp.New(now, wheelhouse.New(func(cfg *settings) {
 		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
 		cfg.Resources = []resource.Resource{fuzzedProducts{}, teamCategories{}, indexedProducts{}, totalledFuzz{}}
-	}), searchedBy(stub, indexedProduct{})...)
+	}), with...)
 	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
 	mine := testapp.Category{TeamID: 1, Name: "Tools"}
 	if err := model.Create(client.Context(), &user); err != nil {
