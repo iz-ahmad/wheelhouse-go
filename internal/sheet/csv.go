@@ -32,15 +32,42 @@ func newCSV(w io.Writer, headings []string) (Writer, error) {
 	return f, f.write()
 }
 
+// Where a spreadsheet that doesn't split at commas can start another cell: at
+// the list separator of much of Europe, at a tab and at a line break.
+const cellBreaks = ";\t\n"
+
 // inert is text that no spreadsheet runs. A lone carriage return would be lost,
 // so every line break is written as one.
 func inert(s string) string {
 	s = lineBreaks.Replace(clean(s))
-	if s != "" && strings.IndexByte(formulaStarts, s[0]) >= 0 && !plainNumber.MatchString(s) {
-		return "'" + s
-	}
 
-	return s
+	var out strings.Builder
+	if runs(s, formulaStarts) {
+		out.WriteByte('\'')
+	}
+	for {
+		i := strings.IndexAny(s, cellBreaks)
+		if i < 0 {
+			out.WriteString(s)
+
+			return out.String()
+		}
+		out.WriteString(s[:i+1])
+		s = s[i+1:]
+		// A quote at the start of a cell is taken away before the rest is read.
+		cell := strings.TrimLeft(s, `"`)
+		if end := strings.IndexAny(cell, cellBreaks); end >= 0 {
+			cell = cell[:end]
+		}
+		if runs(cell, "=+-@") {
+			out.WriteByte('\'')
+		}
+	}
+}
+
+// runs says a spreadsheet would take a cell of s for a formula.
+func runs(s, starts string) bool {
+	return s != "" && strings.IndexByte(starts, s[0]) >= 0 && !plainNumber.MatchString(s)
 }
 
 func (f *csvFile) Row(values []Value) error {
