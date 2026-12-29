@@ -56,6 +56,8 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 
 Up to 100 records picked by hand can be exported at a time. Past that, filter the list to what you want, or select all that match.
 
+A person can start 10 exports a minute and 100 a day. The count is in your application's cache, and an export is refused when the cache can't count.
+
 With a search service, an export is refused while the service is down, rather than matched another way.
 
 ## Large lists
