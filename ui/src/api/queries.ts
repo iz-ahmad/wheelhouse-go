@@ -151,8 +151,12 @@ export function useMatching(state: ListState, offered: ApiFilter[] | undefined) 
 /** Counts what a run over all that match would take, for a list that has no number. */
 export function useCountMatching(slug: string) {
   const api = useApi()
+  // A mutation, so that a session's end is noticed.
+  const count = useMutation({
+    mutationFn: (matching: ReturnType<typeof useMatching>) => api.get('/resources/{resource}/matching', { params: { resource: slug }, query: matching }),
+  })
 
-  return (matching: ReturnType<typeof useMatching>) => api.get('/resources/{resource}/matching', { params: { resource: slug }, query: matching })
+  return count.mutateAsync
 }
 
 type SelectionPart = { keys?: string[]; matching?: components['schemas']['ApiMatching'] }
