@@ -33,6 +33,19 @@ t.Index("created_at", "id")
 t.Index("kind", "created_at", "id")
 ```
 
+[`wheelhouse:doctor`](commands.md#wheelhousedoctor) names what is missing on a table of over 10,000 rows, with the lines to add:
+
+```text
+warning  events: has over 10,000 rows and no index for sorting by duration_ms. Add to a migration: t.Index("duration_ms")
+```
+
+With `APP_DEBUG` on, the log says the same, once, the first time a list is sorted or filtered that way. The panel only reads your indexes; it never adds one.
+
+It looks at the default sort, the sortable columns, the `BelongsTo`, date range and number range filters, and `deleted_at` where there is a trash. An index counts when it starts with the column, or has it right after `deleted_at`. So it can ask for an index you don't need, and you can ignore it when:
+
+- your policy's scope narrows every list by another column, such as a team, and your index starts with that one: the doctor doesn't see scopes;
+- the table is written far more than it is read that way. You could also remove `Sortable()`, or the filter.
+
 ## Counts
 
 `CappedTotal` counts no further than 10,000. The list, its tabs and the menu then read "10,000+".
