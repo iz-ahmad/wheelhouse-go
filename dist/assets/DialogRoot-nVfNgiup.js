@@ -1,0 +1,1 @@
+import{P as e}from"./InternalBackdrop-DDP1t4gP.js";import{o as t}from"./DialogTitle-BWpTW94n.js";var n=e(function(e){return t(`dialog`,e)});export{n as t};

@@ -1,1 +1,0 @@
-import{pn as e,un as t}from"./main-BZf0KUWZ.js";var n=e(t(),1),r=n.createContext(void 0);function i(){return n.useContext(r)?.direction??`ltr`}export{i as t};
