@@ -21,6 +21,7 @@ func migrations() []db.Migration {
 					t.String("remember_token").Nullable()
 					t.Boolean("is_admin").Default(false)
 					t.Timestamp("suspended_at").Nullable()
+					t.Timestamp("deleted_at").Nullable()
 					t.Text("two_factor").Nullable()
 				}),
 				schema.Create(ctx, "posts", func(t *schema.Blueprint) {

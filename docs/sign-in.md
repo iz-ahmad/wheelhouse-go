@@ -124,6 +124,28 @@ Users: []laravel.UserProvider{laravel.Users[models.User](Users{})},
 
 To close only the panel to them, say so in `CanAccess` instead.
 
+## Users in the trash
+
+A user model with a `deleted_at` gets a [trash](resources.md#the-trash) in the panel. The panel then hides a deleted user, but your application's user provider still decides who signs in. Leave the trash out there too:
+
+```go
+type Users struct{ auth.ModelUsers[models.User] }
+
+func (Users) Find(ctx context.Context, id string) (*models.User, error) {
+	user, err := model.Query[models.User]().WhereNull("deleted_at").Find(ctx, id)
+
+	return &user, err
+}
+
+func (Users) FindForLogin(ctx context.Context, email string) (*models.User, error) {
+	user, err := model.Query[models.User]().WhereNull("deleted_at").WhereEq("email", email).First(ctx)
+
+	return &user, err
+}
+```
+
+Register it as for suspended accounts, and where you have both, give each query both conditions. Sessions and "Keep me signed in" look the user up again, so they end too. A guard of your own, such as one for API tokens, needs the same condition. `wheelhouse:doctor` warns about a user model with a trash.
+
 ## Guessing is limited
 
 - 5 attempts a minute for one login from one network. Signing in clears the count.
