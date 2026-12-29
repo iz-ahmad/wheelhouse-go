@@ -248,7 +248,9 @@ export default function List({ slug, items, locale }: Props) {
       : cursors
         ? formatShown(page.data.length, total, noun, locale)
         : formatRange(page.page, page.per_page, page.data.length, total, locale)
-  const announcement = error || !resource.data ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text), about].filter(Boolean).join('. ')
+  // A cursor page says the same as the one before it, so it goes quiet in between to be read out again.
+  const turning = cursors && records.isPlaceholderData
+  const announcement = error || !resource.data || turning ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text), about].filter(Boolean).join('. ')
   const unfilter = () => go({ filters: {}, page: 1 })
   const clear = () => {
     go({ search: '', page: 1 }, true)
