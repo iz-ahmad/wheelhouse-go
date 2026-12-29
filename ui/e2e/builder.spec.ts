@@ -153,6 +153,9 @@ test('an unfinished condition is named and nothing is lost', async ({ page }) =>
   await expect(value(page, 1)).toBeFocused()
   await expect(value(page, 1)).toHaveAttribute('aria-invalid', 'true')
   expect(where(page)).toBeNull()
+  // Two boxes for a range don't squeeze the button that removes it.
+  const removes = builder(page).getByRole('button', { name: /^Remove condition/ })
+  expect(new Set(await removes.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width))).size).toBe(1)
   await expectAccessible(page)
   await shot(page, 'builder', 'unfinished')
 
