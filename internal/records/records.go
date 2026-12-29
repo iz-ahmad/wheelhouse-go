@@ -212,6 +212,16 @@ func (s source[T]) Shape(ctx context.Context, q Query) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	// An expression reads related records through their own scopes.
+	if q.Where != nil {
+		described, err := meta.Of(s.ModelType())
+		if err != nil {
+			return "", nil, err
+		}
+		if b, err = narrowedBy(ctx, b, described.Table, *q.Where); err != nil {
+			return "", nil, err
+		}
+	}
 
 	return b.ToSQL(ctx)
 }
