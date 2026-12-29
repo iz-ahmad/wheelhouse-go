@@ -16,7 +16,9 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/indexes"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 )
@@ -147,6 +149,11 @@ func tables(ctx context.Context, s Subject) []Finding {
 	}
 	add(s.User)
 
+	needs := map[string][]indexes.Need{}
+	for _, screen := range s.Screens {
+		needs[screen.Model.Table] = append(needs[screen.Model.Table], indexes.Needs(screen)...)
+	}
+
 	var out []Finding
 	for _, m := range models {
 		missing, exists, err := compare(ctx, m)
@@ -173,10 +180,50 @@ func tables(ctx context.Context, s Subject) []Finding {
 			})
 		default:
 			out = append(out, Finding{Level: Fine, Where: m.Table, What: fmt.Sprintf("has every column of %s.", m.Type)})
+			out = append(out, unindexed(ctx, m.Table, needs[m.Table])...)
+			// Said once, whatever else reads the table.
+			delete(needs, m.Table)
 		}
 	}
 
 	return append(out, ownTables(ctx)...)
+}
+
+// unindexed warns of a large table without an index its list would use. A view
+// is left alone: the indexes are on what it reads.
+func unindexed(ctx context.Context, table string, needs []indexes.Need) []Finding {
+	if len(needs) == 0 {
+		return nil
+	}
+	advice, err := lacking(ctx, table, needs)
+	switch {
+	case err != nil:
+		return []Finding{{Level: Warning, Where: table, What: "its indexes can't be looked at.", Detail: mask(err.Error())}}
+	case len(advice) == 0:
+		return nil
+	}
+	what, fix := indexes.Words(advice)
+
+	return []Finding{{Level: Warning, Where: table, What: what, Fix: fix}}
+}
+
+func lacking(ctx context.Context, table string, needs []indexes.Need) ([]indexes.Advice, error) {
+	if real, err := schema.HasTable(ctx, table); err != nil || !real {
+		return nil, err
+	}
+	have, err := records.IndexedColumns(ctx, table)
+	if err != nil {
+		return nil, err
+	}
+	advice := indexes.Missing(table, needs, have)
+	if len(advice) == 0 {
+		return nil, nil
+	}
+	if large, err := indexes.Large(ctx, table); err != nil || !large {
+		return nil, err
+	}
+
+	return advice, nil
 }
 
 // ownTables reports the panel's, which an upgrade adds.
