@@ -2,10 +2,13 @@ package records_test
 
 import (
 	"context"
+	"io"
 	"os"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
+	"github.com/iz-ahmad/wheelhouse-go/internal/sheet"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
@@ -121,5 +125,132 @@ func TestAPageOfAMillionRowsIsFast(t *testing.T) {
 	measured("by cursor, after 500,000 rows", cursors, page(1, sealed(t, ctx, middle.String())), million/2-1)
 	for number := 1; number <= 10; number++ {
 		measured("numbered page "+strconv.Itoa(number), numbers, page(number, ""), million-25*(number-1))
+	}
+}
+
+func samplesScreen(t *testing.T, r resource.Resource) *screens.Screen {
+	t.Helper()
+
+	var found problems.List
+	built := screens.Build([]resource.Resource{r}, screens.Options{UserType: reflect.TypeFor[testapp.User](), AllowAll: true}, &found)
+	if err := found.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	return built[0]
+}
+
+func heap() uint64 {
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+
+	return stats.HeapAlloc
+}
+
+type counter struct{ n int }
+
+func (c *counter) Write(p []byte) (int, error) {
+	c.n += len(p)
+
+	return len(p), nil
+}
+
+// exportAll writes every record and returns the most the heap held at the end
+// of a part, after sample.
+func exportAll(t *testing.T, ctx context.Context, s *screens.Screen, f sheet.Format, most int, w io.Writer, sample func() uint64) (rows int, peak uint64) {
+	t.Helper()
+
+	e := screens.Export{Columns: []string{"id", "day", "amount", "taken_at", "memo", "level"}, Format: f}
+	keys, more, err := s.Exported(ctx, e, most)
+	if err != nil || more {
+		t.Fatal(more, err)
+	}
+	if err := s.WriteExport(ctx, e, keys, w, func(int) error {
+		peak = max(peak, sample())
+
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	return len(keys), peak
+}
+
+// Not parallel: other tests would be measured too.
+func TestExportMemoryDoesNotGrowWithTheTable(t *testing.T) {
+	ctx := auth.WithUser(testapp.New(t, nil).Context(), &testapp.User{ID: 1})
+	s := samplesScreen(t, largeSamples{})
+	memo := strings.Repeat("m", 1000)
+	day := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	filled := 0
+	fill := func(to int) {
+		t.Helper()
+
+		for filled < to {
+			var rows []db.Values
+			for range 500 {
+				filled++
+				rows = append(rows, db.Values{"id": filled, "day": "2026-01-01", "amount": filled % 1000,
+					"taken_at": day.Add(time.Duration(filled) * time.Second), "memo": memo, "level": 0})
+			}
+			if err := db.Table("samples").Insert(ctx, rows...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	live := func() uint64 {
+		runtime.GC()
+
+		return heap()
+	}
+
+	formats := []sheet.Format{sheet.CSV, sheet.Excel}
+	// How far the live heap rose above where it was before the export.
+	grew := func(f sheet.Format) int64 {
+		t.Helper()
+
+		before := live()
+		var written counter
+		rows, peak := exportAll(t, ctx, s, f, filled, &written, live)
+		if rows != filled || f == sheet.CSV && written.n < filled*len(memo) {
+			t.Fatalf("%s: %d rows in %d bytes, of %d", f, rows, written.n, filled)
+		}
+
+		return int64(peak) - int64(before) //nolint:gosec // A heap is far below the limit.
+	}
+
+	small := map[sheet.Format]int64{}
+	fill(2_000)
+	for _, f := range formats {
+		small[f] = grew(f)
+	}
+	fill(20_000)
+	for _, f := range formats {
+		large := grew(f)
+		t.Logf("%s: %d KB for 2,000 rows, %d KB for 20,000", f, small[f]/1024, large/1024)
+		if large-small[f] > 5<<20 {
+			t.Errorf("%s: the export holds %d KB for 2,000 rows and %d KB for 20,000", f, small[f]/1024, large/1024)
+		}
+	}
+}
+
+func TestAMillionRowsExportInLittleMemory(t *testing.T) {
+	if os.Getenv("WHEELHOUSE_SCALE") != "1" {
+		t.Skip("set WHEELHOUSE_SCALE=1 to export a million rows")
+	}
+
+	ctx := auth.WithUser(testapp.New(t, nil).Context(), &testapp.User{ID: 1})
+	inserted(t, ctx)
+	s := samplesScreen(t, largeSamples{})
+
+	for _, format := range []sheet.Format{sheet.CSV, sheet.Excel} {
+		runtime.GC()
+		start := time.Now() //nolint:forbidigo // measures the real clock
+		rows, peak := exportAll(t, ctx, s, format, million, io.Discard, heap)
+		t.Logf("%s: %d rows in %v, heap %d MB at most", format, rows, time.Since(start), peak>>20)
+		if rows != million || peak > 150<<20 {
+			t.Errorf("%s: %d rows, heap %d MB", format, rows, peak>>20)
+		}
 	}
 }
