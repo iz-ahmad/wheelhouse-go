@@ -6,6 +6,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
+- An advanced filter for lists: conditions in all or any groups over a list's filters, the columns of its table and the number of related records, read from `where` in the API and applied to lists, totals, exports and runs over all that match. `Meta.NoAdvancedFilter` leaves it out. `wheelhousetest` has `Where`. See `docs/resources.md`.
 - Actions and deletes over up to 100,000 records, in your queue worker, when there are more than 10,000 and the queue runs jobs later: `Config.Actions.Queue`, on by default, and `NoQueue` on an action turns it off. A Background tasks page shows each run with its progress and refusals, and stops or removes it; `wheelhousetest`'s `ActOnAll` queues the same way. It needs a migration of the panel's (`laravel migrate`). `tasks` is now a reserved resource name. See `docs/actions.md`.
 - Lists, and records picked from them, as Excel or CSV files, for those a policy's new `Export` ability allows, up to `Config.Exports.Direct` records (10,000). `wheelhousetest` has `Export` and `AssertRows`. See `docs/exports.md`.
 - Queued exports, with `Config.Exports.Queue`: a list over the limit is written by your queue worker, up to 1,000,000 records, and downloaded from the Background tasks page for a day. It needs a migration of the panel's (`laravel migrate`). See `docs/exports.md`.
