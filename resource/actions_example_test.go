@@ -103,6 +103,7 @@ type Stock struct{ resource.Base[models.Product] }
 
 func (Stock) Actions() []action.Action {
 	return []action.Action{
+		action.Each("publish", publish).NoQueue().Can(editor),
 		action.Each("unpublish", unpublish),
 		action.Each("announce", announce),
 		action.Page("clear-sold-out", clearSoldOut),
