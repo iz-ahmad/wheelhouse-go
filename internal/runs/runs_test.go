@@ -1,6 +1,7 @@
 package runs_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,10 @@ type world struct {
 	before atomic.Pointer[func()]
 	// acted runs inside each record's transaction, after the record is raised.
 	acted atomic.Pointer[func(ctx context.Context, p *testapp.Product) error]
+	// hidden takes the categories out of sight, and scoped is another stock
+	// limit for the products' Scope.
+	hidden atomic.Bool
+	scoped atomic.Int64
 
 	mu      sync.Mutex
 	calls   map[string]int
@@ -91,7 +96,7 @@ func (p products) Policy() policy.Policy {
 		Scope: func(ctx context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
 			limit, set := ctx.Value(below{}).(int64)
 			if !set {
-				limit = 1000
+				limit = cmp.Or(p.w.scoped.Load(), 1000)
 			}
 
 			return q.Where("stock", "<", limit)
@@ -99,7 +104,28 @@ func (p products) Policy() policy.Policy {
 	}
 }
 
-func (products) Filters() []filter.Filter { return []filter.Filter{filter.Select("status")} }
+func (products) Filters() []filter.Filter {
+	return []filter.Filter{filter.Select("status"), filter.BelongsTo("category")}
+}
+
+type categories struct {
+	resource.Base[testapp.Category]
+	w *world
+}
+
+func (c categories) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Category]{
+		ViewAny: anyone,
+		View:    func(*testapp.Category) auth.Ability[testapp.User] { return anyone() },
+		Scope: func(_ context.Context, q *model.Builder[testapp.Category]) *model.Builder[testapp.Category] {
+			if c.w.hidden.Load() {
+				return q.Where("id", "<", 0)
+			}
+
+			return q
+		},
+	}
+}
 
 func (p products) Actions() []action.Action {
 	may := func(product *testapp.Product) auth.Ability[testapp.User] {
@@ -187,7 +213,7 @@ func launch(t *testing.T, prepare func(*laraveltest.Client), with ...laraveltest
 	t.Helper()
 
 	w := &world{calls: map[string]int{}, mailed: map[string]int{}}
-	resources := []resource.Resource{products{w: w}, notes{}}
+	resources := []resource.Resource{products{w: w}, notes{}, categories{w: w}}
 	panel := wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
 		cfg.CanAccess = func(context.Context, *testapp.User) error {
 			if w.closed.Load() {
@@ -727,7 +753,7 @@ func TestTenFailuresInARowEndTheRun(t *testing.T) {
 	}
 }
 
-func TestARunReleasesItself(t *testing.T) {
+func TestARunQueuesItsNextTurn(t *testing.T) {
 	t.Parallel()
 
 	sh := start(t)
@@ -743,15 +769,182 @@ func TestARunReleasesItself(t *testing.T) {
 		return nil
 	})
 
-	sh.client.Attempt(job(t, queued)).AssertReleased()
+	sh.client.Attempt(job(t, queued)).AssertSucceeded()
 	if got := sh.row(t, run.ID); got.State != saved.RunRunning || got.Handled != 1 {
 		t.Fatalf("got %+v", got)
+	}
+	if pushed := len(queued.Pushed[runs.Run]()); pushed != 2 {
+		t.Fatalf("%d jobs were queued", pushed)
 	}
 	sh.client.Attempt(job(t, queued)).AssertSucceeded()
 
 	sh.raisedOnce(t, names...)
 	if got := sh.row(t, run.ID); got.State != saved.RunDone || got.Done != 3 {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// The database queue takes the oldest job first, so a long run has to go to the
+// back of it.
+func TestALongRunLetsOtherJobsGo(t *testing.T) {
+	t.Parallel()
+
+	sh := start(t, laraveltest.Queue("database"))
+	sh.products(t, "p1", "p2")
+	var slow atomic.Bool
+	sh.w.on(func(context.Context, *testapp.Product) error {
+		if !slow.Swap(true) {
+			sh.client.Travel(3 * time.Minute)
+		}
+
+		return nil
+	})
+	long := sh.request(t, "products", "raise", screens.Request{}, 2)
+	short := sh.request(t, "products", "raise", screens.Request{}, 2)
+
+	for range 2 {
+		sh.client.Command("queue:work --max-jobs=1").AssertSuccessful()
+	}
+
+	if got := sh.row(t, short.ID); got.State != saved.RunDone {
+		t.Errorf("the run behind it: %+v", got)
+	}
+	if got := sh.row(t, long.ID); got.State != saved.RunRunning || got.Handled != 1 {
+		t.Errorf("the long one: %+v", got)
+	}
+	sh.client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	if got := sh.row(t, long.ID); got.State != saved.RunDone || got.Done != 2 {
+		t.Errorf("the long one: %+v", got)
+	}
+}
+
+func TestARunMayTakeLongerThanADay(t *testing.T) {
+	t.Parallel()
+
+	sh := start(t, laraveltest.Queue("database"))
+	names := numbered(3)
+	sh.products(t, names...)
+	sh.w.on(func(context.Context, *testapp.Product) error {
+		sh.client.Travel(3 * time.Minute)
+
+		return nil
+	})
+	run := sh.request(t, "products", "raise", screens.Request{}, 3)
+
+	for range 4 {
+		sh.client.Command("queue:work --max-jobs=1").AssertSuccessful()
+		sh.client.Travel(9 * time.Hour)
+	}
+
+	if got := sh.row(t, run.ID); got.State != saved.RunDone || got.Done != 3 {
+		t.Errorf("got %+v", got)
+	}
+	sh.raisedOnce(t, names...)
+}
+
+// A filter or a Scope that changes while a run is going must not widen it.
+func TestARunStopsWhenItsListChangesHalfway(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		filtered bool
+		// What keeps the three others out of the run.
+		outside db.Values
+		change  func(*world)
+	}{
+		"a filter can no longer be applied": {filtered: true, outside: db.Values{"category_id": nil}, change: func(w *world) { w.hidden.Store(true) }},
+		"the Scope reads another value":     {outside: db.Values{"stock": 1500}, change: func(w *world) { w.scoped.Store(2000) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			sh := start(t)
+			ctx := sh.client.Context()
+			category := testapp.Category{Name: "c"}
+			if err := model.Create(ctx, &category); err != nil {
+				t.Fatal(err)
+			}
+			// One more than a batch holds, with the others just before the last.
+			own := sh.products(t, numbered(500)...)
+			others := sh.products(t, "o1", "o2", "o3")
+			own = slices.Concat(own, others, sh.products(t, "last"))
+			// Only this test's rows: a range would lock those of the tests beside it.
+			if _, err := db.Table("products").WhereIn("id", own).Update(ctx, db.Values{"category_id": category.ID}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Table("products").WhereIn("id", others).Update(ctx, tt.outside); err != nil {
+				t.Fatal(err)
+			}
+			var request screens.Request
+			if tt.filtered {
+				request.Filters = []string{"category:" + strconv.FormatInt(category.ID, 10)}
+			}
+			run, queued := sh.queue(t, "products", "raise", request, 501)
+			sh.w.on(func(_ context.Context, p *testapp.Product) error {
+				if p.Name == "p1" {
+					tt.change(sh.w)
+				}
+
+				return nil
+			})
+
+			sh.client.Attempt(job(t, queued)).AssertSucceeded()
+
+			got := sh.row(t, run.ID)
+			if got.State != saved.RunStopped || got.Handled != 500 || got.Done != 500 ||
+				got.Problem != "The list changed while this was running, so it stopped. What was done stays done." {
+				t.Errorf("got %+v", got)
+			}
+			for _, name := range []string{"o1", "o2", "o3"} {
+				if calls := sh.w.calls[name]; calls != 0 {
+					t.Errorf("%s was done", name)
+				}
+			}
+			if len(sh.w.reports) != 0 {
+				t.Errorf("reported %q", sh.w.reports)
+			}
+		})
+	}
+}
+
+// What is trashed after the question may still be wanted back.
+func TestARunLeavesWhatWasTrashedAfterItWasAskedFor(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"force-delete", "restore"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			sh := start(t)
+			ctx := sh.client.Context()
+			var ids []int64
+			for _, title := range []string{"late", "a", "b", "c"} {
+				note := testapp.Note{Title: title}
+				if err := model.Create(ctx, &note); err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, note.ID)
+			}
+			trash := func(ids ...int64) {
+				if _, err := db.Table("notes").WhereIn("id", ids).Update(ctx, db.Values{"deleted_at": date.Now(ctx)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			trash(ids[1:]...)
+			run, queued := sh.queue(t, "notes", name, screens.Request{Tab: screens.TrashTab}, 3)
+			sh.client.Travel(time.Minute)
+			trash(ids[0])
+
+			sh.client.Attempt(job(t, queued)).AssertSucceeded()
+
+			if got := sh.row(t, run.ID); got.State != saved.RunDone || got.Done != 3 {
+				t.Errorf("got %+v", got)
+			}
+			thrown, err := db.Table("notes").WhereNotNull("deleted_at").Pluck[string](ctx, "title")
+			if err != nil || !slices.Equal(thrown, []string{"late"}) {
+				t.Errorf("in the trash: %v, %v", thrown, err)
+			}
+		})
 	}
 }
 

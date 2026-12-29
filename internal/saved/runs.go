@@ -71,14 +71,28 @@ func listed(ctx context.Context, user string) *db.Query {
 	})
 }
 
-// Runs are the user's, newest first, without the expired ones.
+// Runs are the user's, newest first, without the expired ones, and without what
+// was asked for and entered, which are large and not shown.
 func Runs(ctx context.Context, user string) ([]Run, error) {
-	found, err := listed(ctx, user).OrderByDesc("id").Limit(MostExports).Get[Run](ctx)
+	found, err := listed(ctx, user).OrderByDesc("id").Limit(MostExports).Select(
+		"id", "resource", "action", "state", "problem", "total", "handled", "done", "not_applicable",
+		"gone", "refused", "failed", "refusals", "created_at", "updated_at",
+	).Get[Run](ctx)
 	if err != nil {
 		return nil, fmt.Errorf("reading the runs: %w", err)
 	}
 
 	return found, nil
+}
+
+// HasRuns says whether Runs would find any.
+func HasRuns(ctx context.Context, user string) (bool, error) {
+	found, err := listed(ctx, user).Count(ctx)
+	if err != nil {
+		return false, fmt.Errorf("counting the runs: %w", err)
+	}
+
+	return found > 0, nil
 }
 
 // RunOf is one of the user's. Another's is not found.

@@ -173,11 +173,11 @@ func (p *Panel[U]) hasTasks(r *web.Request) bool {
 		return true
 	}
 	// The menu works without the link, so a failure is only reported.
-	found, err := saved.Runs(r, userID[U](r))
+	running, err := saved.HasRuns(r, userID[U](r))
 	if err != nil {
 		laravel.Report(r, fmt.Errorf("wheelhouse: looking for runs: %w", err))
 	}
-	if len(found) > 0 {
+	if running {
 		return true
 	}
 	files, err := saved.Exports(r, userID[U](r))
