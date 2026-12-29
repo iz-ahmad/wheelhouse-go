@@ -279,9 +279,19 @@ func launch(t *testing.T, prepare func(*laraveltest.Client), with ...laraveltest
 func (sh shop) products(t *testing.T, names ...string) []string {
 	t.Helper()
 
+	return sh.productsLike(t, testapp.Product{Stock: 1}, names...)
+}
+
+// productsLike is products with the stock and category of the one given.
+func (sh shop) productsLike(t *testing.T, like testapp.Product, names ...string) []string {
+	t.Helper()
+
 	var keys []string
 	for _, name := range names {
-		p := testapp.Product{Name: name, Stock: 1, Status: testapp.Draft, Price: testapp.Money{Amount: 1, Currency: "EUR"}}
+		p := testapp.Product{
+			Name: name, Stock: like.Stock, CategoryID: like.CategoryID, Status: testapp.Draft,
+			Price: testapp.Money{Amount: 1, Currency: "EUR"},
+		}
 		if err := model.Create(sh.client.Context(), &p); err != nil {
 			t.Fatal(err)
 		}
@@ -847,13 +857,14 @@ func TestARunStopsWhenItsListChangesHalfway(t *testing.T) {
 	t.Parallel()
 
 	for name, tt := range map[string]struct {
+		// What keeps the three others out of the run is the filter, or else
+		// the Scope, by their stock.
 		filtered bool
-		// What keeps the three others out of the run.
-		outside db.Values
-		change  func(*world)
+		stock    int64
+		change   func(*world)
 	}{
-		"a filter can no longer be applied": {filtered: true, outside: db.Values{"category_id": nil}, change: func(w *world) { w.hidden.Store(true) }},
-		"the Scope reads another value":     {outside: db.Values{"stock": 1500}, change: func(w *world) { w.scoped.Store(2000) }},
+		"a filter can no longer be applied": {filtered: true, stock: 1, change: func(w *world) { w.hidden.Store(true) }},
+		"the Scope reads another value":     {stock: 1500, change: func(w *world) { w.scoped.Store(2000) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -865,16 +876,16 @@ func TestARunStopsWhenItsListChangesHalfway(t *testing.T) {
 				t.Fatal(err)
 			}
 			// One more than a batch holds, with the others just before the last.
-			own := sh.products(t, numbered(500)...)
-			others := sh.products(t, "o1", "o2", "o3")
-			own = slices.Concat(own, others, sh.products(t, "last"))
-			// Only this test's rows: a range would lock those of the tests beside it.
-			if _, err := db.Table("products").WhereIn("id", own).Update(ctx, db.Values{"category_id": category.ID}); err != nil {
-				t.Fatal(err)
+			// Made as they are to be: changing hundreds of rows later deadlocks
+			// with the tests beside this one on MariaDB and MySQL.
+			inside := testapp.Product{Stock: 1, CategoryID: &category.ID}
+			others := testapp.Product{Stock: tt.stock}
+			if !tt.filtered {
+				others.CategoryID = &category.ID
 			}
-			if _, err := db.Table("products").WhereIn("id", others).Update(ctx, tt.outside); err != nil {
-				t.Fatal(err)
-			}
+			sh.productsLike(t, inside, numbered(500)...)
+			sh.productsLike(t, others, "o1", "o2", "o3")
+			sh.productsLike(t, inside, "last")
 			var request screens.Request
 			if tt.filtered {
 				request.Filters = []string{"category:" + strconv.FormatInt(category.ID, 10)}
