@@ -53,7 +53,7 @@ export function createQueryClient(onSessionEnd: () => void): QueryClient {
 
 export const ApiContext = createContext<Api | null>(null)
 
-function useApi(): Api {
+export function useApi(): Api {
   const api = useContext(ApiContext)
   if (!api) {
     throw new Error('wheelhouse: no API in context')
