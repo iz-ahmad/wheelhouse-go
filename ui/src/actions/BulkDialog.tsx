@@ -208,10 +208,11 @@ export default function BulkDialog(props: Props) {
       open={open}
       returnTo={returnTo}
       locked={running}
-      progress={progress}
+      // The request that starts a queued run has no parts to count or stop.
+      progress={queued ? undefined : progress}
       // Filled when the run is over, so that its parts aren't read out.
       said={over && report ? inWords([...tally(sum), refusals(sum), ending(sum), notTried]) : ''}
-      onStop={halt}
+      onStop={queued ? undefined : halt}
       stopping={stopping}
       note={queued ? m('queueHint') : undefined}
       onSubmit={queued ? later : run}
