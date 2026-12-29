@@ -2,7 +2,11 @@ package screens
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql/driver"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -109,6 +113,48 @@ func (s *Screen) Narrowing(ctx context.Context, req Request) ([]string, error) {
 	}
 
 	return append(out, "tab:"+shown.Name()), nil
+}
+
+// Shape is a digest of what the policy's Scope and the tab make of the query
+// for the user in ctx. Where a job's differs, it would read other records.
+func (s *Screen) Shape(ctx context.Context, req Request) (string, error) {
+	query, _, _, err := s.matches(ctx, req)
+	if err != nil {
+		return "", err
+	}
+	statement, bound, err := s.from(req.Tab).Shape(ctx, query)
+	if err != nil {
+		return "", err
+	}
+	text := []byte(statement)
+	for _, value := range bound {
+		if value, lasts := lasting(value); lasts {
+			text = fmt.Appendf(text, "\x00%T:%v", value, value)
+		}
+	}
+	digest := sha256.Sum256(text)
+
+	return hex.EncodeToString(digest[:]), nil
+}
+
+// lasting is a bound value as it compares later, and false for a time, which
+// comes from the clock.
+func lasting(value any) (any, bool) {
+	if v := reflect.ValueOf(value); v.Kind() == reflect.Pointer && v.IsNil() {
+		return nil, true
+	}
+	if valuer, ok := value.(driver.Valuer); ok {
+		// One that fails here fails the query itself.
+		if kept, err := valuer.Value(); err == nil {
+			value = kept
+		}
+	}
+	if v := reflect.ValueOf(value); v.Kind() == reflect.Pointer && !v.IsNil() {
+		value = v.Elem().Interface()
+	}
+	_, clock := value.(time.Time)
+
+	return value, !clock
 }
 
 // chosenKeys are a selection's keys that could be keys at all.
