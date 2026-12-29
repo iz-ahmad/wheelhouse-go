@@ -1,0 +1,1 @@
+import{gn as e,pn as t}from"./main-CuMTxF3J.js";var n=e(t(),1),r=n.createContext(void 0);function i(){return n.useContext(r)?.direction??`ltr`}export{i as t};
