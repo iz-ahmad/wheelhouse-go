@@ -54,6 +54,9 @@ func run() error {
 			var body any = api.ErrorBody{}
 			if status == http.StatusConflict {
 				body = api.Conflict{}
+				if op.ID == "editField" {
+					body = api.FieldConflict{}
+				}
 			}
 			context.AddRespStructure(body, openapi.WithHTTPStatus(status))
 		}

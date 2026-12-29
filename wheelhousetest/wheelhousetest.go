@@ -547,6 +547,71 @@ func (r *Resource) Update(key any, values Values) *webtest.Response {
 	return p.client.PutJSON(r.url("update", text), p.inputs(inputs, values))
 }
 
+// Edit changes one field of a record in place, as the list does. values are
+// by input name, such as "price" and "price_currency"; an input left out stays.
+func (r *Resource) Edit(key any, field string, values Values) *webtest.Response {
+	p := r.panel
+	p.t.Helper()
+	text := p.key(key)
+
+	now := map[string]*string{}
+	inputs := []string{field}
+	// A record the user can't read has no values, and the edit says why.
+	if read := p.client.GetJSON(r.url("record", text)); read.Status == http.StatusOK {
+		record := decode[struct {
+			Values map[string]struct {
+				Value *string `json:"value"`
+			} `json:"values"`
+		}](p, read)
+		for name, value := range record.Values {
+			now[name] = value.Value
+		}
+		inputs = r.form().inputs(r, field, values)
+	}
+	was, given := map[string]*string{}, map[string]*string{}
+	for _, name := range inputs {
+		was[name], given[name] = now[name], now[name]
+	}
+
+	return p.client.PatchJSON(r.url("editField", text), map[string]any{"field": field, "values": p.inputs(given, values), "was": was})
+}
+
+// inputs are those of the field, and the test fails for a field or an input the
+// panel would refuse.
+func (f form) inputs(r *Resource, name string, values Values) []string {
+	t := r.panel.t
+	t.Helper()
+	var names []string
+	for _, field := range f.Fields {
+		names = append(names, field.Name)
+		if field.Name != name {
+			continue
+		}
+		switch {
+		case field.ReadOnly:
+			t.Fatalf("%q on %s is read-only, so the panel would refuse the edit", name, r.slug)
+		case field.OnlyOnCreate:
+			t.Fatalf("%q on %s is set only when a record is created, so the panel would refuse the edit", name, r.slug)
+		}
+		inputs := []string{name}
+		if field.CurrencyInput != "" {
+			inputs = append(inputs, field.CurrencyInput)
+		}
+		for _, input := range slices.Sorted(maps.Keys(values)) {
+			if !slices.Contains(inputs, input) {
+				t.Fatalf("no input %q on the field %q of %s: it has %s", input, name, r.slug, strings.Join(inputs, ", "))
+			}
+		}
+
+		return inputs
+	}
+	if len(f.Fields) > 0 {
+		t.Fatalf("no field %q on %s%s", name, r.slug, meant(name, names))
+	}
+
+	return []string{name}
+}
+
 // Delete deletes a record.
 func (r *Resource) Delete(key any) *webtest.Response {
 	r.panel.t.Helper()

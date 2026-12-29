@@ -64,6 +64,9 @@ Every secure default is listed here with the test that proves it.
 | An action's error is never shown unless it was written for the person, and its record is left as it was | `TestAnUnexpectedErrorIsReportedAndNotShown`, `TestAnUnexpectedErrorStopsTheRun`, `TestOneFailureUndoesOneRecord` |
 | An action's picker offers and takes only what the related policy allows | `TestAPickedRecordMustBeVisible` |
 | Listing records runs no action's ability for each row | `TestTheListRunsNoAbilityForEachRow` |
+| An edit of one value is checked like a save: the same `Update` ability, scope, rules and hooks, and only a field the form shows for that record and can write | `TestAnEditNeedsUpdate`, `TestAnEditOutsideTheScopeIsNotFound`, `TestAnEditThatLeavesTheScopeIsUndone`, `TestAnEditOfAnUnknownReadOnlyOrHiddenField`, `TestAnEditRunsTheFormsRules`, `TestAnEditIsRefusedLikeEverythingElse` |
+| An edit of one value never overwrites one its sender didn't see | `TestAnEditOfAStaleFieldIsRefused`, `TestAChangeWhileAnEditIsSavedIsNotLost`, `TestTwoEditsAtOnceKeepOne` |
+| The answer to an edit, and its refusal, hold no secret | `TestAnEditAnswersWithNoSecret` |
 | Records are read through one query that applies the policy's scope, and no scope means no query | `TestCountingStaysInTheScope`, `TestNoScopeMeansNoRecords`, `TestOnlyThisPackageStartsAQuery` |
 | Records, counts and searches hold only what the policy's scope does | `TestRecordsOutsideTheScopeDontExist`, `TestSearchStaysInsideTheScope` |
 | Search, filters, tabs and lookups by key apply to every query of a `Scope` that uses `Union` | `TestEveryConditionAppliesToAScopeWithAUnion` |

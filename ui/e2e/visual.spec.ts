@@ -83,6 +83,14 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
       await expect(page.getByRole('region', { name: 'Selection' })).toBeVisible()
     },
   ],
+  [
+    'edit-cell',
+    '/products',
+    async (page) => {
+      await page.getByRole('button', { name: /^Edit Stock for Jute rug, / }).click()
+      await expect(page.getByRole('textbox', { name: 'Stock for Jute rug' })).toBeFocused()
+    },
+  ],
   ['sign-in', '/login', async (page) => expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()],
 ]
 

@@ -9,18 +9,23 @@ export interface ControlProps {
   errorOf: (name: string) => string[] | undefined
   onChange: (name: string, value: string) => void
   onLeave: (name: string) => void
+  /** Names the input where no label is shown. */
+  label?: string
+  readOnly?: boolean
 }
 
 export const inputClass = 'field'
 
 /** What every input of the field has. */
-export function common({ id, describedBy, errorOf, onLeave }: ControlProps, name: string, inputId = id) {
+export function common({ id, describedBy, errorOf, onLeave, label, readOnly }: ControlProps, name: string, inputId = id) {
   return {
     id: inputId,
     name,
     className: inputClass,
     'aria-invalid': errorOf(name) ? true : undefined,
     'aria-describedby': describedBy,
+    'aria-label': label,
+    readOnly,
     onBlur: () => onLeave(name),
   }
 }

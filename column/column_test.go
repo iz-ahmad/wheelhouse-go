@@ -53,6 +53,17 @@ func TestChainingNeverChangesTheOriginal(t *testing.T) {
 	}
 }
 
+func TestEditableReturnsACopy(t *testing.T) {
+	t.Parallel()
+
+	base := column.Number("stock")
+	editable := base.Editable()
+
+	if base.Spec().Editable || !editable.Spec().Editable {
+		t.Errorf("got %+v and %+v", base.Spec(), editable.Spec())
+	}
+}
+
 func TestTheOtherOptions(t *testing.T) {
 	t.Parallel()
 

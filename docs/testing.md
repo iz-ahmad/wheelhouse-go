@@ -27,6 +27,14 @@ products.Update(mine.ID, wheelhousetest.Values{"status": "live"}).AssertOK()
 products.Delete(mine.ID).AssertForbidden()
 ```
 
+`Edit` changes one value, as a cell of the list does:
+
+```go
+products.Edit(mine.ID, "stock", wheelhousetest.Values{"stock": 12}).AssertOK()
+```
+
+It takes the field and its inputs. An input you don't give, such as an amount's currency, keeps the record's value.
+
 `Tab` and `Filter` look at the list as it is on a tab, or narrowed by filters written as in its address:
 
 ```go

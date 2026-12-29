@@ -627,3 +627,40 @@ func TestRunningOnMany(t *testing.T) {
 		fails(t, a, a.admin, func(p *wheelhousetest.Panel) { check(p.Resource("products")) }, says)
 	}
 }
+
+func TestEditingOneValue(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	id := a.product(t, "Saw", testapp.Draft)
+	panel := wheelhousetest.As(t, a.client, a.admin)
+	products := panel.Resource("products")
+
+	products.Edit(id, "stock", wheelhousetest.Values{"stock": 3}).AssertOK()
+	// The currency it isn't given stays.
+	products.Edit(id, "price", wheelhousetest.Values{"price": "2.50"}).AssertOK()
+	products.Edit(id, "name", wheelhousetest.Values{"name": ""}).AssertStatus(http.StatusUnprocessableEntity)
+	a.client.AssertDatabaseHas("products", db.Values{"id": id, "name": "Saw", "stock": 3, "price_amount": 250, "price_currency": "EUR"})
+
+	tag := a.tag(t, "kept")
+	wheelhousetest.As(t, a.client, a.member).Resource("tags").
+		Edit(tag, "name", wheelhousetest.Values{"name": "changed"}).AssertForbidden()
+	a.client.AssertDatabaseHas("tags", db.Values{"name": "kept"})
+
+	for says, check := range map[string]func(*wheelhousetest.Resource){
+		`no field "stok" on products, did you mean "stock"?`: func(r *wheelhousetest.Resource) {
+			r.Edit(id, "stok", wheelhousetest.Values{"stok": 1})
+		},
+		`no input "colour" on the field "price" of products`: func(r *wheelhousetest.Resource) {
+			r.Edit(id, "price", wheelhousetest.Values{"colour": "red"})
+		},
+		`"description" on products is read-only`: func(r *wheelhousetest.Resource) {
+			r.Edit(id, "description", wheelhousetest.Values{"description": "x"})
+		},
+		`"released_on" on products is set only when a record is created`: func(r *wheelhousetest.Resource) {
+			r.Edit(id, "released_on", wheelhousetest.Values{"released_on": "2026-01-02"})
+		},
+	} {
+		fails(t, a, a.admin, func(p *wheelhousetest.Panel) { check(p.Resource("products")) }, says)
+	}
+}

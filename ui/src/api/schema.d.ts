@@ -242,7 +242,8 @@ export interface paths {
         delete: operations["delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change one field of a record. */
+        patch: operations["editField"];
         trace?: never;
     };
     "/resources/{resource}/records/{key}/actions/{action}": {
@@ -395,6 +396,10 @@ export interface components {
             value: string;
         };
         ApiColumn: {
+            /** @description A toggle changed here also offers not set. */
+            blank: boolean;
+            /** @description The form's field that changes it here, or empty. */
+            edits: string;
             help: string;
             /** @description Left out until the reader turns it on. */
             hidden: boolean;
@@ -435,6 +440,24 @@ export interface components {
                 [key: string]: string[];
             };
             message: string;
+        };
+        ApiFieldConflict: {
+            message: string;
+            /** @description What the field's inputs have now. */
+            values: {
+                [key: string]: components["schemas"]["ApiFormValue"];
+            };
+        };
+        ApiFieldEdit: {
+            field: string;
+            /** @description By input name. */
+            values: {
+                [key: string]: null | string;
+            };
+            /** @description The same inputs, as they were shown. */
+            was: {
+                [key: string]: null | string;
+            };
         };
         ApiFilter: {
             /** @description What a number range's amounts are in. */
@@ -1666,6 +1689,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    editField: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description A record's key. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiFieldEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiRecordDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFieldConflict"];
                 };
             };
             /** @description Unprocessable Entity */

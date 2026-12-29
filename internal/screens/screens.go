@@ -85,6 +85,9 @@ type Column struct {
 	Relation *meta.Relation
 	// Related is the first resource of the related model, if there is one.
 	Related *Screen
+	// Edits is the form field that changes the value, or empty when the list
+	// can't.
+	Edits string
 }
 
 // Derived returns the table and form that were derived, after Except and Only
@@ -216,6 +219,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		b.filters(built[i], built)
 		b.tabs(built[i])
 		b.form(built[i], built)
+		b.edits(built[i])
 		b.actions(built[i], opts, built)
 	}
 	pages := make([]string, len(built))

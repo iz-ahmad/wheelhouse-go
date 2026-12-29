@@ -9,7 +9,7 @@ import { count, none as nothingPicked, type Row, type Selection, toggle, toggleP
 import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
 import { ApiError } from '../api/client'
-import { type ApiAction, type NavigationItem, useColumnChoice, useMatching, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
+import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useMatching, useRecords, useResource, useTabCounts, useViews } from '../api/queries'
 import { inSentence } from '../form/words'
 import { Chips } from '../list/Chips'
 import { Columns } from '../list/Columns'
@@ -39,6 +39,7 @@ interface Props {
 
 const loadBar = () => import('../actions/SelectionBar')
 const loadBulk = () => import('../actions/BulkDialog')
+const loadEditor = () => import('../edit/CellEditor')
 
 /** A run over picked records. `open` turns false while its dialog moves out. */
 interface Running {
@@ -90,6 +91,7 @@ export default function List({ slug, items, locale }: Props) {
     setPicked({ on: narrowedTo, selection: next, ...(ticked !== undefined && { last: ticked }) })
   }
   const [Bulk, , askBulk] = useOnDemand(loadBulk)
+  const [Editor, , askEditor] = useOnDemand(loadEditor)
   const runs = useRef(0)
 
   const failure = resource.error ?? records.error
@@ -101,6 +103,28 @@ export default function List({ slug, items, locale }: Props) {
   const label = resource.data?.label ?? items.find((item) => item.slug === slug)?.label
   const title = status === 403 ? m('denied', { name: label ?? words(slug) }) : status === 404 ? undefined : label
   const heading = useHeading(title)
+  // What was last saved in a cell, to say where its row went if it leaves.
+  const edited = useRef<{ key: string; title: string; total: number | null; at: number; on: string }>(undefined)
+  useEffect(() => {
+    const saved = edited.current
+    if (!saved || !records.data || records.isFetching || records.isPlaceholderData || records.dataUpdatedAt <= saved.at) return
+    edited.current = undefined
+    const { data, total, per_page } = records.data
+    if (saved.on !== JSON.stringify(state) || data.some((row) => row.key === saved.key)) return
+    // With as many matching as before, it still matches and has moved to another page.
+    const moved = total !== null && saved.total !== null && total >= saved.total && total > per_page
+    notice(m(moved ? 'savedMoved' : 'savedGone', { name: saved.title }), { asks: false })
+    if (document.activeElement === document.body) (table.current ?? heading.current)?.focus()
+  })
+  const onSaved = (record: RecordDetail) => {
+    edited.current = {
+      key: record.key,
+      title: record.title,
+      total: records.data?.total ?? null,
+      at: records.dataUpdatedAt,
+      on: JSON.stringify(state),
+    }
+  }
   const asked = useEffectEvent((name: string) => {
     // Cleared as it is read, so that neither a reload nor Back runs it again.
     window.history.replaceState(null, '')
@@ -382,6 +406,7 @@ export default function List({ slug, items, locale }: Props) {
               {busy && !waiting && <progress aria-label={m('loading')} className="loading-bar wait" />}
               <ListTable
                 ref={table}
+                editing={{ slug, readAt: page?.readAt ?? 0, Editor, ask: askEditor, onSaved }}
                 label={resource.data.label}
                 columns={columns}
                 records={waiting ? undefined : page.data}

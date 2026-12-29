@@ -5,6 +5,7 @@ import { has, pageState, type Row, type Selection } from '../actions/selection'
 import type { components } from '../api/schema'
 import { m } from '../messages'
 import { Cell } from './Cell'
+import { EditCell, type Editing } from './EditCell'
 
 type Column = components['schemas']['ApiColumn']
 
@@ -35,6 +36,8 @@ interface Props {
         disabled: boolean
       }
     | undefined
+  /** For the columns whose values can be changed in place. */
+  editing: Editing
   ref: Ref<HTMLElement>
 }
 
@@ -48,7 +51,7 @@ const atStart = 'sticky start-0 z-1 w-11 min-w-11 bg-inherit border-b border-lin
 const atEnd = 'sticky end-0 z-1 w-px bg-inherit border-b border-line'
 const box = 'size-4 cursor-pointer accent-mark'
 
-export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, menu, pick, ref }: Props) {
+export function ListTable({ label, columns, records, expected, sort, onSort, busy, locale, now, href, onOpen, menu, pick, editing, ref }: Props) {
   const caption = useId()
   const rows = records?.map((record) => ({ key: record.key, title: named(record, columns[0]) })) ?? []
   const whole = pick ? pageState(pick.selection, rows) : 'none'
@@ -143,15 +146,30 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                 {columns.map((column, index) => {
                   const cell = record.cells[column.name]
                   const drawn = <Cell column={column} cell={cell} locale={locale} now={now} />
+                  // A date told as time ago has its own button.
+                  const leads = index === 0 && href && !column.since ? href(record.key) : undefined
 
                   return (
                     <td
                       key={column.name}
+                      // A click beside an editable value doesn't open the record.
+                      data-menu={column.edits ? true : undefined}
                       className={`border-b border-line px-4 py-2.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${first}`}
                     >
-                      {/* A date told as time ago has its own button. */}
-                      {index === 0 && href && !column.since ? (
-                        <Link href={href(record.key)} className="block w-fit rounded-sm font-medium underline-offset-2 hover:underline">
+                      {column.edits ? (
+                        <EditCell
+                          editing={editing}
+                          column={column}
+                          recordKey={record.key}
+                          name={rows[at]?.title ?? record.key}
+                          cell={cell}
+                          locale={locale}
+                          now={now}
+                          end={index > 0 && index >= columns.length / 2}
+                          href={leads}
+                        />
+                      ) : leads !== undefined ? (
+                        <Link href={leads} className="block w-fit rounded-sm font-medium underline-offset-2 hover:underline">
                           {cell?.value ? drawn : record.key}
                         </Link>
                       ) : (

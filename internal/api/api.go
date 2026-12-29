@@ -97,6 +97,8 @@ type Column struct {
 	Sortable bool   `json:"sortable" required:"true"`
 	Since    bool   `json:"since" required:"true" description:"Show how long ago the date was."`
 	Hidden   bool   `json:"hidden" required:"true" description:"Left out until the reader turns it on."`
+	Edits    string `json:"edits" required:"true" description:"The form's field that changes it here, or empty."`
+	Blank    bool   `json:"blank" required:"true" description:"A toggle changed here also offers not set."`
 }
 
 type View struct {
@@ -223,6 +225,20 @@ type Inputs map[string]*string
 type Conflict struct {
 	Message string       `json:"message" required:"true"`
 	Current RecordDetail `json:"current" required:"true"`
+}
+
+// FieldEdit is one field's new value. Values and Was hold the field's inputs,
+// its own and its currency's: what to save, and what the person saw.
+type FieldEdit struct {
+	Field  string             `json:"field" required:"true"`
+	Values map[string]*string `json:"values" required:"true" nullable:"false" description:"By input name."`
+	Was    map[string]*string `json:"was" required:"true" nullable:"false" description:"The same inputs, as they were shown."`
+}
+
+// FieldConflict is the answer to an edit of a value changed since it was seen.
+type FieldConflict struct {
+	Message string               `json:"message" required:"true"`
+	Values  map[string]FormValue `json:"values" required:"true" nullable:"false" description:"What the field's inputs have now."`
 }
 
 type Options struct {
@@ -402,6 +418,7 @@ func Operations() []Operation {
 		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: ResourceRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records/{key}", ID: "record", Summary: "Read a record.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},
 		{Method: http.MethodPut, Path: "/resources/{resource}/records/{key}", ID: "update", Summary: "Save a record.", Request: KeyRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid}},
+		{Method: http.MethodPatch, Path: "/resources/{resource}/records/{key}", ID: "editField", Summary: "Change one field of a record.", Request: KeyRequest{}, Body: FieldEdit{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid}},
 		{Method: http.MethodDelete, Path: "/resources/{resource}/records/{key}", ID: "delete", Summary: "Delete a record.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/options/{field}", ID: "options", Summary: "Search the records a relationship may point at.", Request: OptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/actions/{action}/form", ID: "actionForm", Summary: "Describe what an action asks for.", Request: ActionRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},

@@ -54,7 +54,10 @@ func serveWrites(t *testing.T, resources []resource.Resource, with ...func(*lara
 	}
 	answered := func(value any, err error) *web.Response {
 		var stale *screens.Stale
+		var moved *screens.Moved
 		switch {
+		case errors.As(err, &moved):
+			return web.JSON(moved).WithStatus(moved.StatusCode())
 		case errors.As(err, &stale):
 			return web.JSON(stale.Current).WithStatus(stale.StatusCode())
 		case err != nil:
@@ -76,6 +79,18 @@ func serveWrites(t *testing.T, resources []resource.Resource, with ...func(*lara
 			route.JSON().Put("/w/{key}", signedIn(func(r *web.Request) *web.Response {
 				return answered(screen.Update(r, r.PathValue("key")))
 			})).Precognitive()
+			route.JSON().Patch("/w/{key}", signedIn(func(r *web.Request) *web.Response {
+				edit, err := r.JSON[struct {
+					Field  string             `json:"field"`
+					Values map[string]*string `json:"values"`
+					Was    map[string]*string `json:"was"`
+				}]()
+				if err != nil {
+					return web.Fail(err)
+				}
+
+				return answered(screen.Edit(r, r.PathValue("key"), screens.FieldEdit{Field: edit.Field, Values: edit.Values, Was: edit.Was}))
+			}))
 			route.JSON().Delete("/w/{key}", signedIn(func(r *web.Request) *web.Response {
 				return answered("", screen.Delete(r, r.PathValue("key")))
 			}))

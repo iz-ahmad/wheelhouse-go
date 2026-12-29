@@ -1,6 +1,6 @@
 import { CircleCheckIcon, InfoIcon, XIcon } from 'lucide-react'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useLocation } from 'wouter'
+import { Link, useLocation } from 'wouter'
 import { m } from '../messages'
 import { moved, useLast } from '../ui/motion'
 import { partMissing } from './onDemand'
@@ -13,9 +13,11 @@ interface Notice {
   at: string
   /** It asks the reader to do something, so it waits to be closed. */
   asks: boolean
+  /** Where to go about it. */
+  link?: { href: string; label: string }
 }
 
-type Say = (text: string | undefined, options?: { asks: boolean }) => void
+type Say = (text: string | undefined, options?: { asks: boolean; link?: Notice['link'] }) => void
 
 const Said = createContext<{ notice: Notice | undefined; lasts: number; close: () => void }>({ notice: undefined, lasts: 0, close: () => {} })
 const Saying = createContext<Say>(() => {})
@@ -32,7 +34,7 @@ export function Notices({ lasts, children }: { lasts: number; children: ReactNod
   // Called after moving to the page the notice belongs to.
   const say = useCallback<Say>((text, options) => {
     said.current += 1
-    setNotice(text === undefined ? undefined : { id: said.current, text, at: window.location.pathname, asks: options?.asks ?? false })
+    setNotice(text === undefined ? undefined : { id: said.current, text, at: window.location.pathname, asks: options?.asks ?? false, link: options?.link })
   }, [])
 
   useEffect(() => {
@@ -125,6 +127,11 @@ function Toast({ notice, leaving, lasts, close, onGone }: ToastProps) {
     >
       <Drawn aria-hidden="true" className={`size-4 shrink-0 ${notice.asks ? 'text-mark' : 'text-positive'}`} />
       <p className="min-w-0 grow wrap-anywhere">{notice.text}</p>
+      {notice.link && (
+        <Link href={notice.link.href} className="shrink-0 rounded-sm font-medium underline underline-offset-2">
+          {notice.link.label}
+        </Link>
+      )}
       <button
         type="button"
         aria-label={m('close')}

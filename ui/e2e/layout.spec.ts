@@ -76,6 +76,14 @@ const states: State[] = [
       await expect(page.getByRole('option', { name: 'See all in Products' })).toBeVisible()
     },
   },
+  {
+    name: 'open editor',
+    path: '/products?search=Jute+rug',
+    reach: async (page) => {
+      await page.getByRole('button', { name: /^Edit Stock for / }).click()
+      await expect(page.getByRole('textbox', { name: 'Stock for Jute rug' })).toBeFocused()
+    },
+  },
   { name: 'open drawer', path: '/products', widths: narrow, reach: (page) => button(page, 'Open menu').click() },
   { name: 'open user menu', path: '/products', reach: (page) => page.getByRole('button', { name: /Ada Admin|AA/ }).click() },
   { name: 'create', path: '/products/new' },

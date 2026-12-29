@@ -166,12 +166,13 @@ export function useSavePreferences() {
   })
 }
 
-export function useFormSchema(slug: string) {
+export function useFormSchema(slug: string, enabled = true) {
   const api = useApi()
 
   return useQuery({
     queryKey: ['form', slug],
     queryFn: ({ signal }) => api.get('/resources/{resource}/form', { params: { resource: slug }, signal }),
+    enabled,
   })
 }
 
@@ -240,6 +241,32 @@ export function useSave(slug: string, key: string) {
       if (error instanceof ApiError && error.status === 409) {
         queries.setQueryData(['record', slug, key], (error.body as components['schemas']['ApiConflict']).current)
       }
+    },
+  })
+}
+
+/** Reads again what a change made elsewhere may have changed. */
+export function useReread() {
+  const queries = useQueryClient()
+
+  return () => changed(queries)
+}
+
+/** One field of a record, saved where it is shown. */
+export function useEditRecord(slug: string, key: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (edit: components['schemas']['ApiFieldEdit']) =>
+      api.patch('/resources/{resource}/records/{key}', edit, { params: { resource: slug, key } }),
+    onSuccess: (record) => {
+      changed(queries)
+      queries.setQueryData(['record', slug, key], record)
+    },
+    // Saved or not, when no answer says: what is shown is read again.
+    onError: (error) => {
+      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) changed(queries)
     },
   })
 }
