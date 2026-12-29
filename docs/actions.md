@@ -150,7 +150,7 @@ A run goes in parts of at most 100 records, and a part starts no new record afte
 - **Stopped:** someone stopped it, a function returned an unexpected error, or the server refused a later part. The rest weren't changed.
 - **Lost:** a part got no answer, so up to 100 more records may have been done. The panel never sends a part again. It offers to reload the list.
 
-At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It isn't offered with `Meta.SkipTotal`, or while the search service is down.
+At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It works whatever `Meta.Total` says: without an exact total the panel counts first, no further than 10,000. It isn't offered while the search service is down.
 
 Deleting a selection is built in where the policy lets people delete. `Meta.NoBulkDelete` removes it.
 
