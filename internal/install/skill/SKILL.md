@@ -15,6 +15,7 @@ ls "$(go list -m -f '{{.Dir}}' github.com/iz-ahmad/wheelhouse-go)/docs"
 | --- | --- |
 | Lists, columns, filters, tabs, forms, fields, layouts, the trash, policies, brand and translation | `resources.md` |
 | Actions, on one record, on many and on none | `actions.md` |
+| Very large tables: counting, cursor pages and indexes | `large-tables.md` |
 | Who may open the panel, and signing in | `sign-in.md` |
 | `wheelhouse:make-user`, `wheelhouse:make-resource`, `wheelhouse:doctor` | `commands.md` |
 | What the installer changed, and doing it by hand | `installation.md` |
