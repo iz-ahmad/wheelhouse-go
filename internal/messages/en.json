@@ -69,6 +69,7 @@
   "exported": "Exported {what}.",
   "exportedAll": "Exported all matching {name}.",
   "exportHolds": "{what}, in the columns showing",
+  "exportPicked": "Pick at most {count} records to export them.",
   "exporting": "Exporting…",
   "fieldNotUsed": "This field isn’t used for this record.",
   "filters": "Filters",
