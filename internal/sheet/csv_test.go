@@ -78,3 +78,30 @@ func TestCSVTextIsNeverAFormula(t *testing.T) {
 		t.Errorf("headings and numbers: got %q", got)
 	}
 }
+
+// Where the list separator is a semicolon, as in much of Europe, a spreadsheet
+// starts a new cell at each one, inside a text too.
+func TestCSVTextIsNeverAFormulaAfterAnotherSeparator(t *testing.T) {
+	t.Parallel()
+
+	for given, want := range map[string]string{
+		"x;=1+1;":    "x;'=1+1;",
+		"+1;x":       "'+1;x",
+		"+1\n2":      "\"'+1\r\n2\"",
+		"x;@a":       "x;'@a",
+		"x\t+a":      "x\t'+a",
+		"x\n=1+1":    "\"x\r\n'=1+1\"",
+		"x\r=1+1":    "\"x\r\n'=1+1\"",
+		"x;\"=1+1":   "\"x;'\"\"=1+1\"",
+		"x;;-a":      "x;;'-a",
+		"=a;=b":      "'=a;'=b",
+		"a;-5;+1.5":  "a;-5;+1.5",
+		"a; b;c=d":   "a; b;c=d",
+		"one\n\ntwo": "\"one\r\n\r\ntwo\"",
+	} {
+		got := string(written(t, sheet.CSV, []string{"A"}, []sheet.Value{text(given)}))
+		if got != "A\r\n"+want+"\r\n" {
+			t.Errorf("%q: got %q, want the cell %q", given, got, want)
+		}
+	}
+}
