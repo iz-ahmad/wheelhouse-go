@@ -50,6 +50,8 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	cfg := Config[U]{
 		Path:  env.String("WHEELHOUSE_PATH", defaultPath),
 		Brand: Brand{Name: env.String("WHEELHOUSE_BRAND", appName)},
+		// Set before the application's functions run, so that one can turn it off.
+		Actions: Actions{Queue: true},
 	}
 	for _, change := range p.configure {
 		change(&cfg)
