@@ -49,14 +49,14 @@ Lists too long to write while someone waits:
 - **A queued job that keeps what was asked**, and reads it again as the person who asked.
 
 - With `Config.Exports.Queue`, a job keeps the tab, search, filters, sort and columns, and reads the list when it runs, as its owner, asking their rights again. It fails if a filter or the tab can no longer be applied. A selection picked by hand is never queued.
-- The file is on a private disk, under a random name, and only the panel gives it out, to its owner.
+- The file is on a private disk, in a directory of its own with a random name, and only the panel gives it out, to its owner. Removing the export removes the directory, with anything a stopped worker left there.
 - A job gets one attempt. An export a stopped worker left unfinished is marked as failed when its owner next looks.
 
 ## Consequences
 
 - The keys of an export are held in memory: about 60 MB for a million.
 - A queued file holds what matches when the job runs, not when it was asked for.
-- A `Scope` can't read the request in a job, so one that depends on it has to match nothing without it.
+- A `Scope` can't read the request in a job. The export keeps a digest of the query the `Scope` and tab made, without its times, and the job refuses one that differs.
 - The user is read from the model's table, since a package can't reach the application's `auth.Users` provider.
 - A search exports in the list's default order. Best match is known for 1,000 records only.
 - The page holds the whole file before the browser saves it.
