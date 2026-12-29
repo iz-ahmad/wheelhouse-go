@@ -6,14 +6,15 @@ import type { Format } from './useExport'
 
 interface Props {
   busy: boolean
-  /** What will be in the file. */
+  /** What will be in the file, or why there can't be one. */
   holds: string
-  onPick: (format: Format) => void
+  /** None offers no file. */
+  onPick: ((format: Format) => void) | undefined
 }
 
 /** The Export button and its choice of formats. */
 export function ExportMenu({ busy, holds, onPick }: Props) {
-  const pick = (format: Format) => (busy ? undefined : () => onPick(format))
+  const pick = (format: Format) => (busy || !onPick ? undefined : () => onPick(format))
 
   return (
     <LazyMenu
