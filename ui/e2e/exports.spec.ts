@@ -161,6 +161,16 @@ test('one that runs shows how far it is, and can be stopped', async ({ page, que
   await expect(main(page)).toContainText('No exports yet')
 })
 
+test('two formats of one list are told apart by name', async ({ page, queued }) => {
+  await holding(page, an({ id: 2, state: 'ready', format: 'xlsx', size: 10 }), an({ state: 'ready', size: 10 }))
+  await open(page, queued.url, '/exports')
+
+  for (const format of ['CSV', 'Excel']) {
+    await expect(page.getByRole('link', { name: new RegExp(`^Download Products, ${format}`) })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: new RegExp(`^Remove Products, ${format}`) })).toHaveCount(1)
+  }
+})
+
 test('a failed one says why and can be removed', async ({ page, queued }) => {
   const problem = 'The export couldn’t be made. Try again.'
   await holding(
