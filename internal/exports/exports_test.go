@@ -3,6 +3,9 @@ package exports_test
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -14,6 +17,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
 	"go.laravel.com/laraveltest"
@@ -215,7 +219,7 @@ func (sh shop) file(t *testing.T, path string) string {
 	return string(content)
 }
 
-var path = regexp.MustCompile(`^wheelhouse/exports/[0-9a-f]{32}\.csv$`)
+var path = regexp.MustCompile(`^wheelhouse/exports/[0-9a-f]{32}/list\.csv$`)
 
 func TestAQueuedExportWritesItsFile(t *testing.T) {
 	t.Parallel()
@@ -390,8 +394,18 @@ func TestRemovingARunningExportStopsIt(t *testing.T) {
 	sh := start(t)
 	queued := queuetest.New(sh.client)
 	e := sh.ask(t, sh.as(0), 0)
+	at, err := storage.From(sh.client.Context()).Path(sh.client.Context(), e.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	remove := func(context.Context) {
 		sh.s.shown.Store(nil)
+		// Once the disk has the file open, as it has for most of a long export.
+		for started := time.Now(); time.Since(started) < 5*time.Second; time.Sleep(time.Millisecond) {
+			if writing, _ := os.ReadDir(filepath.Dir(at)); len(writing) > 0 {
+				break
+			}
+		}
 		if err := sh.runner.Remove(sh.client.Context(), sh.users[0].AuthIdentifier(), e.ID); err != nil {
 			t.Error(err)
 		}
@@ -448,6 +462,57 @@ func TestExportsArePersonal(t *testing.T) {
 	sh.client.Disk("local").AssertMissing(mine.Path)
 	if _, err := saved.AnyExport(ctx, mine.ID); !db.IsNotFound(err) {
 		t.Errorf("the row: %v", err)
+	}
+}
+
+// A worker killed while it writes leaves the file it was writing, under a name
+// only the disk knows.
+func TestNothingAWorkerLeftOutlivesItsExport(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]func(t *testing.T, sh shop, e saved.Export, job exports.Run){
+		"removed by its owner": func(t *testing.T, sh shop, e saved.Export, _ exports.Run) {
+			if err := sh.runner.Remove(sh.client.Context(), sh.users[0].AuthIdentifier(), e.ID); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"failed by the queue": func(t *testing.T, sh shop, _ saved.Export, job exports.Run) {
+			if err := job.Failed(sh.client.Context(), errors.New("the worker stopped")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"expired": func(_ *testing.T, sh shop, _ saved.Export, _ exports.Run) {
+			sh.client.TravelTo(date.Now(sh.client.Context()).Add(25 * time.Hour))
+			sh.client.Attempt(exports.Clear{}).AssertSucceeded()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			sh := start(t)
+			ctx := sh.client.Context()
+			queued := queuetest.New(sh.client)
+			other := sh.ask(t, sh.as(1), 1)
+			sh.client.Attempt(queued.Pushed[exports.Run]()[0].Job).AssertSucceeded()
+			e := sh.ask(t, sh.as(0), 0)
+			at, err := storage.From(ctx).Path(ctx, e.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			left := filepath.Join(filepath.Dir(at), ".laravel-storage-123")
+			if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(left, []byte("chair"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+
+			end(t, sh, e, queued.Pushed[exports.Run]()[1].Job)
+
+			if _, err := os.Stat(left); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the part of the file: %v", err)
+			}
+			if name != "expired" {
+				sh.client.Disk("local").AssertExists(other.Path)
+			}
+		})
 	}
 }
 
