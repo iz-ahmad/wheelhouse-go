@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { inflateRawSync } from 'node:zlib'
 import type { Download, Page } from '@playwright/test'
@@ -171,35 +171,53 @@ test('the button says an export is running, and keeps the focus', async ({ page 
   await expect(exportButton(page)).toBeFocused()
 })
 
-test('an export cut short is reported and saves nothing', async ({ page, problems }) => {
-  problems.allowConsole(/ERR_|Failed to load|NetworkError|cancelled|access control/i)
-  // Sends the start of a file and drops the connection.
-  const cutting = createServer((request, response) => {
-    response.writeHead(200, {
-      'Content-Type': 'text/csv',
-      'Content-Disposition': 'attachment; filename="products.csv"',
-      'Content-Length': '1000',
-      'Access-Control-Allow-Origin': process.env.E2E_OPEN_URL as string,
-      'Access-Control-Allow-Credentials': 'true',
-      'Access-Control-Expose-Headers': 'Content-Disposition',
+// The sample app, except that an export's connection drops half way through.
+async function cuttingExports(): Promise<{ url: string; stop: () => void }> {
+  const proxy = createServer((asked, answer) => {
+    if (exports.test(asked.url ?? '')) {
+      answer.writeHead(200, {
+        'Content-Type': 'text/csv',
+        'Content-Disposition': 'attachment; filename="products.csv"',
+        'Content-Length': '1000',
+      })
+      answer.write('Name\r\nhalf', () => answer.socket?.destroy())
+
+      return
+    }
+    const onward = request(`${process.env.E2E_OPEN_URL}${asked.url}`, { method: asked.method, headers: asked.headers }, (got) => {
+      answer.writeHead(got.statusCode ?? 502, got.headers)
+      got.pipe(answer)
     })
-    response.write('Name\r\nhalf', () => response.socket?.destroy())
+    asked.pipe(onward)
   })
-  await new Promise<void>((resolve) => cutting.listen(0, '127.0.0.1', resolve))
-  const port = (cutting.address() as AddressInfo).port
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+
+  return {
+    url: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+    stop: () => {
+      proxy.closeAllConnections()
+      proxy.close()
+    },
+  }
+}
+
+test('an export cut short is reported and saves nothing', async ({ page, problems }) => {
+  problems.allowConsole(/ERR_|Failed to load|NetworkError|network connection was lost|cancelled/i)
+  const cutting = await cuttingExports()
   let saved = 0
   page.on('download', () => saved++)
-  await open(page, '/products')
-  await page.route(exports, (route) => route.continue({ url: `http://127.0.0.1:${port}/` }))
+  await open(page, '/products', cutting.url)
 
   await exportButton(page).click()
   await choice(page, 'CSV').click()
 
   await expect(notice(page, 'The export was cut short. Try again.')).toBeVisible()
   await shot(page, 'export', 'cut')
-  await expect(exportButton(page)).toBeEnabled()
+  await expect(exportButton(page)).toHaveAttribute('aria-disabled', 'false')
   expect(saved).toBe(0)
-  cutting.close()
+  // A script still being fetched ahead would be logged as refused.
+  await page.close()
+  cutting.stop()
 })
 
 test('without the ability there is no button', async ({ page }) => {
