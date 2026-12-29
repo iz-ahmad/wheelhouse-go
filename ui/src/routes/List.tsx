@@ -30,6 +30,7 @@ import { m } from '../messages'
 import { useHeading } from '../shell/context'
 import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
+import { useShortcut } from '../shell/shortcuts'
 import { Button, buttonClass } from '../ui/Button'
 import { State } from '../ui/State'
 import { NotFound } from './NotFound'
@@ -60,6 +61,7 @@ export default function List({ slug, items, locale }: Props) {
   const resource = useResource(slug)
   const records = useRecords(slug, state, resource.data?.filters)
   const search = useRef<HTMLInputElement>(null)
+  const newLink = useRef<HTMLAnchorElement>(null)
   const table = useRef<HTMLElement>(null)
   const filtersButton = useRef<HTMLButtonElement>(null)
   // The address the open filter panel last wrote.
@@ -176,6 +178,14 @@ export default function List({ slug, items, locale }: Props) {
     if (request !== undefined && loaded) asked(request)
   }, [request, loaded])
 
+  const tab = (tabs.find((one) => one.name === state.tab) ?? tabs[0])?.name ?? ''
+  // The panel's own tab: only a resource with a trash has it under this name.
+  const inTrash = (resource.data?.trash ?? false) && tab === 'trash'
+  const creatable = status !== 403 && status !== 404 && !inTrash && resource.data?.can_create === true
+  // Both press what the page shows, as a click would.
+  const newKey = useShortcut('n', () => newLink.current?.click(), creatable)
+  const searchKey = useShortcut('/', () => search.current?.focus(), resource.data?.searchable === true)
+
   if (status === 404) {
     return <NotFound />
   }
@@ -222,9 +232,6 @@ export default function List({ slug, items, locale }: Props) {
       ? [{ name: of.name, label: of.label, text: chipText(of, applied, values, locale, new Date(page?.readAt ?? 0)) }]
       : []
   })
-  const tab = (tabs.find((one) => one.name === state.tab) ?? tabs[0])?.name ?? ''
-  // The panel's own tab: only a resource with a trash has it under this name.
-  const inTrash = (resource.data?.trash ?? false) && tab === 'trash'
   const narrowing = inTrash ? undefined : tabs.find((one) => one.name === page?.tab && one.name !== 'all')
   const none = page !== undefined && page.data.length === 0 && !records.isPlaceholderData
   const waiting = page === undefined || (page.data.length === 0 && records.isPlaceholderData)
@@ -265,8 +272,8 @@ export default function List({ slug, items, locale }: Props) {
     void (resource.isError ? resource.refetch() : records.refetch())
   }
 
-  const create = !inTrash && resource.data?.can_create && (
-    <Link href={`/${slug}/new`} className={buttonClass('primary')}>
+  const create = creatable && resource.data && (
+    <Link ref={newLink} href={`/${slug}/new`} aria-keyshortcuts={newKey} className={buttonClass('primary')}>
       <PlusIcon aria-hidden="true" className="size-4" />
       {m('newOne', { name: inSentence(resource.data.singular, locale) })}
     </Link>
@@ -434,7 +441,7 @@ export default function List({ slug, items, locale }: Props) {
         {resource.data && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
             {resource.data.searchable && (
-              <SearchBox ref={search} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
+              <SearchBox ref={search} shortcut={searchKey} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
             )}
             {offered.length > 0 && (
               <Filters
