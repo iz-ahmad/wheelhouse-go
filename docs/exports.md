@@ -40,13 +40,13 @@ A list of products is saved as `products-2026-12-29.xlsx` or `.csv`.
 | A column with `Display` | Its text |
 | Long text | All of it. An Excel cell ends at 32,767 characters |
 
-In an Excel file numbers, dates and true or false are typed, so they can be summed and sorted. A number of more than 15 digits, and a date before March 1900, is text: Excel would round or misread it.
+In an Excel file numbers, dates and true or false are typed, so they can be summed and sorted. A whole or decimal number of more than 15 digits, and a date before March 1900, is text: Excel would round or misread it. A floating point number is written to 15 digits.
 
-A CSV file is UTF-8, with commas and CRLF line ends. Text that a spreadsheet would read as a formula, starting with `=`, `+`, `-`, `@`, a tab or a line break, gets an apostrophe in front, unless it is a plain number. An Excel file marks such text as text and leaves it as it is.
+A CSV file is UTF-8, with commas and CRLF line ends. Text that a spreadsheet would read as a formula, starting with `=`, `+`, `-`, `@`, a tab or a line break, gets an apostrophe in front, unless it is a plain number. A spreadsheet that separates at semicolons, as in much of Europe, also starts a cell inside a text, so one is added after a semicolon, a tab or a line break too: a list written as `- item` lines shows them. An Excel file marks such text as text and leaves it as it is.
 
 ## Limits
 
-A file is written while the person waits, with up to 10,000 records. A list that matches more is refused with a message to narrow it. Raise or lower the limit, up to 100,000:
+A file is written while the person waits, to a temporary file that is sent once it is whole and then removed. It holds up to 10,000 records. A list that matches more is refused with a message to narrow it. Raise or lower the limit, up to 100,000:
 
 ```go
 wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
