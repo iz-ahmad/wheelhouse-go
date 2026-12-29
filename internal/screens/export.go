@@ -90,6 +90,27 @@ func (s *Screen) Exported(ctx context.Context, e Export, most int) (keys []any, 
 	return keys[:min(len(keys), most)], len(keys) > most, nil
 }
 
+// Narrowing is what narrows the list for the user in ctx: the tab shown and
+// each filter value that applies, in a fixed order.
+func (s *Screen) Narrowing(ctx context.Context, req Request) ([]string, error) {
+	_, shown, applied, err := s.matches(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range applied {
+		for _, c := range f.Choices {
+			out = append(out, f.Name+":"+c.Value)
+		}
+	}
+	slices.Sort(out)
+	if s.inTrash(req.Tab) {
+		return append(out, "trash"), nil
+	}
+
+	return append(out, "tab:"+shown.Name()), nil
+}
+
 // chosenKeys are a selection's keys that could be keys at all.
 func (s *Screen) chosenKeys(ctx context.Context, sent []string) ([]any, error) {
 	if len(sent) > MostSelected {
