@@ -381,15 +381,18 @@ func (s *Screen) Offered(ctx context.Context) ([]Filter, error) {
 	return out, nil
 }
 
-// FilterOptions are the records a filter's picker offers, and whether there are
-// more.
+// FilterOptions are the records a filter's picker offers, or those of a field
+// of the advanced filter, and whether there are more.
 func (s *Screen) FilterOptions(ctx context.Context, name, search string) ([]Option, bool, error) {
-	at := slices.IndexFunc(s.Filters, func(f Filter) bool { return f.Name == name && f.Relation != nil })
-	if at < 0 {
-		return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
+	picks := func(f Filter) bool { return f.Name == name && f.Relation != nil }
+	if at := slices.IndexFunc(s.Filters, picks); at >= 0 {
+		return offer(ctx, s.Filters[at].Related, s.Filters[at].Relation, search)
+	}
+	if at := slices.IndexFunc(s.Conditions, func(c Condition) bool { return picks(c.Filter) }); at >= 0 {
+		return offer(ctx, s.Conditions[at].Related, s.Conditions[at].Relation, search)
 	}
 
-	return offer(ctx, s.Filters[at].Related, s.Filters[at].Relation, search)
+	return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
 }
 
 // narrow reads a request's filters, each "name:value". What the list has no use
