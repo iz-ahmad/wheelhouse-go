@@ -115,6 +115,18 @@ func (r *Runner) run(ctx context.Context, id int64) error {
 		return r.end(ctx, e, lang.Get(ctx, "More than :count records match. Narrow the list and export again.", "count", number.Format(sheet.MostRows)))
 	}
 
+	// So would a Scope or tab that reads what only the request carried. Asked
+	// after the keys are read, so that a query that fails is reported as one.
+	shape, err := s.Shape(ctx, export.Request)
+	if err != nil {
+		return err
+	}
+	if shape != what.Shape {
+		laravel.Report(ctx, fmt.Errorf("wheelhouse: export %d of %s refused: the job's query differs from the request's, so the policy's Scope or the tab reads a value a job doesn't have, or one that changes: see docs/exports.md", e.ID, e.Resource))
+
+		return r.end(ctx, e, lang.Get(ctx, "This list can't be prepared in the background. Narrow it and export again."))
+	}
+
 	e.State, e.Total = saved.Running, len(keys)
 	if err := saved.UpdateExport(ctx, e); err != nil {
 		return gone(err)
