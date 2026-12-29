@@ -93,8 +93,16 @@ func seen(t *testing.T, ctx context.Context, source records.Source, scope, narro
 	}
 
 	for what, count := range map[string]func() (int, error){
-		"count":    func() (int, error) { return source.Count(ctx, scope, narrow) },
-		"matching": func() (int, error) { return source.Matching(ctx, q) },
+		"count": func() (int, error) {
+			got, err := source.Count(ctx, records.Query{Scope: scope, Narrow: narrow})
+
+			return got.N, err
+		},
+		"matching": func() (int, error) {
+			got, err := source.Matching(ctx, q)
+
+			return got.N, err
+		},
 		"totals": func() (int, error) {
 			sums, err := source.Totals(ctx, q, []records.Measure{{Column: "rank", Of: []string{"count"}}}, 11)
 
@@ -197,7 +205,7 @@ func TestASourceWithoutATrashHasNothingToPutInOne(t *testing.T) {
 	ctx, ids := noted(t)
 	all := records.Of[testapp.Note]()
 
-	if _, err := all.Trash().Count(ctx, records.Everything, nil); err == nil {
+	if _, err := all.Trash().Count(ctx, records.Query{Scope: records.Everything}); err == nil {
 		t.Error("its trash was read")
 	}
 	record, err := all.Find(ctx, records.Everything, strconv.FormatInt(ids["kept"], 10), false)
@@ -287,8 +295,8 @@ func TestASQLNullTimeGoesToTheTrashAndBack(t *testing.T) {
 		if err := kept.SetDeleted(ctx, record, step.at); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := kept.Count(ctx, records.Everything, nil); err != nil || got != step.want {
-			t.Errorf("got %d, %v, want %d left", got, err, step.want)
+		if got, err := kept.Count(ctx, records.Query{Scope: records.Everything}); err != nil || got.N != step.want {
+			t.Errorf("got %v, %v, want %v left", got, err, step.want)
 		}
 	}
 }
@@ -336,8 +344,8 @@ func TestAnEngineCantBringATrashedRecordBack(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(page.Records) != 1 || page.Records[0].(*tagged).Title != "lamp one" || n != 1 {
-			t.Errorf("ranked %t: got %d records and %d matching", ranked, len(page.Records), n)
+		if len(page.Records) != 1 || page.Records[0].(*tagged).Title != "lamp one" || n.N != 1 {
+			t.Errorf("ranked %t: got %d records and %d matching", ranked, len(page.Records), n.N)
 		}
 	}
 	if len(s.engine.asked) == 0 {

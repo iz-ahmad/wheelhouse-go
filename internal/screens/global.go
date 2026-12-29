@@ -38,7 +38,7 @@ func (s *Screen) Find(ctx context.Context, search string) ([]Hit, bool, error) {
 	query := records.Query{
 		Scope: s.Visible(ctx), Columns: []string{name.Name}, Search: search,
 		Sort: sort, Key: s.Model.Key.Name, Desc: desc, Engine: s.Engine, ByRank: true, SearchIn: s.SearchIn(),
-		Page: pagination.Page{Number: 1, Size: mostHits}, SkipTotal: true,
+		Page: pagination.Page{Number: 1, Size: mostHits}, Total: records.None,
 	}
 	for i, c := range s.Columns {
 		if c.Relation != nil {

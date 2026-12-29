@@ -161,7 +161,7 @@ func found[T any](t *testing.T, ctx context.Context, q records.Query) read {
 	}
 	out := read{total: -1, more: page.More, ranked: page.Ranked, fallback: page.Fallback}
 	if page.Total != nil {
-		out.total = *page.Total
+		out.total = page.Total.N
 	}
 	for _, record := range page.Records {
 		out.names = append(out.names, reflect.ValueOf(record).Elem().FieldByName("Name").String())
@@ -253,7 +253,10 @@ func TestTheBestMatchComesFirst(t *testing.T) {
 	s.engine.keys = []string{k[2], k[4], k[0], k[3], k[1]}
 	page := func(number int, ranked, skip bool) read {
 		return found[shelf](t, s.Context(), asking(func(q *records.Query) {
-			q.ByRank, q.SkipTotal, q.Page = ranked, skip, pagination.Page{Number: number, Size: 2}
+			q.ByRank, q.Page = ranked, pagination.Page{Number: number, Size: 2}
+			if skip {
+				q.Total = records.None
+			}
 		}))
 	}
 

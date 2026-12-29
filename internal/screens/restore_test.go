@@ -373,7 +373,7 @@ func TestTheTrashTabHoldsWhatIsInIt(t *testing.T) {
 	s := build(t, notes{}, folders{})[0]
 
 	got := list(t, a, s, screens.Request{Tab: "trash"})
-	if !slices.Equal(rowKeys(got), []string{ids.binned}) || got.Total == nil || *got.Total != 1 {
+	if !slices.Equal(rowKeys(got), []string{ids.binned}) || got.Total == nil || got.Total.N != 1 {
 		t.Errorf("list: got %q of %v", rowKeys(got), got.Total)
 	}
 	totals, _, err := s.Totals(a.ctx, screens.Request{Tab: "trash"})

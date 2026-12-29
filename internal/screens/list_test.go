@@ -101,7 +101,7 @@ func TestSearchIsLiteralAndIgnoresCase(t *testing.T) {
 
 	for search, want := range map[string]int{"50%": 1, "_": 0, "ALPHA": 1, "  alpha  ": 1, "": 3, "   ": 3} {
 		got := list(t, a, s, screens.Request{Search: search})
-		if len(got.Rows) != want || got.Total == nil || *got.Total != want {
+		if len(got.Rows) != want || got.Total == nil || got.Total.N != want {
 			t.Errorf("%q: got %d rows, total %v, want %d", search, len(got.Rows), got.Total, want)
 		}
 	}
@@ -209,7 +209,7 @@ func TestSearchStaysInsideTheScope(t *testing.T) {
 
 	got := list(t, a, screen(t, ownCategories{}), screens.Request{Search: "tools"})
 
-	if len(got.Rows) != 1 || got.Total == nil || *got.Total != 1 {
+	if len(got.Rows) != 1 || got.Total == nil || got.Total.N != 1 {
 		t.Errorf("got %d rows, total %v", len(got.Rows), got.Total)
 	}
 }
@@ -289,9 +289,9 @@ func TestAnUnknownSortUsesTheDefault(t *testing.T) {
 
 type uncounted struct{ resource.Base[testapp.Product] }
 
-func (uncounted) Meta() resource.Meta { return resource.Meta{SkipTotal: true} }
+func (uncounted) Meta() resource.Meta { return resource.Meta{Total: resource.NoTotal} }
 
-func TestSkipTotalCountsNothing(t *testing.T) {
+func TestNoTotalCountsNothing(t *testing.T) {
 	t.Parallel()
 
 	a := start(t)
@@ -317,7 +317,7 @@ func TestAPagePastTheEndIsEmpty(t *testing.T) {
 
 	got := list(t, a, s, screens.Request{Page: pagination.Page{Number: 1 << 40, Size: 25}})
 
-	if got.Rows == nil || len(got.Rows) != 0 || got.More || got.Total == nil || *got.Total != 1 {
+	if got.Rows == nil || len(got.Rows) != 0 || got.More || got.Total == nil || got.Total.N != 1 {
 		t.Errorf("got %+v", got)
 	}
 }

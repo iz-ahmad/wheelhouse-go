@@ -23,7 +23,7 @@ import (
 // What one request and one run may cost.
 const (
 	mostSelected = 100
-	mostMatching = 10_000
+	mostMatching = records.MostCounted
 	// No record is started past this, so that no proxy cuts the request off.
 	partTime = 5 * time.Second
 )
@@ -202,10 +202,8 @@ func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]strin
 	// those run nowhere else.
 	case s.inTrash(m.Tab) != trashed:
 		return nil, false, reload(ctx)
-	case s.SkipTotal:
-		return nil, false, &Refused{Message: lang.Get(ctx, "This list isn't counted, so it can't be selected all at once. Select records one by one.")}
 	case m.Count > mostMatching:
-		return nil, false, &Refused{Message: lang.Get(ctx, "Narrow the list first: at most 10,000 records at once.")}
+		return nil, false, narrowFirst(ctx)
 	case m.Count < 1, !s.hasTab(m.Tab):
 		return nil, false, reload(ctx)
 	}
@@ -234,8 +232,11 @@ func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]strin
 		if err != nil {
 			return nil, false, searchDown(ctx, err)
 		}
-		if count != m.Count {
-			return nil, false, &Recounted{Count: count}
+		switch {
+		case count.More:
+			return nil, false, narrowFirst(ctx)
+		case count.N != m.Count:
+			return nil, false, &Recounted{Count: count.N}
 		}
 	}
 	left := max(0, min(m.Left, m.Count))
@@ -253,6 +254,10 @@ func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]strin
 	}
 
 	return keys, len(keys) == limit && left > limit, nil
+}
+
+func narrowFirst(ctx context.Context) error {
+	return &Refused{Message: lang.Get(ctx, "Narrow the list first: at most 10,000 records at once.")}
 }
 
 func searchDown(ctx context.Context, err error) error {

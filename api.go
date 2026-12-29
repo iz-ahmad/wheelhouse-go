@@ -15,8 +15,10 @@ import (
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 const (
@@ -64,16 +66,16 @@ func (p *Panel[U]) counts(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	counts := map[string]int{}
+	counts := map[string]api.Counted{}
 	for _, s := range shown {
-		if !s.Count {
+		if !s.Count || s.Total == resource.NoTotal {
 			continue
 		}
-		count, err := s.Source.Count(r, s.Visible(r), nil)
+		count, err := s.Source.Count(r, records.Query{Scope: s.Visible(r), Total: records.Counting(s.Total)})
 		if err != nil {
 			return web.Fail(err)
 		}
-		counts[s.Slug] = count
+		counts[s.Slug] = apiCounted(count)
 	}
 
 	return web.JSON(api.Counts{Counts: counts})
@@ -149,8 +151,11 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 
 	out := api.Records{
-		Data: []api.Record{}, Page: page, PerPage: perPage, Total: list.Total, HasMore: list.More, Sort: list.Sort,
+		Data: []api.Record{}, Page: page, PerPage: perPage, HasMore: list.More, Sort: list.Sort,
 		Tab: list.Tab, Filters: []api.AppliedFilter{}, SearchFallback: list.Fallback,
+	}
+	if list.Total != nil {
+		out.Total, out.TotalCapped = &list.Total.N, list.Total.More
 	}
 	for _, f := range list.Filters {
 		out.Filters = append(out.Filters, api.AppliedFilter{Name: f.Name, Choices: chosen(r, f.Choices)})
@@ -162,23 +167,54 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	return web.JSON(out)
 }
 
+func apiCounted(c records.Counted) api.Counted {
+	return api.Counted{Count: c.N, More: c.More}
+}
+
+// narrowing is the tab, search and filters a request asks about.
+func narrowing(r *web.Request) (screens.Request, *web.Response) {
+	search, invalid := searched(r)
+	if invalid != nil {
+		return screens.Request{}, invalid
+	}
+	query := r.URL.Query()
+	filters := query["filter"]
+	if len(filters) > screens.MostFilterValues {
+		return screens.Request{}, web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
+	}
+
+	return screens.Request{Search: search, Tab: query.Get("tab"), Filters: filters}, nil
+}
+
+func (p *Panel[U]) matching(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+	request, invalid := narrowing(r)
+	if invalid != nil {
+		return invalid
+	}
+
+	counted, err := s.Matching(r, request)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(apiCounted(counted))
+}
+
 func (p *Panel[U]) totals(r *web.Request) *web.Response {
 	s, refused := p.screen(r)
 	if refused != nil {
 		return refused
 	}
-
-	query := r.URL.Query()
-	search, invalid := searched(r)
+	request, invalid := narrowing(r)
 	if invalid != nil {
 		return invalid
 	}
-	filters := query["filter"]
-	if len(filters) > screens.MostFilterValues {
-		return web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
-	}
 
-	totals, fallback, err := s.Totals(r, screens.Request{Search: search, Tab: query.Get("tab"), Filters: filters})
+	totals, fallback, err := s.Totals(r, request)
 	if err != nil {
 		return web.Fail(err)
 	}

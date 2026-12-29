@@ -26,8 +26,9 @@ import (
 // startup.
 type Screen struct {
 	Slug, Label, Icon, Group string
-	Count, SkipTotal         bool
-	NoBulkDelete             bool
+	Count, NoBulkDelete      bool
+	// Total says how the records are counted.
+	Total resource.Total
 	// Trash says deleting moves a record to the trash. Source leaves out what
 	// is there.
 	Trash bool

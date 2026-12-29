@@ -111,8 +111,9 @@ func ranked[T any](ctx context.Context, b *model.Builder[T], q Query, key meta.C
 	from := min(q.Page.Offset(), total)
 	to := min(from+max(q.Page.Size, 1), total)
 	page := Page{Ranked: true, More: to < total}
-	if !q.SkipTotal {
-		page.Total = &total
+	// The engine named them all, so counting them costs nothing.
+	if q.Total != None {
+		page.Total = &Counted{N: total}
 	}
 	if from == to {
 		return page, nil

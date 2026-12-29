@@ -34,7 +34,7 @@ func listed(t *testing.T, ctx context.Context, q records.Query) ([]string, int) 
 		names = append(names, record.(*testapp.Category).Name)
 	}
 
-	return names, *page.Total
+	return names, page.Total.N
 }
 
 func TestATabStaysInsideTheScope(t *testing.T) {
@@ -63,9 +63,9 @@ func TestATabStaysInsideTheScope(t *testing.T) {
 		if tt.want != nil && !slices.Equal(names, tt.want) {
 			t.Errorf("%s: got %v, want %v", name, names, tt.want)
 		}
-		count, err := records.Of[testapp.Category]().Count(ctx, team, narrow(tt.change))
-		if err != nil || count != total || count > 3 {
-			t.Errorf("%s: counted %d, listed %d, %v", name, count, total, err)
+		count, err := records.Of[testapp.Category]().Count(ctx, records.Query{Scope: team, Narrow: narrow(tt.change)})
+		if err != nil || count.N != total || count.N > 3 {
+			t.Errorf("%s: counted %v, listed %v, %v", name, count, total, err)
 		}
 	}
 }
@@ -193,9 +193,9 @@ func TestATabWithAUnionStaysInsideTheScope(t *testing.T) {
 	if !slices.Equal(names, []string{"0"}) || total != 1 {
 		t.Errorf("got %v of %d", names, total)
 	}
-	count, err := records.Of[testapp.Category]().Count(ctx, team, tab)
-	if err != nil || count != 1 {
-		t.Errorf("counted %d, %v", count, err)
+	count, err := records.Of[testapp.Category]().Count(ctx, records.Query{Scope: team, Narrow: tab})
+	if err != nil || count.N != 1 {
+		t.Errorf("counted %v, %v", count, err)
 	}
 }
 
@@ -206,7 +206,7 @@ func TestATabThatReturnsNilIsAnError(t *testing.T) {
 	nothing := func(any) any { return nil }
 	want := "tab for testapp.Category: its query returned nil: return the query it was given"
 
-	_, err := records.Of[testapp.Category]().Count(ctx, records.Everything, nothing)
+	_, err := records.Of[testapp.Category]().Count(ctx, records.Query{Scope: records.Everything, Narrow: nothing})
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("count: %v", err)
 	}

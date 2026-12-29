@@ -55,8 +55,23 @@ func (s source[T]) Totals(ctx context.Context, q Query, measures []Measure, unit
 	if b, err = s.once(ctx, b, described.Key.Name); err != nil {
 		return Sums{}, err
 	}
+	read := func() (Sums, error) { return s.totalled(ctx, b, described, measures, units) }
+	var out Sums
+	if q.Total == Cached {
+		out, err = remembered(ctx, b, described.Table, fmt.Sprintf("totals %q %d", measures, units), read)
+	} else {
+		out, err = read()
+	}
+	if err != nil {
+		return Sums{}, err
+	}
+	out.Fallback = fallback
 
-	out := Sums{Plain: map[string]Summed{}, Grouped: map[string][]Summed{}, Fallback: fallback}
+	return out, nil
+}
+
+func (s source[T]) totalled(ctx context.Context, b *model.Builder[T], described *meta.Model, measures []Measure, units int) (Sums, error) {
+	out := Sums{Plain: map[string]Summed{}, Grouped: map[string][]Summed{}}
 	var plain []Measure
 	for _, m := range measures {
 		if m.Unit == "" {

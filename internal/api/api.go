@@ -43,7 +43,7 @@ type Preferences struct {
 }
 
 type Counts struct {
-	Counts map[string]int `json:"counts" required:"true" nullable:"false" description:"Records per resource."`
+	Counts map[string]Counted `json:"counts" required:"true" nullable:"false" description:"Records per resource."`
 }
 
 type Resource struct {
@@ -87,7 +87,7 @@ type Tab struct {
 }
 
 type TabCounts struct {
-	Counts map[string]int `json:"counts" required:"true" nullable:"false" description:"Records per tab, within what the user may see."`
+	Counts map[string]Counted `json:"counts" required:"true" nullable:"false" description:"Records per tab, within what the user may see."`
 }
 
 type AppliedFilter struct {
@@ -135,14 +135,16 @@ type ViewRequest struct {
 }
 
 type Records struct {
-	Data    []Record        `json:"data" required:"true" nullable:"false"`
-	Page    int             `json:"page" required:"true"`
-	PerPage int             `json:"per_page" required:"true"`
-	Total   *int            `json:"total" required:"true" description:"Null when the resource doesn't count."`
-	HasMore bool            `json:"has_more" required:"true"`
-	Sort    string          `json:"sort" required:"true" description:"The order used, or empty for a search's best match first."`
-	Tab     string          `json:"tab" required:"true" description:"The tab used, or empty."`
-	Filters []AppliedFilter `json:"filters" required:"true" nullable:"false" description:"What narrowed the list. What it didn't know is left out."`
+	Data    []Record `json:"data" required:"true" nullable:"false"`
+	Page    int      `json:"page" required:"true"`
+	PerPage int      `json:"per_page" required:"true"`
+	Total   *int     `json:"total" required:"true" description:"Null when the resource doesn't count."`
+	// TotalCapped is set when the count stopped at Total.
+	TotalCapped bool            `json:"total_capped" required:"true" description:"Whether there are more than total."`
+	HasMore     bool            `json:"has_more" required:"true"`
+	Sort        string          `json:"sort" required:"true" description:"The order used, or empty for a search's best match first."`
+	Tab         string          `json:"tab" required:"true" description:"The tab used, or empty."`
+	Filters     []AppliedFilter `json:"filters" required:"true" nullable:"false" description:"What narrowed the list. What it didn't know is left out."`
 
 	SearchFallback bool `json:"search_fallback" required:"true" description:"The search engine didn't answer, so these are plain text matches."`
 }
@@ -150,6 +152,12 @@ type Records struct {
 type Record struct {
 	Key   string          `json:"key" required:"true"`
 	Cells map[string]Cell `json:"cells" required:"true" nullable:"false" description:"By column name."`
+}
+
+// Counted is how many records there are.
+type Counted struct {
+	Count int  `json:"count" required:"true"`
+	More  bool `json:"more" required:"true" description:"Whether there are more than count, which then is where counting stopped."`
 }
 
 // Totals are of every record the list matches, by column.
@@ -463,6 +471,7 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/counts", ID: "counts", Summary: "Count the records shown in the menu.", Status: ok, Response: Counts{}},
 		{Method: http.MethodGet, Path: "/resources/{resource}", ID: "resource", Summary: "Describe a resource's list.", Request: ResourceRequest{}, Status: ok, Response: Resource{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/matching", ID: "matching", Summary: "Count what a run over all that match would act on, up to 10,000.", Request: TotalsRequest{}, Status: ok, Response: Counted{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/totals", ID: "totals", Summary: "Total the columns that ask for it.", Request: TotalsRequest{}, Status: ok, Response: Totals{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/detail", ID: "detail", Summary: "Describe the page a record is read on.", Request: ResourceRequest{}, Status: ok, Response: Detail{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/form", ID: "form", Summary: "Describe a resource's form.", Request: ResourceRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},

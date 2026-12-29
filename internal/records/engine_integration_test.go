@@ -108,7 +108,7 @@ func titles(t *testing.T, client *laraveltest.Client, engine, terms string) ([]s
 		out = append(out, record.(*memo).Title)
 	}
 
-	return out, *page.Total
+	return out, page.Total.N
 }
 
 // within tries until the index has caught up.

@@ -40,11 +40,11 @@ func (s source[T]) Keys(ctx context.Context, q Query, after any, limit int) ([]a
 	return pointers(found), nil
 }
 
-func (s source[T]) Matching(ctx context.Context, q Query) (int, error) {
+func (s source[T]) Matching(ctx context.Context, q Query) (Counted, error) {
 	b, _, err := s.exactly(ctx, q)
 	if err != nil {
-		return 0, err
+		return Counted{}, err
 	}
 
-	return b.Count(ctx)
+	return upTo(ctx, b, q.Most)
 }

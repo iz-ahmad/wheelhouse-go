@@ -142,6 +142,8 @@ func (s *Screen) RunPage(r *web.Request, a Action) (Outcome, error) {
 		return Outcome{}, err
 	}
 	message, to, err := a.Run(r, nil, values)
+	// Without a transaction, one that failed may have written something.
+	s.Source.Changed(r)
 	if err != nil {
 		return Outcome{}, unable(r, err)
 	}
@@ -168,6 +170,7 @@ func (s *Screen) act(ctx context.Context, a Action, key string, values map[strin
 		if err != nil {
 			return err
 		}
+		s.Source.Changed(ctx)
 		out, err = s.outcome(ctx, a, message, to)
 
 		return err

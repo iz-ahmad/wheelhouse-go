@@ -331,7 +331,7 @@ func TestRecordsOutsideTheScopeDontExist(t *testing.T) {
 			t.Errorf("%s: got %s", path, res.Body)
 		}
 	}
-	if got := get[api.Counts](t, client, "/counts").Counts; got["categories"] != 1 || got["products"] != 0 || len(got) != 2 {
+	if got := get[api.Counts](t, client, "/counts").Counts; got["categories"] != (api.Counted{Count: 1}) || got["products"] != (api.Counted{}) || len(got) != 2 {
 		t.Errorf("got counts %v", got)
 	}
 }

@@ -522,13 +522,13 @@ func offer(ctx context.Context, related *Screen, relation *meta.Relation, search
 		return nil, false, fmt.Errorf("wheelhouse: %s has no column %q", related.Model.Type, relation.OwnerKey)
 	}
 	query := records.Query{
-		Scope:     related.Visible(ctx),
-		Columns:   []string{owner.Name, title.Name},
-		Search:    CleanSearch(search),
-		Sort:      title.Name,
-		Key:       related.Model.Key.Name,
-		Page:      pagination.Page{Number: 1, Size: optionsPerSearch},
-		SkipTotal: true,
+		Scope:   related.Visible(ctx),
+		Columns: []string{owner.Name, title.Name},
+		Search:  CleanSearch(search),
+		Sort:    title.Name,
+		Key:     related.Model.Key.Name,
+		Page:    pagination.Page{Number: 1, Size: optionsPerSearch},
+		Total:   records.None,
 	}
 	if title.Family == meta.Text && !uuidColumn(related.Model, title) {
 		query.SearchIn = []string{title.Name}

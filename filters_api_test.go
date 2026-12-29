@@ -123,7 +123,7 @@ func TestTabCounts(t *testing.T) {
 	client, _ := narrowable(t)
 	got := get[api.TabCounts](t, client, "/resources/products/tabs?filter=status:draft").Counts
 
-	if len(got) != 2 || got["all"] != 3 || got["running-low"] != 1 {
+	if len(got) != 2 || got["all"].Count != 3 || got["running-low"].Count != 1 {
 		t.Errorf("got %v", got)
 	}
 }

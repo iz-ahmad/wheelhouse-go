@@ -640,6 +640,33 @@ func TestRunningOnMany(t *testing.T) {
 	}
 }
 
+type uncountedTags struct{ Tags }
+
+func (uncountedTags) Meta() resource.Meta { return resource.Meta{Total: resource.NoTotal} }
+
+func TestActingOnAllOfAnUncountedList(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.Resources = []resource.Resource{uncountedTags{}}
+		cfg.AllowAll = true
+	}), laraveltest.Env(map[string]string{"DATABASE_URL": testapp.DatabaseURL()}))
+	admin := testapp.User{Name: "Admin", Email: "admin@example.com", IsAdmin: true}
+	if err := model.Create(client.Context(), &admin); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"one", "two", "three"} {
+		if err := model.Create(client.Context(), &testapp.Tag{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	wheelhousetest.As(t, client, &admin).Resource("tags").ActOnAll("delete", nil).AssertDone(3)
+
+	client.AssertDatabaseCount("tags", 0)
+}
+
 func TestEditingOneValue(t *testing.T) {
 	t.Parallel()
 

@@ -315,7 +315,6 @@ type listing struct {
 		Key string `json:"key"`
 	} `json:"data"`
 	HasMore bool   `json:"has_more"`
-	Total   *int   `json:"total"`
 	Tab     string `json:"tab"`
 	Filters []struct {
 		Name    string `json:"name"`

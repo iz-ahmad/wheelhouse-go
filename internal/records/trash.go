@@ -94,5 +94,5 @@ func (s source[T]) SetDeleted(ctx context.Context, record any, at *time.Time) er
 		values["updated_at"] = now.Interface()
 	}
 
-	return model.Update(ctx, r, values)
+	return s.changedUnless(ctx, model.Update(ctx, r, values))
 }

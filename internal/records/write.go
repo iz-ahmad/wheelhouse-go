@@ -33,8 +33,12 @@ func (s source[T]) Create(ctx context.Context, record any, zeros db.Values) erro
 	if err != nil {
 		return err
 	}
-	if err := model.Create(ctx, r); err != nil || len(zeros) == 0 {
+	if err := model.Create(ctx, r); err != nil {
 		return err
+	}
+	s.Changed(ctx)
+	if len(zeros) == 0 {
+		return nil
 	}
 
 	return model.Update(ctx, r, zeros)
@@ -46,7 +50,7 @@ func (s source[T]) Update(ctx context.Context, record any, values db.Values) err
 		return err
 	}
 
-	return model.Update(ctx, r, values)
+	return s.changedUnless(ctx, model.Update(ctx, r, values))
 }
 
 func (s source[T]) Delete(ctx context.Context, record any) error {
@@ -55,7 +59,16 @@ func (s source[T]) Delete(ctx context.Context, record any) error {
 		return err
 	}
 
-	return model.Delete(ctx, r)
+	return s.changedUnless(ctx, model.Delete(ctx, r))
+}
+
+// changedUnless notes the change a write made, unless it failed.
+func (s source[T]) changedUnless(ctx context.Context, failed error) error {
+	if failed == nil {
+		s.Changed(ctx)
+	}
+
+	return failed
 }
 
 func (s source[T]) record(record any) (*T, error) {

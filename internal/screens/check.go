@@ -17,6 +17,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
+	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
 type tabled interface{ Table() []column.Column }
@@ -33,7 +34,10 @@ func (b builder) screen() *Screen {
 	if m, ok := b.resource.(described); ok {
 		written := m.Meta()
 		s.Slug, s.Label, s.Icon, s.Group = written.Slug, written.Label, written.Icon, written.Group
-		s.Count, s.SkipTotal, s.Sort = written.Count, written.SkipTotal, written.DefaultSort
+		s.Count, s.Total, s.Sort = written.Count, written.Total, written.DefaultSort
+		if s.Total < resource.ExactTotal || s.Total > resource.NoTotal {
+			b.add(fmt.Sprintf("Meta.Total is %d, which isn't one of them.", s.Total), "Use ExactTotal, CachedTotal, CappedTotal or NoTotal.")
+		}
 		s.NoDrafts, s.NoBulkDelete = written.NoDrafts, written.NoBulkDelete
 		noTrash = written.NoTrash
 		if written.Singular != "" {

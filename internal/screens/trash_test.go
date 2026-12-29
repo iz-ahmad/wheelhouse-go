@@ -17,6 +17,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/filter"
+	recordspkg "github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
@@ -114,19 +115,19 @@ func TestATrashedRecordIsNowhere(t *testing.T) {
 	slices.Sort(live)
 
 	got := list(t, a, s, screens.Request{})
-	if !slices.Equal(rowKeys(got), live) || got.Total == nil || *got.Total != 2 {
+	if !slices.Equal(rowKeys(got), live) || got.Total == nil || got.Total.N != 2 {
 		t.Errorf("list: got %q of %v", rowKeys(got), got.Total)
 	}
 	if got := list(t, a, s, screens.Request{Search: "shade"}); len(got.Rows) != 0 {
 		t.Errorf("search: got %q", rowKeys(got))
 	}
 	counts, err := s.TabCounts(a.ctx)
-	if err != nil || counts["all"] != 2 {
+	if err != nil || counts["all"].N != 2 {
 		t.Errorf("tab counts: got %v, %v", counts, err)
 	}
-	menu, err := s.Source.Count(a.ctx, s.Visible(a.ctx), nil)
-	if err != nil || menu != 2 {
-		t.Errorf("menu count: got %d, %v", menu, err)
+	menu, err := s.Source.Count(a.ctx, recordspkg.Query{Scope: s.Visible(a.ctx)})
+	if err != nil || menu.N != 2 {
+		t.Errorf("menu count: got %v, %v", menu, err)
 	}
 	totals, _, err := s.Totals(a.ctx, screens.Request{})
 	if err != nil || len(totals["rank"]) != 1 || totals["rank"][0].Values[0].Value == nil || *totals["rank"][0].Values[0].Value != "3" {

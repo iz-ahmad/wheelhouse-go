@@ -49,7 +49,7 @@ func engine(ctx context.Context, screen *screens.Screen) []Finding {
 		)}
 	case !found:
 		// A table that can't be counted is reported with the tables.
-		if count, err := screen.Source.Count(ctx, records.Everything, nil); err == nil && count > 0 {
+		if count, err := screen.Source.Count(ctx, records.Query{Scope: records.Everything}); err == nil && count.N > 0 {
 			out = append(out, problem(
 				"the search index holds nothing, but the table has records.",
 				fmt.Sprintf("Run: laravel search:index, then laravel search:import %s.", model.Name()),

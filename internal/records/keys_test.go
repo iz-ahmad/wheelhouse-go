@@ -135,8 +135,8 @@ func TestKeysAreTheListsRecords(t *testing.T) {
 				t.Errorf("%s, %s: got %v, the list has %v", name, what, got, want)
 			}
 			count, err := records.Of[shelf]().Matching(s.Context(), q)
-			if err != nil || count != len(want) {
-				t.Errorf("%s, %s: counted %d, %v, want %d", name, what, count, err, len(want))
+			if err != nil || count.N != len(want) {
+				t.Errorf("%s, %s: counted %v, %v, want %v", name, what, count, err, len(want))
 			}
 		}
 	}
@@ -153,7 +153,7 @@ func TestKeysStopWhenTheSearchIsDown(t *testing.T) {
 	if keys, err := records.Of[shelf]().Keys(s.Context(), q, nil, 10); !errors.Is(err, records.ErrSearchDown) || keys != nil {
 		t.Errorf("got %v, %v", keys, err)
 	}
-	if count, err := records.Of[shelf]().Matching(s.Context(), q); !errors.Is(err, records.ErrSearchDown) || count != 0 {
-		t.Errorf("got %d, %v", count, err)
+	if count, err := records.Of[shelf]().Matching(s.Context(), q); !errors.Is(err, records.ErrSearchDown) || count.N != 0 {
+		t.Errorf("got %v, %v", count, err)
 	}
 }

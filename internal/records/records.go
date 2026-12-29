@@ -49,9 +49,10 @@ type Source interface {
 	// Holds reports whether a record, whoever may see it, has the value in the
 	// column, other than the record with the key except, unless that is nil.
 	Holds(ctx context.Context, column string, value, except any) (bool, error)
-	// Count is how many records the scope allows and narrow, which may be
-	// nil, keeps.
-	Count(ctx context.Context, scope, narrow Scope) (int, error)
+	// Count is how many records q's scope allows and its narrow, which may be
+	// nil, keeps, counted as its Total says.
+	Count(ctx context.Context, q Query) (Counted, error)
+	Changed(ctx context.Context)
 	List(ctx context.Context, q Query) (Page, error)
 	// Indexed reports whether the search engine holds any record.
 	Indexed(ctx context.Context, engine string, columns []string) (bool, error)
@@ -61,8 +62,9 @@ type Source interface {
 	// key order after the key after, which is nil at the start. Only their
 	// keys are read. It fails with [ErrSearchDown] when the engine does.
 	Keys(ctx context.Context, q Query, after any, limit int) ([]any, error)
-	// Matching counts them, by the same rule.
-	Matching(ctx context.Context, q Query) (int, error)
+	// Matching counts them, by the same rule, never from the cache and no
+	// further than [MostCounted].
+	Matching(ctx context.Context, q Query) (Counted, error)
 	// Totals reads the totals of the columns over them.
 	Totals(ctx context.Context, q Query, measures []Measure, units int) (Sums, error)
 }
@@ -83,7 +85,9 @@ type Query struct {
 	Sort, Key string
 	Desc      bool
 	Page      pagination.Page
-	SkipTotal bool
+	Total     Counting
+	// Most is where a capped count stops; zero means [MostCounted].
+	Most int
 	// Engine asks the search engine for candidates first.
 	Engine string
 	// ByRank puts the best match first, when the engine found them all.
@@ -94,7 +98,7 @@ type Query struct {
 type Page struct {
 	Records []any
 	// Total is nil when the query didn't count.
-	Total *int
+	Total *Counted
 	More  bool
 	// Ranked says Records are in the engine's order.
 	Ranked bool
@@ -238,6 +242,9 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 	if found != nil && q.ByRank {
 		return ranked(ctx, b, q, described.Key, found)
 	}
+	// Counted before the order is added, so a cached count is the same for
+	// every sort.
+	counting := b
 	dialect := db.From(ctx).Dialect()
 	for _, column := range distinct([]string{q.Sort, q.Key}) {
 		// PostgreSQL alone sorts an empty value as the largest.
@@ -255,22 +262,29 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 	}
 	selected := b.Select(distinct(append([]string{q.Key}, q.Columns...))...)
 
-	if q.SkipTotal {
-		page, err := selected.SimplePaginate[T](ctx, q.Page)
+	if q.Total == Exact {
+		page, err := selected.Paginate[T](ctx, q.Page)
 		if err != nil {
 			return Page{}, err
 		}
 
-		return Page{Records: pointers(page.Items()), More: page.HasMorePages(), Fallback: fallback}, nil
+		return Page{Records: pointers(page.Items()), Total: &Counted{N: page.Total()}, More: page.HasMorePages(), Fallback: fallback}, nil
 	}
 
-	page, err := selected.Paginate[T](ctx, q.Page)
+	page, err := selected.SimplePaginate[T](ctx, q.Page)
 	if err != nil {
 		return Page{}, err
 	}
-	total := page.Total()
+	out := Page{Records: pointers(page.Items()), More: page.HasMorePages(), Fallback: fallback}
+	if q.Total != None {
+		total, err := s.count(ctx, counting, described.Table, q.Total, q.Most)
+		if err != nil {
+			return Page{}, err
+		}
+		out.Total = &total
+	}
 
-	return Page{Records: pointers(page.Items()), Total: &total, More: page.HasMorePages(), Fallback: fallback}, nil
+	return out, nil
 }
 
 func (s source[T]) ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error) {
@@ -331,13 +345,4 @@ func distinct(columns []string) []string {
 	}
 
 	return out
-}
-
-func (s source[T]) Count(ctx context.Context, scope, narrow Scope) (int, error) {
-	q, err := s.narrowed(ctx, scope, narrow)
-	if err != nil {
-		return 0, err
-	}
-
-	return q.Count(ctx)
 }

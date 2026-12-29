@@ -222,6 +222,7 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"counts":      p.counts,
 		"resource":    p.resource,
 		"records":     p.records,
+		"matching":    p.matching,
 		"totals":      p.totals,
 		"preferences": p.savePreferences,
 		"detail":      p.detailPage,
