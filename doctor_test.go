@@ -85,3 +85,25 @@ func TestTheDoctorNeverPrintsTheDatabasePassword(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDoctorLooksAtTheQueue(t *testing.T) {
+	t.Parallel()
+
+	queuing := func(cfg *settings) {
+		managing(resource.Of[testapp.Tag]())(cfg)
+		cfg.Exports.Queue = true
+	}
+	for _, tt := range []struct{ connection, want string }{
+		{"sync", "the queue connection \"sync\" writes an export inside the request"},
+		{"discard", "the queue connection \"discard\" throws jobs away"},
+		{"database", "there is no table \"jobs\" for the queue"},
+	} {
+		client := serve(t, queuing, laraveltest.Queue(tt.connection))
+
+		client.Command("wheelhouse:doctor").AssertSuccessful().AssertOutputContains(tt.want)
+	}
+
+	// Without queued exports the queue is not the panel's business.
+	res := serve(t, managing(resource.Of[testapp.Tag]()), laraveltest.Queue("discard")).Command("wheelhouse:doctor")
+	res.AssertSuccessful().AssertOutputMissing("queue").AssertErrorOutputMissing("queue")
+}
