@@ -46,7 +46,7 @@ A CSV file is UTF-8, with commas and CRLF line ends. Text that a spreadsheet wou
 
 ## Limits
 
-A file is written while the person waits, to a temporary file that is sent once it is whole and then removed. It holds up to 10,000 records. A list that matches more is refused with a message to narrow it. Raise or lower the limit, up to 100,000:
+A file is written while the person waits, to a temporary file that is sent once it is whole and then removed. It holds up to 10,000 records. A list that matches more is refused with a message to narrow it, unless [large lists are queued](#large-lists). Raise or lower the limit, up to 100,000:
 
 ```go
 wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
@@ -57,5 +57,55 @@ wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
 Up to 100 records picked by hand can be exported at a time. Past that, filter the list to what you want, or select all that match.
 
 With a search service, an export is refused while the service is down, rather than matched another way.
+
+## Large lists
+
+With a queue worker, a list over the limit is written in the background instead, and downloaded from the panel's **Exports** page:
+
+```go
+wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+	cfg.Exports.Queue = true
+})
+```
+
+The person is told that the file is being prepared, and again when it is ready, on whichever page they are. A file holds up to 1,000,000 records.
+
+### What it needs
+
+- A queue that runs jobs later, such as `database`, with `queue.CreateTables` in a migration, or `redis`. With `sync` the file is written while the request waits, and with `discard` never. `wheelhouse:doctor` warns of both.
+- A worker, `go run . queue:work` or `./app queue:work`, kept running.
+- The [scheduler](https://go.laravel.com/docs/scheduling), which removes expired files every hour. Each new export removes some too.
+- A private disk, the default one unless `Config.Exports.Disk` names another. A public disk is refused at startup. With several servers or workers, they need one disk between them, such as an S3 bucket, kept private.
+
+### What a job can't see
+
+A queued export runs as the person who asked for it, but not inside their request. Your `Scope`, tabs, filters and `Display` functions get the user with `auth.User`, the application's services and their language. They don't get the request: nothing a middleware put in the context, no route parameter, header or session.
+
+So a `Scope` that reads such a value, a current team for example, has to match nothing when it isn't there, never everything:
+
+```go
+Scope: func(ctx context.Context, q *model.Builder[models.Product]) *model.Builder[models.Product] {
+	team, ok := ctx.Value(teamKey{}).(int64)
+	if !ok {
+		return q.WhereRaw("1 = 0")
+	}
+
+	return q.WhereEq("team_id", team)
+},
+```
+
+Read such a value from the user instead where you can, and it works in both places.
+
+The user is read from the user model's table, not through your own `auth.Users` provider. If an ability needs something only your provider loads, a queued export is refused. One whose row is in the trash can't export.
+
+### What is asked again
+
+When the job runs, the person must still be able to open the panel and to export the resource, and the file holds what is in their scope at that moment. If a filter or the tab they used can't be applied as before, the export fails rather than holding more. A downloaded file is only ever given to the person who asked for it, and only while they may still export the resource.
+
+### Limits for queued files
+
+A person can have three exports waiting or running, and twenty kept. A file is removed after 24 hours. Change that with `Config.Exports.Keep`, from an hour to 30 days. A job has 30 minutes. One that fails says only that it couldn't be made; why is in your failed jobs and error reports.
+
+Turning `Queue` off stops new ones. What people still have stays downloadable until it expires, but the scheduled clearing goes too.
 
 [Test](testing.md#exports) who gets which rows.
