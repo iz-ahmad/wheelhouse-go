@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/lang"
 	"go.laravel.com/middleware"
+	"go.laravel.com/rate"
 	"go.laravel.com/routing"
 	"go.laravel.com/urls"
 	"go.laravel.com/web"
@@ -221,34 +222,34 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"search":       p.search,
 		"counts":       p.counts,
 		"resource":     p.resource,
-		"records":      p.records,
-		"matching":     p.matching,
-		"totals":       p.totals,
-		"export":       p.export,
+		"records":      p.searching(p.records),
+		"matching":     p.searching(p.matching),
+		"totals":       p.searching(p.totals),
+		"export":       p.limited("export", p.export, rate.PerMinute(exportsPerMinute), rate.PerDay(exportsPerDay)),
 		"exports":      p.exports,
 		"removeExport": p.removeExport,
 		"exportFile":   p.exportFile,
 		"preferences":  p.savePreferences,
 		"detail":       p.detailPage,
 		"form":         p.form,
-		"create":       p.create,
+		"create":       p.change(p.create),
 		"record":       p.record,
-		"update":       p.update,
-		"editField":    p.editField,
-		"delete":       p.remove,
+		"update":       p.change(p.update),
+		"editField":    p.change(p.editField),
+		"delete":       p.change(p.remove),
 		"trashed":      p.trashed,
-		"restore":      p.restore,
-		"forceDelete":  p.forceDelete,
-		"options":      p.options,
+		"restore":      p.change(p.restore),
+		"forceDelete":  p.change(p.forceDelete),
+		"options":      p.find(p.options),
 
 		"actionForm":    p.actionForm,
-		"actionOptions": p.actionOptions,
-		"runAction":     p.runAction,
-		"startAction":   p.startAction,
-		"runSelection":  p.runSelection,
+		"actionOptions": p.find(p.actionOptions),
+		"runAction":     p.change(p.runAction),
+		"startAction":   p.change(p.startAction),
+		"runSelection":  p.change(p.runSelection),
 
 		"tabCounts":     p.tabCounts,
-		"filterOptions": p.filterOptions,
+		"filterOptions": p.find(p.filterOptions),
 
 		"views":      p.views,
 		"addView":    p.addView,
