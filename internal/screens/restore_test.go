@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -459,6 +460,74 @@ func TestTheTrashKeepsItsNames(t *testing.T) {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: %q doesn't say %q", what, got, want)
 			}
+		}
+	}
+}
+
+// Undo is offered on a record that is still live, so a rule that reads when it
+// was deleted is asked as if that were now.
+func TestRestoreIsAskedAboutALiveRecordAsIfItWereInTheTrash(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	ids := fill(t, a)
+	p := everyAbility()
+	p.Restore = func(n *testapp.Note) auth.Ability[testapp.User] {
+		return func(context.Context, *testapp.User) error {
+			return auth.Allow(time.Since(*n.DeletedAt) < 30*24*time.Hour)
+		}
+	}
+	s := build(t, ruledNotes{policy: p}, folders{})[0]
+
+	got, err := s.Record(a.ctx, ids.live)
+	if err != nil || !got.MayRestore || got.DeletedAt != nil {
+		t.Errorf("got may restore %v, deleted %v, %v", got.MayRestore, got.DeletedAt, err)
+	}
+}
+
+func TestARecordHasNoPageInATrashNobodyCanSee(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	ids := fill(t, a)
+	p := everyAbility()
+	p.Delete, p.Restore, p.ForceDelete = nil, nil, nil
+	s := build(t, ruledNotes{policy: p}, folders{})[0]
+
+	if _, err := s.Trashed(a.ctx, ids.binned); answers(err) != http.StatusNotFound {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestTwoPeopleInTheTrash(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	s := build(t, ruledNotes{policy: everyAbility()}, folders{})[0]
+
+	for i := range 20 {
+		note := &testapp.Note{Title: "Note " + strconv.Itoa(i), DeletedAt: &binnedAt}
+		create(t, a, note)
+		key := strconv.FormatInt(note.ID, 10)
+
+		var restored, purged error
+		var wg sync.WaitGroup
+		wg.Go(func() { restored = s.Restore(db.Concurrent(a.ctx), key) })
+		wg.Go(func() { purged = s.ForceDelete(db.Concurrent(a.ctx), key) })
+		wg.Wait()
+
+		left, there := row(t, a.ctx, key)
+		switch {
+		case restored == nil && answers(purged) == http.StatusNotFound:
+			if !there || left.DeletedAt != nil {
+				t.Fatalf("restored, and the row is there %v, %+v", there, left)
+			}
+		case purged == nil && answers(restored) == http.StatusNotFound:
+			if there {
+				t.Fatal("deleted for good, and the row is there")
+			}
+		default:
+			t.Fatalf("restore: %v; delete for good: %v", restored, purged)
 		}
 	}
 }
