@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { decimalSeparator, formatDate, formatMoney, formatNumber, formatSince } from './format'
+import { decimalSeparator, formatCounted, formatDate, formatMoney, formatNumber, formatSince } from './format'
 
 const plain = (text: string) => text.replace(/\s/g, ' ')
+
+describe('formatCounted', () => {
+  it.each([
+    [{ count: 4210, more: false }, '4,210'],
+    [{ count: 10000, more: true }, '10,000+'],
+    [{ count: 0, more: false }, '0'],
+  ])('writes %o as %s', (counted, want) => {
+    expect(formatCounted(counted, 'en')).toBe(want)
+  })
+})
 
 describe('formatMoney', () => {
   it.each([

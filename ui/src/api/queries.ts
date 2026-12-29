@@ -18,6 +18,7 @@ export type FormNode = components['schemas']['ApiFormNode']
 export type RecordDetail = components['schemas']['ApiRecordDetail']
 export type ApiAction = components['schemas']['ApiAction']
 export type ActionResult = components['schemas']['ApiActionResult']
+export type Counted = components['schemas']['ApiCounted']
 type Inputs = components['schemas']['ApiInputs']
 export type DetailSchema = components['schemas']['ApiDetail']
 /** Where a picker's records come from: a form, a filter or an action's form. */

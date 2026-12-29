@@ -208,6 +208,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/matching": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count what a run over all that match would act on, up to 10,000. */
+        get: operations["matching"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/options/{field}": {
         parameters: {
             query?: never;
@@ -492,10 +509,15 @@ export interface components {
             current: components["schemas"]["ApiRecordDetail"];
             message: string;
         };
+        ApiCounted: {
+            count: number;
+            /** @description Whether there are more than count, which then is where counting stopped. */
+            more: boolean;
+        };
         ApiCounts: {
             /** @description Records per resource. */
             counts: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["ApiCounted"];
             };
         };
         ApiCreated: {
@@ -700,6 +722,8 @@ export interface components {
             tab: string;
             /** @description Null when the resource doesn't count. */
             total: null | number;
+            /** @description Whether there are more than total. */
+            total_capped: boolean;
         };
         ApiResource: {
             /** @description What may be done to a record; the record says which apply. */
@@ -772,7 +796,7 @@ export interface components {
         ApiTabCounts: {
             /** @description Records per tab, within what the user may see. */
             counts: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["ApiCounted"];
             };
         };
         ApiTotal: {
@@ -1487,6 +1511,80 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    matching: {
+        parameters: {
+            query?: {
+                search?: string;
+                /** @description A tab's name. */
+                tab?: string;
+                /** @description Each name:value, repeated. A range is name:from..to. */
+                filter?: string[];
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiCounted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

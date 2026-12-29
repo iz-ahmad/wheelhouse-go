@@ -69,6 +69,11 @@ export function formatNumber(value: string, locale: string, currency?: string): 
 }
 
 /** An amount in minor units, such as cents, with its currency's own digits unless the server says otherwise. */
+/** A count that stopped short of the end reads "10,000+". */
+export function formatCounted({ count, more }: { count: number; more: boolean }, locale: string): string {
+  return formatNumber(String(count), locale) + (more ? '+' : '')
+}
+
 export function formatMoney(minor: string, currency: string, locale: string, decimals?: number): string {
   if (!/^-?\d+$/.test(minor)) {
     return minor
