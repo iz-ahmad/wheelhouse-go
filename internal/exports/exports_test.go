@@ -401,10 +401,11 @@ func TestRemovingARunningExportStopsIt(t *testing.T) {
 	remove := func(context.Context) {
 		sh.s.shown.Store(nil)
 		// Once the disk has the file open, as it has for most of a long export.
-		for started := time.Now(); time.Since(started) < 5*time.Second; time.Sleep(time.Millisecond) {
+		for range 5000 {
 			if writing, _ := os.ReadDir(filepath.Dir(at)); len(writing) > 0 {
 				break
 			}
+			time.Sleep(time.Millisecond)
 		}
 		if err := sh.runner.Remove(sh.client.Context(), sh.users[0].AuthIdentifier(), e.ID); err != nil {
 			t.Error(err)
