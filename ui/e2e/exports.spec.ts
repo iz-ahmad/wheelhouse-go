@@ -198,9 +198,12 @@ test('the page is in the user menu, and says when there is nothing', async ({ pa
   await page.getByRole('button', { name: /Ada Admin/ }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menu')).toBeVisible()
-  // The menu may open before an item has focus, when its script arrives late.
-  await page.keyboard.press('Home')
-  await expect(page.getByRole('menuitem', { name: 'Exports' })).toBeFocused()
+  // The menu may open before it has focus, when its script arrives late.
+  const item = page.getByRole('menuitem', { name: 'Exports' })
+  await expect(async () => {
+    await page.keyboard.press('Home')
+    await expect(item).toBeFocused({ timeout: 500 })
+  }).toPass()
   await shot(page, 'exports', 'menu')
   await page.keyboard.press('Enter')
 
