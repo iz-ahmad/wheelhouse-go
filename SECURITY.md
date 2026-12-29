@@ -32,6 +32,12 @@ Every secure default is listed here with the test that proves it.
 | An export never holds a secret column | `TestAnExportNeverHoldsASecret` |
 | Nothing in an exported file runs as a formula | `TestCSVTextIsNeverAFormula`, `TestCSVTextIsNeverAFormulaAfterAnotherSeparator`, `TestExcelTextIsNeverAFormula`, `FuzzSheet` |
 | An export is asked by POST with the panel's CSRF token, and holds at most `Exports.Direct` records | `TestAnExportIsRefusedLikeEverythingElse`, `TestAnExportOverTheLimitIsRefused`, `TestDirectIsChecked` |
+| A queued export and its file are their owner's alone: to anyone else they don't exist | `TestAnotherUsersExportDoesNotExist`, `TestExportsArePersonal` |
+| A person's rights are asked again when a queued export is written, and again when it is downloaded | `TestAQueuedExportAsksAgain`, `TestADownloadAsksAgain`, `TestAQueuedExportRefusesAUserInTheTrash` |
+| A queued export never holds more than was asked for when a filter or tab no longer applies | `TestAQueuedExportNeverHoldsMoreThanWasAskedFor` |
+| Exported files are never kept on a public disk | `TestAPublicDiskIsRefused` |
+| A failed export never says why to the person who asked | `TestAFailedExportHidesWhy` |
+| Exported files are removed when they expire | `TestExpiredExportsAreCleared`, `TestClearingIsScheduledOnlyWithAQueue` |
 | Sign-in is limited per login and network, and per network over all logins | `TestGuessingIsLimited`, `TestOnePasswordOnManyAccountsIsLimited`, `TestARefusalForNoAccessCounts` |
 | The cache never holds a typed login | `TestTheCacheNeverHoldsTheLogin` |
 | Signing in starts a new session with a new CSRF token | `TestTheSessionChangesOnSigningIn` |
@@ -125,6 +131,10 @@ Every secure default is listed here with the test that proves it.
 The command palette, like a list, shows a record without asking `View` about it. Keep a record from someone with `Scope`.
 
 Secrets are recognized only by their column and field names, and by `crypt.Encrypted`. Tag a secret with an unusual name `json:"-"`, and don't name it in `Table` or `Only`.
+
+A queued export runs outside a request. A `Scope` that reads something a middleware put in the context has to match nothing when it is missing, never everything: see [what a job can't see](docs/exports.md#what-a-job-cant-see).
+
+Where `Config.Exports.Disk` is a bucket, keep it private. The panel refuses the `public` disk and a local disk marked public, but can't see how a bucket is set.
 
 The limits on signing in are counted in the application's cache. With more than one process, set `CACHE_STORE` to a shared store: `memory` counts in each process apart, and `discard` counts nothing. Behind a load balancer, list it in `Middleware.TrustedProxies`, or every visitor shares one network's count, and one person's guessing locks everyone out.
 
