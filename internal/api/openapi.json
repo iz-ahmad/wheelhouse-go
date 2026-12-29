@@ -968,6 +968,14 @@
       },
       "ApiPreferences": {
         "properties": {
+          "shortcuts": {
+            "description": "Whether a single key runs a shortcut.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "sidebar": {
             "enum": [
               "open",
@@ -986,7 +994,8 @@
         },
         "required": [
           "theme",
-          "sidebar"
+          "sidebar",
+          "shortcuts"
         ],
         "type": "object"
       },
@@ -1903,7 +1912,7 @@
             "description": "Unprocessable Entity"
           }
         },
-        "summary": "Remember the user's theme and sidebar."
+        "summary": "Remember the user's theme, sidebar and shortcuts."
       }
     },
     "/resources/{resource}": {

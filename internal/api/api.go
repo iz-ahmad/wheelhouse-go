@@ -39,8 +39,9 @@ type NavigationItem struct {
 }
 
 type Preferences struct {
-	Theme   string `json:"theme" required:"true" enum:"system,light,dark"`
-	Sidebar string `json:"sidebar" required:"true" enum:"open,collapsed"`
+	Theme     string `json:"theme" required:"true" enum:"system,light,dark"`
+	Sidebar   string `json:"sidebar" required:"true" enum:"open,collapsed"`
+	Shortcuts string `json:"shortcuts" required:"true" enum:"on,off" description:"Whether a single key runs a shortcut."`
 }
 
 type Counts struct {
@@ -555,6 +556,6 @@ func Operations() []Operation {
 		{Method: http.MethodPut, Path: "/resources/{resource}/views/{view}", ID: "changeView", Summary: "Rename or replace a view.", Request: ViewRequest{}, Body: ViewInput{}, Status: ok, Response: View{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodDelete, Path: "/resources/{resource}/views/{view}", ID: "removeView", Summary: "Delete a view.", Request: ViewRequest{}, Status: gone, Errors: []int{missing}},
 		{Method: http.MethodPut, Path: "/resources/{resource}/columns", ID: "columns", Summary: "Remember which columns the user sees.", Request: ResourceRequest{}, Body: ColumnChoice{}, Status: gone, Errors: []int{missing}},
-		{Method: http.MethodPut, Path: "/preferences", ID: "preferences", Summary: "Remember the user's theme and sidebar.", Request: Preferences{}, Status: http.StatusNoContent, Errors: []int{invalid}},
+		{Method: http.MethodPut, Path: "/preferences", ID: "preferences", Summary: "Remember the user's theme, sidebar and shortcuts.", Request: Preferences{}, Status: http.StatusNoContent, Errors: []int{invalid}},
 	}
 }
