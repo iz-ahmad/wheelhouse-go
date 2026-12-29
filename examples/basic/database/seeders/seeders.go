@@ -20,6 +20,7 @@ var All = []laravel.Seeder{
 	{Name: "categories", Run: categories},
 	{Name: "products", Run: products},
 	{Name: "customers", Run: customers},
+	{Name: "events", Run: events},
 }
 
 // Rows carry their IDs, so seeding twice adds nothing.

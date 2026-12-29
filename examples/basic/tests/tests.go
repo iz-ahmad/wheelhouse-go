@@ -11,6 +11,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/wheelhousetest"
 
 	"app/bootstrap"
+	"app/database/seeders"
 	"app/models"
 )
 
@@ -22,7 +23,12 @@ func New(t testing.TB, env map[string]string) *laraveltest.Client {
 		values[name] = value
 	}
 	client := laraveltest.New(t, bootstrap.Options(), laraveltest.Env(values), laraveltest.RefreshDatabase)
-	client.Seed()
+	// The events are too many to seed for a test that doesn't read them.
+	for _, seeder := range seeders.All {
+		if seeder.Name != "events" {
+			client.Seed(seeder.Name)
+		}
+	}
 
 	return client
 }

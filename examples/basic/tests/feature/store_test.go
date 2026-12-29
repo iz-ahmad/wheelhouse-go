@@ -46,8 +46,8 @@ func TestWhatEachUserFindsInTheMenu(t *testing.T) {
 
 	client := tests.New(t, nil)
 
-	tests.As(t, client, "admin@example.com").AssertMenu("products", "categories", "customers", "suppliers", "users")
-	tests.As(t, client, "support@example.com").AssertMenu("products", "categories", "customers", "users")
+	tests.As(t, client, "admin@example.com").AssertMenu("products", "categories", "customers", "suppliers", "users", "events")
+	tests.As(t, client, "support@example.com").AssertMenu("products", "categories", "customers", "users", "events")
 	tests.As(t, client, "member@example.com").AssertClosed()
 }
 
