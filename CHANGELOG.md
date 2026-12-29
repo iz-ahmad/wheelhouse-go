@@ -4,8 +4,13 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
+### Changed
+
+- A model with a nullable `deleted_at` is no longer deleted for good: the panel moves its records to a trash. Set `Meta.NoTrash` to delete them as before. A user model with a `deleted_at` needs its user provider to refuse the trash; see `docs/sign-in.md`.
+
 ### Added
 
+- A trash for models with a `deleted_at`: a Trash tab, restoring and deleting for good by their own `Restore` and `ForceDelete` abilities, on one record or many, and Undo after deleting. `wheelhousetest` has `Restore`, `ForceDelete` and `AssertTrashed`, and `wheelhouse:doctor` warns when users have a trash. See `docs/resources.md`.
 - A page to read a record on: `Detail()` on a resource lays out its columns, the record opens there with its form at `/edit`, and `Editable()` columns are changed by a pencil, whatever the field's kind. `wheelhousetest` has `AssertShows`. See `docs/resources.md`.
 - Totals under a list: `Sum`, `Avg`, `Min`, `Max` and `Count` on a column, over every record the list matches, and for money per currency. `wheelhousetest` has `AssertTotal`. See `docs/resources.md`.
 - Editing in a list: `Editable()` on a column lets its value be changed where it is shown, as a switch or in an editor, by the form's rules and never over a change the person didn't see. `wheelhousetest` has `Edit`. See `docs/resources.md`.
