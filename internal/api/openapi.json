@@ -395,6 +395,37 @@
         ],
         "type": "object"
       },
+      "ApiExportInput": {
+        "properties": {
+          "columns": {
+            "description": "By name. None means those the list shows at first.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "type": "string"
+          },
+          "keys": {
+            "description": "A selection. Then only the tab and the order count.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "type": "object"
+      },
       "ApiFieldConflict": {
         "properties": {
           "message": {
@@ -1046,6 +1077,10 @@
             "description": "Whether records may be deleted; the record says which.",
             "type": "boolean"
           },
+          "can_export": {
+            "description": "Whether the list may be taken away as a file.",
+            "type": "boolean"
+          },
           "can_force_delete": {
             "description": "Whether records in the trash may be deleted for good.",
             "type": "boolean"
@@ -1143,6 +1178,7 @@
           "page_actions",
           "can_delete",
           "bulk_delete",
+          "can_export",
           "trash",
           "can_restore",
           "can_force_delete",
@@ -2153,6 +2189,139 @@
           }
         },
         "summary": "Describe the page a record is read on."
+      }
+    },
+    "/resources/{resource}/export": {
+      "post": {
+        "operationId": "export",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tab's name.",
+            "in": "query",
+            "name": "tab",
+            "schema": {
+              "description": "A tab's name.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Each name:value, repeated. A range is name:from..to.",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Each name:value, repeated. A range is name:from..to.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          {
+            "description": "A column, with - in front for descending.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "A column, with - in front for descending.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiExportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Write what a list shows to a file."
       }
     },
     "/resources/{resource}/filters/{filter}/options": {
