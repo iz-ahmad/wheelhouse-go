@@ -183,6 +183,7 @@
   "runCancelled": "Stopped. The rest weren’t changed.",
   "runLost": "Done: {done}. Up to {unsure} more may be.",
   "runStopped": "Stopped after an error. The rest weren’t changed.",
+  "runWaiting": "Waiting a moment, then going on.",
   "save": "Save",
   "saveFailed": "The changes weren’t saved.",
   "saveView": "Save this view…",
