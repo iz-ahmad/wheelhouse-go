@@ -511,17 +511,18 @@ test('the question to delete for good fades out before the list replaces it', as
   await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Products' }).getByRole('link', { name: 'Trash' }).click()
   await page.getByRole('table').getByRole('link').first().click()
+  const times = started(page, 'alertdialog opacity')
+  const before = await times()
   await page.getByRole('main').getByRole('button', { name: 'Delete for good' }).click()
   const question = page.getByRole('alertdialog')
-  await expect(question).toBeVisible()
+  // It can be seen before its way in is recorded.
+  await expect.poll(times).toBe(before + 1)
   await settled(page)
-  const times = () => started(page, 'alertdialog opacity')()
-  const before = await times()
 
   await question.getByRole('button', { name: 'Delete for good' }).click()
 
   await expect(page.getByText(/ is deleted for good\.$/)).toBeVisible()
-  expect(await times()).toBe(before + 1)
+  expect(await times()).toBe(before + 2)
 })
 
 test('the open list of a select moves in and out', async ({ page, browserName }) => {
