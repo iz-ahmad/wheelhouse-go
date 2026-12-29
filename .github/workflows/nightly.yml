@@ -91,6 +91,41 @@ jobs:
           WHEELHOUSE_TUTORIAL_SKELETON: origin/HEAD
         run: go test -count=1 -timeout 8m -run TestTheTutorial -v ./internal/tutorial
 
+  scale:
+    name: a list of a million rows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      database:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: wheelhouse
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+          cache: false
+      - name: Measure
+        env:
+          WHEELHOUSE_SCALE: "1"
+        run: |
+          WHEELHOUSE_TEST_DIALECT=sqlite go test -count=1 -v -run TestAPageOfAMillionRowsIsFast ./internal/records
+          WHEELHOUSE_TEST_DIALECT=postgres \
+          WHEELHOUSE_TEST_DATABASE_URL="postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable" \
+            go test -count=1 -v -run TestAPageOfAMillionRowsIsFast ./internal/records
+
   fuzz:
     name: fuzz the list's parameters
     runs-on: ubuntu-24.04
