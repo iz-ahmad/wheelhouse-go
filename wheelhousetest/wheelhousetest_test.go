@@ -76,7 +76,12 @@ func (Products) Form() layout.Node {
 	)
 }
 
-func (Products) Table() []column.Column { return []column.Column{column.Text("name")} }
+func (Products) Table() []column.Column {
+	return []column.Column{
+		column.Text("name"), column.Money("price").Sum().Avg(), column.Number("stock").Sum().Max().Count(),
+		column.Date("released_on").Min(),
+	}
+}
 
 func (Products) Filters() []filter.Filter {
 	return []filter.Filter{filter.Select("status"), filter.NumberRange("stock")}
@@ -663,4 +668,45 @@ func TestEditingOneValue(t *testing.T) {
 	} {
 		fails(t, a, a.admin, func(p *wheelhousetest.Panel) { check(p.Resource("products")) }, says)
 	}
+}
+
+func TestAssertingTotals(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	panel := wheelhousetest.As(t, a.client, a.admin)
+	products := panel.Resource("products")
+	products.AssertTotal("price", "sum", "").AssertTotal("stock", "sum", "").AssertTotal("stock", "count", "0")
+
+	for name, p := range map[string]testapp.Product{
+		"saw":  {Stock: 2, Status: testapp.Live, Price: testapp.Money{Amount: 995, Currency: "EUR"}},
+		"nail": {Stock: 3, Status: testapp.Draft, Price: testapp.Money{Amount: 5, Currency: "EUR"}},
+		"tea":  {Status: testapp.Draft, Price: testapp.Money{Amount: 300, Currency: "JPY"}},
+	} {
+		p.Name = name
+		if err := model.Create(a.client.Context(), &p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	products.AssertTotal("price", "sum", "10.00 EUR, 300 JPY").AssertTotal("price", "avg", "5.00 EUR, 300 JPY").
+		AssertTotal("stock", "sum", "5").AssertTotal("stock", "max", "3").AssertTotal("stock", "count", "3").
+		AssertTotal("released_on", "min", "")
+	products.Tab("stocked").AssertTotal("price", "sum", "10.00 EUR")
+	products.Filter("status", "draft").AssertTotal("stock", "sum", "3")
+
+	for says, check := range map[string]func(*wheelhousetest.Resource){
+		`the sum of stock on products is "5", not "6"`: func(r *wheelhousetest.Resource) { r.AssertTotal("stock", "sum", "6") },
+		`no column "stok" on products, did you mean "stock"?`: func(r *wheelhousetest.Resource) {
+			r.AssertTotal("stok", "sum", "5")
+		},
+		`the column "stock" of products has no avg`: func(r *wheelhousetest.Resource) { r.AssertTotal("stock", "avg", "1") },
+		`has no tab "no"`:  func(r *wheelhousetest.Resource) { r.Tab("no").AssertTotal("stock", "sum", "5") },
+		"left out the fil": func(r *wheelhousetest.Resource) { r.Filter("nope", "1").AssertTotal("stock", "sum", "5") },
+	} {
+		fails(t, a, a.admin, func(p *wheelhousetest.Panel) { check(p.Resource("products")) }, says)
+	}
+	fails(t, a, a.member, func(p *wheelhousetest.Panel) {
+		p.Resource("categories").AssertTotal("name", "sum", "")
+	}, "can't be listed: status 403")
 }

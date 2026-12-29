@@ -156,6 +156,14 @@ func TestTheRealEngines(t *testing.T) {
 			found("carbonera", "Carbonara")
 			found("red chair", "Red chair")
 			found("walnut")
+			// The totals are of what the engine finds, within the scope.
+			sums, err := records.Of[memo]().Totals(client.Context(), records.Query{
+				Scope:  func(query any) any { return query.(*model.Builder[memo]).WhereEq("team_id", 1) },
+				Search: "carbonera", SearchIn: []string{"title"}, Engine: engine, Key: "id",
+			}, []records.Measure{{Column: "title", Of: []string{"count"}}}, 11)
+			if err != nil || sums.Fallback || sums.Plain["title"].Count != 1 {
+				t.Errorf("totals: got %+v, %v", sums, err)
+			}
 
 			write(t, client, 1, "Freshly written", "")
 			if !within(t, 2*time.Second, func() bool {

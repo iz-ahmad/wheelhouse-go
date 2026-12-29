@@ -155,7 +155,8 @@ export default function CellEditor({ slug, field, record, locale, label, onClose
       aria-busy={busy}
       className="flex flex-col gap-1.5 rounded-lg bg-card whitespace-normal"
     >
-      <div className="relative">
+      {/* Scrolled into view with room for the focus ring, however a browser rounds. */}
+      <div className="relative [&_:is(input,select,textarea)]:scroll-mx-1">
         <Control
           field={field}
           id={id}

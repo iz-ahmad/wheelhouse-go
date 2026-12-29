@@ -240,6 +240,13 @@
           },
           "sortable": {
             "type": "boolean"
+          },
+          "totals": {
+            "description": "What the footer shows of it: sum, avg, min, max or count.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -251,7 +258,8 @@
           "since",
           "hidden",
           "edits",
-          "blank"
+          "blank",
+          "totals"
         ],
         "type": "object"
       },
@@ -1145,6 +1153,98 @@
         },
         "required": [
           "counts"
+        ],
+        "type": "object"
+      },
+      "ApiTotal": {
+        "properties": {
+          "kind": {
+            "description": "How the values are written: the column's kind, or number for a count.",
+            "enum": [
+              "number",
+              "decimal",
+              "money",
+              "date",
+              "datetime",
+              "text",
+              "badge",
+              "boolean"
+            ],
+            "type": "string"
+          },
+          "more": {
+            "description": "Some currencies were left out.",
+            "type": "boolean"
+          },
+          "of": {
+            "enum": [
+              "sum",
+              "avg",
+              "min",
+              "max",
+              "count"
+            ],
+            "type": "string"
+          },
+          "values": {
+            "description": "One, or one for each currency.",
+            "items": {
+              "$ref": "#/components/schemas/ApiTotalValue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "of",
+          "kind",
+          "values",
+          "more"
+        ],
+        "type": "object"
+      },
+      "ApiTotalValue": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "value": {
+            "description": "Null when there is nothing to total.",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiTotals": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ApiTotal"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "search_fallback": {
+            "description": "The search engine didn't answer, so these are of plain text matches.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data",
+          "search_fallback"
         ],
         "type": "object"
       },
@@ -2805,6 +2905,106 @@
           }
         },
         "summary": "Count the records of each tab."
+      }
+    },
+    "/resources/{resource}/totals": {
+      "get": {
+        "operationId": "totals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tab's name.",
+            "in": "query",
+            "name": "tab",
+            "schema": {
+              "description": "A tab's name.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Each name:value, repeated. A range is name:from..to.",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Each name:value, repeated. A range is name:from..to.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTotals"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Total the columns that ask for it."
       }
     },
     "/resources/{resource}/views": {

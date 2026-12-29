@@ -16,6 +16,7 @@ import (
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/action"
+	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/filter"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -49,6 +50,15 @@ func (fuzzedProducts) Tabs() []tab.Tab {
 	return []tab.Tab{tab.All(), tab.Where("any", func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
 		return q.Where("stock", ">", -1).OrWhereEq("active", true)
 	})}
+}
+
+// totalledFuzz is the same products with totals under them.
+type totalledFuzz struct{ fuzzedProducts }
+
+func (totalledFuzz) Meta() resource.Meta { return resource.Meta{Slug: "totalled"} }
+
+func (totalledFuzz) Table() []column.Column {
+	return []column.Column{column.Text("name").Searchable(), column.Number("stock").Sum().Max()}
 }
 
 // indexedProduct is a product that a search engine keeps an index of.
@@ -85,7 +95,7 @@ func FuzzListParameters(f *testing.F) {
 	stub := &engineStub{}
 	client := testapp.New(now, wheelhouse.New(func(cfg *settings) {
 		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
-		cfg.Resources = []resource.Resource{fuzzedProducts{}, teamCategories{}, indexedProducts{}}
+		cfg.Resources = []resource.Resource{fuzzedProducts{}, teamCategories{}, indexedProducts{}, totalledFuzz{}}
 	}), searchedBy(stub, indexedProduct{})...)
 	user := testapp.User{Name: "Ana", Email: "ana@example.com"}
 	mine := testapp.Category{TeamID: 1, Name: "Tools"}
@@ -144,6 +154,20 @@ func FuzzListParameters(f *testing.F) {
 			default:
 				t.Fatalf("%q answers %d for %s: %s", query.Encode(), res.Status, slug, res.Body)
 			}
+		}
+
+		res := client.GetJSON("/admin/api/v1/resources/totalled/totals?" + query.Encode())
+		switch res.Status {
+		case http.StatusUnprocessableEntity:
+		case http.StatusOK:
+			// The two in scope hold 1 and 50.
+			for _, total := range decode[api.Totals](t, res).Data["stock"] {
+				if value := total.Values[0].Value; value != nil && *value != "1" && *value != "50" && *value != "51" {
+					t.Fatalf("%q totals %s %s, from outside the scope", query.Encode(), total.Of, *value)
+				}
+			}
+		default:
+			t.Fatalf("%q answers %d for the totals: %s", query.Encode(), res.Status, res.Body)
 		}
 	})
 }

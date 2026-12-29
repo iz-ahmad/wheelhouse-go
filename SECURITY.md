@@ -92,6 +92,7 @@ Every secure default is listed here with the test that proves it.
 | Editing a record needs `View` as well as `Update` | `TestEachOperationAsksItsOwnAbility` |
 | A save of a record changed since it was read is refused | `TestAStaleWriteIsRefused`, `TestOfEightWritersOneWins` |
 | What the database refuses is answered in the panel's words, never its own | `TestWhatTheDatabaseRefusesIsSaidInWords` |
+| A total counts only what the list would show: the policy's scope, then the tab, filters and search | `TestTotalsNeverLeaveTheScope`, `TestTotalsAreRefusedLikeTheList`, `FuzzListParameters` |
 | A record picker offers and takes only what the related policy allows, and a hidden link isn't named | `TestOptionsOfferWhatTheUserMaySee`, `TestOptionsOfAResourceTheUserMayNotSeeAreRefused`, `TestAnInvisibleLinkIsKeptAndNotNamed` |
 | A live check writes and locks nothing | `TestALiveCheckWritesAndLocksNothing` |
 | No record, form, conflict or validation response holds a secret | `TestNoRecordResponseHoldsASecret` |

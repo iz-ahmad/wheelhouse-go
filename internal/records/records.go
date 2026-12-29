@@ -52,6 +52,8 @@ type Source interface {
 	Keys(ctx context.Context, q Query, after any, limit int) ([]any, error)
 	// Matching counts them, by the same rule.
 	Matching(ctx context.Context, q Query) (int, error)
+	// Totals reads the totals of the columns over them.
+	Totals(ctx context.Context, q Query, measures []Measure, units int) (Sums, error)
 }
 
 // Query is one page of a list. Every column name in it is the model's own,

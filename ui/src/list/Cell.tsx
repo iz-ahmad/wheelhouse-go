@@ -7,7 +7,7 @@ import { formatDate, formatDateTime, formatMoney, formatNumber, formatSince } fr
 type Column = components['schemas']['ApiColumn']
 
 interface Props {
-  column: Column
+  column: Pick<Column, 'kind' | 'since'>
   cell: components['schemas']['ApiCell'] | undefined
   locale: string
   /** When the values were read. */

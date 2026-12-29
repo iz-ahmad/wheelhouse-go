@@ -11,6 +11,8 @@ describe('formatMoney', () => {
     ['5', 'EUR', '€0.05'],
     ['-5', 'EUR', '-€0.05'],
     ['123456789012345678', 'EUR', '€1,234,567,890,123,456.78'],
+    // A sum can be longer than any one value, and no digit may be lost to a float.
+    ['12345678901234567890', 'EUR', '€123,456,789,012,345,678.90'],
     // Intl gives these as cash amounts in some browsers, with no decimals.
     ['150000', 'PKR', 'PKR 1,500.00'],
     ['150000', 'HUF', 'HUF 1,500.00'],

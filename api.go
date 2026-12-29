@@ -104,7 +104,8 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		column := api.Column{
 			Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Help: translated(r, c.Help),
 			Sortable: c.Sortable, Since: c.Since, Hidden: c.Hidden, Edits: c.Edits,
-			Blank: c.Edits != "" && c.Kind == spec.Boolean && c.Field.Nullable,
+			Blank:  c.Edits != "" && c.Kind == spec.Boolean && c.Field.Nullable,
+			Totals: append([]string{}, c.Totals...),
 		}
 		// Display's values are text of the application's own.
 		if c.Display != nil {
@@ -169,6 +170,41 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 			record.Cells[name] = api.Cell{Value: cell.Value, Label: cell.Label, Tone: cell.Tone, Currency: cell.Currency, Decimals: cell.Decimals}
 		}
 		out.Data = append(out.Data, record)
+	}
+
+	return web.JSON(out)
+}
+
+func (p *Panel[U]) totals(r *web.Request) *web.Response {
+	s, refused := p.screen(r)
+	if refused != nil {
+		return refused
+	}
+
+	query := r.URL.Query()
+	search, invalid := searched(r)
+	if invalid != nil {
+		return invalid
+	}
+	filters := query["filter"]
+	if len(filters) > screens.MostFilterValues {
+		return web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
+	}
+
+	totals, fallback, err := s.Totals(r, screens.Request{Search: search, Tab: query.Get("tab"), Filters: filters})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	out := api.Totals{Data: map[string][]api.Total{}, SearchFallback: fallback}
+	for column, list := range totals {
+		for _, total := range list {
+			values := []api.TotalValue{}
+			for _, v := range total.Values {
+				values = append(values, api.TotalValue{Value: v.Value, Currency: v.Currency, Decimals: v.Decimals})
+			}
+			out.Data[column] = append(out.Data[column], api.Total{Of: total.Of, Kind: string(total.Kind), Values: values, More: total.More})
+		}
 	}
 
 	return web.JSON(out)

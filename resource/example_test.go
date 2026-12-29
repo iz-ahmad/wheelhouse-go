@@ -97,6 +97,18 @@ func (Inventory) Table() []column.Column {
 	}
 }
 
+// Takings is the table of "Totals under the list".
+type Takings struct{ resource.Base[models.Product] }
+
+func (Takings) Table() []column.Column {
+	return []column.Column{
+		column.Text("name").Searchable(),
+		column.Money("price").Sum().Avg(),
+		column.Number("stock").Sum(),
+		column.DateTime("created_at").Min().Max(),
+	}
+}
+
 type Posts struct{ resource.Base[models.Post] }
 
 func (Posts) Tabs() []tab.Tab {
@@ -185,6 +197,10 @@ func TestTheGuidesResourcesStart(t *testing.T) {
 		"edited in the list": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.AllowAll = true
 			cfg.Resources = []resource.Resource{Inventory{}, Categories{}}
+		},
+		"totalled": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.AllowAll = true
+			cfg.Resources = []resource.Resource{Takings{}, Categories{}}
 		},
 		"with only a policy": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.Resources = []resource.Resource{Categories{}}
