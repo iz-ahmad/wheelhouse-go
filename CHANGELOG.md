@@ -6,7 +6,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Changed
 
-- A model with a nullable `deleted_at` is no longer deleted for good: the panel moves its records to a trash. Set `Meta.NoTrash` to delete them as before. A user model with a `deleted_at` needs its user provider to refuse the trash; see `docs/sign-in.md`.
+- A model with a nullable `deleted_at` is no longer deleted for good: the panel moves its records to a trash. Set `Meta.NoTrash` to delete them as before. A user model with a `deleted_at` needs its user provider to refuse the trash; see `docs/sign-in.md`. A policy `Scope` that filtered `deleted_at` itself leaves the trash empty, so take that condition out.
 
 ### Added
 
