@@ -1,0 +1,57 @@
+import { useMutation } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import type { Download } from '../api/client'
+import { useApi } from '../api/queries'
+import { useNotice } from '../shell/Notices'
+
+export type Format = 'xlsx' | 'csv'
+
+/** What of a list to write. */
+export interface Wanted {
+  query: { tab: string; search: string; filter: string[]; sort: string }
+  columns: string[]
+  keys?: string[]
+  /** What to say once it is saved. */
+  done: string
+}
+
+export function useExport(slug: string) {
+  const api = useApi()
+  const notice = useNotice()
+  const [busy, setBusy] = useState(false)
+  // A second press can arrive before the first is drawn as busy.
+  const running = useRef(false)
+  // A mutation, so that a session's end is noticed.
+  const { mutateAsync } = useMutation({
+    mutationFn: ({ format, what }: { format: Format; what: Wanted }) =>
+      api.file('/resources/{resource}/export', { format, columns: what.columns, keys: what.keys }, { params: { resource: slug }, query: what.query }),
+  })
+
+  const start = async (format: Format, what: Wanted) => {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    notice(undefined)
+    try {
+      save(await mutateAsync({ format, what }))
+      notice(what.done)
+    } catch (error) {
+      notice(error instanceof Error ? error.message : String(error), { asks: true })
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  return { busy, start }
+}
+
+function save({ blob, name }: Download) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  // The browser has taken the file by the time the event has been handled.
+  setTimeout(() => URL.revokeObjectURL(url))
+}
