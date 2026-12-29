@@ -1,11 +1,13 @@
 package screens_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
@@ -403,5 +405,43 @@ func TestAnExportsName(t *testing.T) {
 
 	if want := "products-" + date.Now(a.ctx).Format(time.DateOnly) + ".xlsx"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+type measured struct{ resource.Base[testapp.Meeting] }
+
+func (measured) Table() []column.Column {
+	return []column.Column{column.Text("name"), column.Number("ratio")}
+}
+
+func TestAnExportedFloatIsANumberInExcel(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	ratio := 1.1
+	ratio *= 3
+	create(t, a, &testapp.Meeting{Name: "a", Ratio: &ratio})
+	s := screen(t, measured{})
+	e := screens.Export{Format: sheet.Excel}
+	keys, _, err := s.Exported(a.ctx, e, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := s.WriteExport(a.ctx, e, keys, &out, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	z, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := fs.ReadFile(z, "xl/worksheets/sheet1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rows), "<c><v>3.3</v></c>") {
+		t.Errorf("got %s", rows)
 	}
 }
