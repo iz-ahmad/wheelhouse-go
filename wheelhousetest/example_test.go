@@ -50,6 +50,15 @@ func ExampleResource_Act() {
 	}
 }
 
+func ExampleResource_Export() {
+	_ = func(t *testing.T, client *laraveltest.Client, support testapp.User) {
+		products := wheelhousetest.As(t, client, &support).Resource("products")
+
+		products.Filter("status", "live").Export().
+			AssertRows([]string{"Desk lamp", "live", "49.90", "EUR"})
+	}
+}
+
 func ExampleResource_Restore() {
 	_ = func(t *testing.T, client *laraveltest.Client, support testapp.User, mine testapp.Product) {
 		products := wheelhousetest.As(t, client, &support).Resource("products")

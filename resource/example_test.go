@@ -199,6 +199,19 @@ func editNote(*models.Note) auth.Ability[models.User] { return viewNotes() }
 
 func purgeNote(*models.Note) auth.Ability[models.User] { return viewCategories() }
 
+// Shelves is the resource of docs/exports.md.
+type Shelves struct{ resource.Base[models.Category] }
+
+func (Shelves) Policy() policy.Policy {
+	return policy.For[models.User, models.Category]{
+		ViewAny:    viewCategories,
+		Export:     exportCategories,
+		AllRecords: true,
+	}
+}
+
+func exportCategories() auth.Ability[models.User] { return viewCategories() }
+
 // History is the resource of docs/large-tables.md.
 type History struct{ resource.Base[models.Note] }
 
@@ -239,6 +252,12 @@ func Example_notices() {
 	})
 }
 
+func Example_exports() {
+	wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {
+		cfg.Exports.Direct = 50_000
+	})
+}
+
 func TestTheGuidesResourcesStart(t *testing.T) {
 	t.Parallel()
 
@@ -269,6 +288,10 @@ func TestTheGuidesResourcesStart(t *testing.T) {
 			cfg.AllowAll = true
 			cfg.Resources = []resource.Resource{History{}}
 		},
+		"exported": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.Exports.Direct = 50_000
+			cfg.Resources = []resource.Resource{Shelves{}}
+		},
 		"with only a policy": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.Resources = []resource.Resource{Categories{}}
 		},
@@ -291,7 +314,7 @@ func TestTheGuideMatchesTheExamples(t *testing.T) {
 	}
 	code := lines(string(source))
 
-	for _, name := range []string{"resources.md", "large-tables.md"} {
+	for _, name := range []string{"resources.md", "large-tables.md", "exports.md"} {
 		guide, err := fs.ReadFile(os.DirFS("../docs"), name)
 		if err != nil {
 			t.Fatal(err)

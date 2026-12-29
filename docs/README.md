@@ -8,9 +8,10 @@ Start with the tutorial. The rest is in the order you're likely to need it.
 4. [Actions](actions.md): what people do with records besides editing them.
 5. [Search](search.md): searching lists with Meilisearch or Typesense.
 6. [Large tables](large-tables.md): counting and paging when there are very many rows.
-7. [Signing in](sign-in.md): who gets in, and how.
-8. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
-9. [Testing your panel](testing.md): what each user sees and may change.
+7. [Exports](exports.md): lists as Excel and CSV files.
+8. [Signing in](sign-in.md): who gets in, and how.
+9. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
+10. [Testing your panel](testing.md): what each user sees and may change.
 
 ## Why it works this way
 
@@ -34,6 +35,7 @@ Decision records, one for each choice that was hard to make:
 - [016. Editing in place](adr/016-editing-in-place.md)
 - [017. A trash for models with a deleted_at](adr/017-trash.md)
 - [018. Large tables](adr/018-large-tables.md)
+- [019. Exports](adr/019-exports.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved
