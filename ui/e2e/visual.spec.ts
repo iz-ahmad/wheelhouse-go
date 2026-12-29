@@ -39,7 +39,8 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
       await expect(page.getByRole('dialog', { name: 'Columns' })).toBeVisible()
     },
   ],
-  ['form', '/products/1', async (page) => expect(page.getByRole('combobox', { name: /^Category/ })).toContainText('Kitchen')],
+  ['form', '/products/1/edit', async (page) => expect(page.getByRole('combobox', { name: /^Category/ })).toContainText('Kitchen')],
+  ['detail', '/products/4', async (page) => expect(page.getByRole('button', { name: 'Edit Price' })).toBeVisible()],
   [
     'form-errors',
     '/products/new',
@@ -68,7 +69,7 @@ const pages: [string, string, (page: Page) => Promise<void>][] = [
   ],
   [
     'action',
-    '/products/4',
+    '/products/4/edit',
     async (page) => {
       await page.getByRole('button', { name: 'Actions', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Move to category' }).click()

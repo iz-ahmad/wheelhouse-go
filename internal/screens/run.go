@@ -229,6 +229,11 @@ func (s *Screen) leadsHere(to string) bool {
 		return false
 	}
 
+	// A record's form is a page of its own.
+	if record, form := strings.CutSuffix(key, "/edit"); form {
+		key = record
+	}
+
 	return !keyed || key != "" && key != "." && key != ".." && !strings.Contains(key, "/")
 }
 

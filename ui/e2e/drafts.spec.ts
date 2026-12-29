@@ -7,7 +7,7 @@ const kept = (page: Page) => page.getByText('Draft saved')
 const offer = (page: Page) => page.getByRole('region', { name: /^Unsaved changes from/ })
 const stored = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('wheelhouse:draft:')))
 
-async function open(page: Page, server: string, path = '/products/1') {
+async function open(page: Page, server: string, path = '/products/1/edit') {
   await signIn(page, 'admin', server)
   await page.goto(`${server}/admin${path}`)
   await expect(name(page)).toBeVisible()
@@ -129,6 +129,8 @@ test('leaving before it was stored still keeps it, and says so', async ({ page, 
   await expect(page.getByRole('alertdialog')).toContainText('A draft stays on this device.')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click()
   await page.getByRole('link', { name: 'Cast iron skillet' }).click()
+  await expect(page.getByRole('main')).toContainText('You have an unsaved draft.')
+  await page.getByRole('main').getByRole('link', { name: 'Open the form' }).click()
   await offer(page).getByRole('button', { name: 'Restore' }).click()
   await expect(name(page)).toHaveValue('Left in a hurry')
 })

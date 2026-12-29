@@ -75,7 +75,7 @@ func (s *Screen) Find(ctx context.Context, search string) ([]Hit, bool, error) {
 
 // oneLine is a list's cell as one line of text.
 func oneLine(ctx context.Context, c Column, record reflect.Value) string {
-	out := cell(ctx, c, record)
+	out := cell(ctx, c, record, longestText)
 	switch {
 	case out.Translate:
 		return lang.Get(ctx, out.Label)

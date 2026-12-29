@@ -552,13 +552,13 @@ test('a folded menu keeps its width for the icons', async ({ page }) => {
 for (const [script, path, press] of [
   [
     'ActionDialog',
-    '/products/4',
+    '/products/4/edit',
     async (page: Page) => {
       await page.getByRole('button', { name: 'Actions', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
     },
   ],
-  ['ActionMenu', '/products/4', (page: Page) => page.getByRole('button', { name: 'Actions', exact: true }).click()],
+  ['ActionMenu', '/products/4/edit', (page: Page) => page.getByRole('button', { name: 'Actions', exact: true }).click()],
   ['SelectionBar', '/products', (page: Page) => page.getByRole('checkbox', { name: 'Select Jute rug' }).check()],
   [
     'BulkDialog',
@@ -589,7 +589,7 @@ for (const [script, path, press] of [
 test('a part that never arrives behind a dialog is read out too', async ({ page, problems }) => {
   problems.allowConsole(brokenScript)
   await page.route('**/assets/Picker-*.js', (route) => route.abort())
-  await open(page, '/admin/products/4')
+  await open(page, '/admin/products/4/edit')
   await page.getByRole('button', { name: 'Actions', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Move to category', exact: true }).click()
 

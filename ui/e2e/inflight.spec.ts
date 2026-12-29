@@ -12,7 +12,7 @@ const offer = (page: Page) => page.getByRole('region', { name: /^Unsaved changes
 const stored = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('wheelhouse:draft:')).map((key) => localStorage.getItem(key)).join())
 
-async function open(page: Page, server: string, path = '/products/1') {
+async function open(page: Page, server: string, path = '/products/1/edit') {
   await signIn(page, 'admin', server)
   await page.goto(`${server}/admin${path}`)
   await expect(name(page)).toBeVisible()

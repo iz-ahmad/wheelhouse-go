@@ -83,6 +83,13 @@ func (Products) Table() []column.Column {
 	}
 }
 
+func (Products) Detail() layout.Node {
+	return layout.Stack(
+		column.Text("name"), column.Money("price"), column.Number("stock"), column.Badge("status"),
+		column.Boolean("active"), column.Date("released_on"),
+	)
+}
+
 func (Products) Filters() []filter.Filter {
 	return []filter.Filter{filter.Select("status"), filter.NumberRange("stock")}
 }
@@ -709,4 +716,35 @@ func TestAssertingTotals(t *testing.T) {
 	fails(t, a, a.member, func(p *wheelhousetest.Panel) {
 		p.Resource("categories").AssertTotal("name", "sum", "")
 	}, "can't be listed: status 403")
+}
+
+func TestAssertingWhatARecordShows(t *testing.T) {
+	t.Parallel()
+
+	a := start(t, "/admin")
+	saw := testapp.Product{Name: "Saw", Status: testapp.OutOfStock, Stock: 2, Price: testapp.Money{Amount: 995, Currency: "EUR"}}
+	if err := model.Create(a.client.Context(), &saw); err != nil {
+		t.Fatal(err)
+	}
+
+	wheelhousetest.As(t, a.client, a.admin).Resource("products").
+		AssertShows(saw.ID, "name", "Saw").AssertShows(saw.ID, "price", "9.95 EUR").AssertShows(saw.ID, "stock", "2").
+		AssertShows(saw.ID, "status", "Out of stock").AssertShows(saw.ID, "active", "false").AssertShows(saw.ID, "released_on", "")
+
+	for says, check := range map[string]func(*wheelhousetest.Panel){
+		fmt.Sprintf(`the stock of products/%d shows "2", not "3"`, saw.ID): func(p *wheelhousetest.Panel) {
+			p.Resource("products").AssertShows(saw.ID, "stock", "3")
+		},
+		`no column "stok" on the page of products, did you mean "stock"?`: func(p *wheelhousetest.Panel) {
+			p.Resource("products").AssertShows(saw.ID, "stok", "2")
+		},
+		"tags has no page to read a record on": func(p *wheelhousetest.Panel) {
+			p.Resource("tags").AssertShows(1, "name", "x")
+		},
+		"products/999 can't be read: status 404": func(p *wheelhousetest.Panel) {
+			p.Resource("products").AssertShows(999, "name", "x")
+		},
+	} {
+		fails(t, a, a.admin, check, says)
+	}
 }

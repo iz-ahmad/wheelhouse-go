@@ -101,6 +101,7 @@ Every secure default is listed here with the test that proves it.
 | A session that ends while editing covers the form | `ui/e2e/record.spec.ts`, "another user signing in doesn’t see the form" |
 | A tab left open reloads when someone else has signed in since | `ui/e2e/inflight.spec.ts`, "another user signing in replaces the page on focus", "a user who may not open the panel replaces the page too" |
 | After installing, nobody is an admin, and the `IsAdmin` flag the installer adds is in no screen or response | `TestInstalling`, `TestTheFlagThatLetsUsersInIsInNoResponse` |
+| A detail page shows no secret, no record outside the policy's scope, and nothing of a related record the user may not see | `TestADetailNeverShowsASecret`, `TestADetailOfARecordOutsideTheScope`, `TestADetailHidesARelatedRecordTheUserMayNotSee`, `TestNoRecordResponseHoldsASecret` |
 | A flag the user model already had is kept, and the installer says who it lets in | `TestReusingAFlagIsSaid` |
 | A policy written by `wheelhouse:make-resource` refuses everyone | `TestAResourceWithoutAllowAllGetsAPolicy` |
 | Writing out a trimmed resource brings back no column | `TestATrimmedResourceStaysTrimmed` |

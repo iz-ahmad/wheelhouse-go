@@ -407,6 +407,69 @@ func (r *Resource) AssertDoesNotSee(keys ...any) *Resource {
 	return r
 }
 
+// AssertShows fails unless a column of the record's page, as Detail lays it
+// out, reads want. A badge reads as its label, money with its currency, "9.95
+// EUR", and an empty value, or one the user may not see, as "".
+func (r *Resource) AssertShows(key any, column, want string) *Resource {
+	p := r.panel
+	p.t.Helper()
+	id := p.key(key)
+	res := p.client.GetJSON(r.url("detail"))
+	switch res.Status {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		p.t.Fatalf("%s: %s has no page to read a record on: give the resource a Detail", p.who, r.slug)
+	default:
+		p.t.Fatalf("%s: the page of %s can't be read: status %d", p.who, r.slug, res.Status)
+	}
+	page := decode[struct {
+		Columns []struct {
+			Name string `json:"name"`
+			Kind string `json:"kind"`
+		} `json:"columns"`
+	}](p, res)
+
+	var names []string
+	kind := ""
+	for _, c := range page.Columns {
+		names = append(names, c.Name)
+		if c.Name == column {
+			kind = c.Kind
+		}
+	}
+	if !slices.Contains(names, column) {
+		p.t.Fatalf("%s: no column %q on the page of %s%s", p.who, column, r.slug, meant(column, names))
+	}
+
+	res = r.Record(key)
+	if res.Status != http.StatusOK {
+		p.t.Fatalf("%s: %s/%s can't be read: status %d", p.who, r.slug, id, res.Status)
+	}
+	cell := decode[struct {
+		Cells map[string]struct {
+			Value    *string `json:"value"`
+			Label    string  `json:"label"`
+			Currency string  `json:"currency"`
+			Decimals *int    `json:"decimals"`
+		} `json:"cells"`
+	}](p, res).Cells[column]
+
+	got := cell.Label
+	if got == "" && cell.Value != nil {
+		got = *cell.Value
+		// An amount of money is sent as a whole number of its smallest unit.
+		if kind == "money" {
+			got = r.amount(got, cell.Currency, cell.Decimals)
+		}
+		got = strings.TrimSpace(got + " " + cell.Currency)
+	}
+	if got != want {
+		p.t.Errorf("%s: the %s of %s/%s shows %q, not %q", p.who, column, r.slug, id, got, want)
+	}
+
+	return r
+}
+
 // Record reads one record.
 func (r *Resource) Record(key any) *webtest.Response {
 	r.panel.t.Helper()

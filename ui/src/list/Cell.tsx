@@ -12,6 +12,8 @@ interface Props {
   locale: string
   /** When the values were read. */
   now: Date
+  /** Long text takes the lines it needs, instead of being cut. */
+  wrap?: boolean
 }
 
 const tones = {
@@ -22,7 +24,7 @@ const tones = {
   info: 'tone-info',
 }
 
-export function Cell({ column, cell, locale, now }: Props) {
+export function Cell({ column, cell, locale, now, wrap = false }: Props) {
   const value = cell?.value
   if (value === undefined || value === null || value === '') {
     return (
@@ -49,7 +51,7 @@ export function Cell({ column, cell, locale, now }: Props) {
     }
     case 'badge':
       return (
-        <span className={`inline-block max-w-48 truncate badge ${tones[cell?.tone ?? 'neutral']}`}>
+        <span className={`inline-block badge ${wrap ? 'wrap-anywhere' : 'max-w-48 truncate'} ${tones[cell?.tone ?? 'neutral']}`}>
           {cell?.label || value}
         </span>
       )
@@ -70,7 +72,7 @@ export function Cell({ column, cell, locale, now }: Props) {
     }
     default:
       return (
-        <span dir="auto" title={value} className="block w-fit max-w-44 truncate sm:max-w-xs">
+        <span dir="auto" title={wrap ? undefined : value} className={wrap ? 'wrap-anywhere whitespace-pre-line' : 'block w-fit max-w-44 truncate sm:max-w-xs'}>
           {value}
         </span>
       )

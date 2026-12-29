@@ -215,6 +215,8 @@ test('views and columns work with the keyboard alone', async ({ page, ownServer 
   await page.keyboard.press('Enter')
   await expect(menu(page)).toBeVisible()
   await settled(page)
+  // The menu takes the focus a moment after it shows, and a key before that is the button's.
+  await expect(page.locator('[role=menu]:focus, [role=menu] :focus')).toHaveCount(1)
   await page.keyboard.press('End')
   await expect(menu(page).getByRole('menuitem', { name: 'Save this view…' })).toBeFocused()
   await page.keyboard.press('Enter')

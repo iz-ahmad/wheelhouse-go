@@ -26,6 +26,7 @@ func ExampleAs() {
 		products.Update(mine.ID, wheelhousetest.Values{"status": "live"}).AssertOK()
 		products.Delete(mine.ID).AssertForbidden()
 		products.Edit(mine.ID, "stock", wheelhousetest.Values{"stock": 12}).AssertOK()
+		products.AssertShows(mine.ID, "price", "49.90 EUR")
 		products.Filter("status", "live").AssertTotal("price", "sum", "49.90 EUR")
 		products.Tab("live").Filter("stock", "..5").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
 

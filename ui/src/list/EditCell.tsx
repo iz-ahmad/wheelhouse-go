@@ -268,7 +268,7 @@ function Switch({ editing, column, recordKey, label, value, refusal, onSaved }: 
       message = result.message
     }
     const elsewhere = result.kind === 'invalid' && result.elsewhere
-    const link = elsewhere ? { href: `/${editing.slug}/${encodeURIComponent(recordKey)}`, label: m('openForm') } : undefined
+    const link = elsewhere ? { href: `/${editing.slug}/${encodeURIComponent(recordKey)}/edit`, label: m('openForm') } : undefined
     notice(m('actionFailed', { action: label, message }), { asks: true, link })
   }
 

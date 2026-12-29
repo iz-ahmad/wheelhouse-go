@@ -131,6 +131,33 @@ The list links its first column to the record, and "New …" opens an empty form
 
 What is typed is also kept in the browser's `localStorage` a second after the last change, and offered the next time the form opens: "Restore" or "Discard". A draft holds only the changed fields, what they held before, and the names of records picked in them. It is removed when the record is saved or deleted, and after a week. It isn't encrypted and signing out doesn't remove it, so set `Meta.NoDrafts` for forms that shouldn't stay on a device.
 
+## A page to read a record on
+
+A record opens on its form. Give the resource a `Detail` and it opens on a page to read it on instead, with the form behind an **Edit** button:
+
+```go
+func (Products) Detail() layout.Node {
+	return layout.Stack(
+		layout.Section("Product", layout.Grid(2,
+			column.Text("name").Editable(),
+			column.Text("category.name").Label("Category").Editable(),
+			column.Money("price").Editable(),
+			column.Text("description").Editable(),
+		)),
+		layout.Side(
+			column.Badge("status").Editable(),
+			column.DateTime("created_at").Since(),
+		),
+	)
+}
+```
+
+`Detail` is laid out as a form is, with columns where a form has fields. A column shows its value as in a list, with long text on as many lines as it takes, and never a secret. `Sortable`, `Searchable`, `HiddenByDefault` and totals are for a list, and startup stops at them, as it does at a `Detail` without the policy's `View`.
+
+`Editable` puts a pencil beside the value. It works for every field the form has: money with its currency, a relationship, a long text, a date. Save or Enter saves, with Ctrl or ⌘ in a long text, and pressing another pencil saves what was typed first. The field's rules apply, and a value someone else changed meanwhile is asked about, as [in a list](#editing-in-the-list). There is no pencil for someone who may not update the record, or while `VisibleWhen` hides the field.
+
+The page is at `{path}/products/12` and the form at `{path}/products/12/edit`. An [action](actions.md) can send a person to either with `To`. [`AssertShows`](testing.md#records) checks what the page shows.
+
 ## The list
 
 Search, sorting, the page and the page size are kept in the address, so a list can be linked and reloaded. A page holds 10, 25, 50 or 100 rows.
@@ -156,7 +183,7 @@ func (Inventory) Table() []column.Column {
 }
 ```
 
-The form's field for the same column says how the value is edited and checked, with its label, options and rules. It works for `field.Toggle`, `Select`, `Text`, `Email`, `Number` and `Decimal`. Startup stops when the form has no such field, the field is `ReadOnly`, `OnlyOnCreate` or of another kind, the column belongs to a relationship, or the policy has no `Update`. A derived table has no editable columns: write `Table` to have them.
+The form's field for the same column says how the value is edited and checked, with its label, options and rules. In a list it works for `field.Toggle`, `Select`, `Text`, `Email`, `Number` and `Decimal`; [a record's own page](#a-page-to-read-a-record-on) edits every kind. Startup stops when the form has no such field, the field is `ReadOnly`, `OnlyOnCreate` or of another kind, the column belongs to a relationship, or the policy has no `Update`. A derived table has no editable columns: write `Table` to have them.
 
 A toggle is a switch that saves at once. Another cell opens an editor: Enter saves, Escape cancels, and leaving it with a changed value saves. A select saves as soon as something is chosen. A toggle that can be left unset is chosen from three like a select. A field that `VisibleWhen` hides for a record isn't edited in its row. An editable title stays a link to its record, with a pencil beside it.
 

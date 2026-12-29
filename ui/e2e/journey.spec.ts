@@ -21,6 +21,7 @@ test('signing in, making, changing and deleting a product, and signing out', asy
   await button('Create').click()
 
   await expect(heading('Ash stool')).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
   await name.fill('Oak stool')
   await button('Save').click()
   await expect(heading('Oak stool')).toBeVisible()

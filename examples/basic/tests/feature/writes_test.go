@@ -154,7 +154,7 @@ func TestTheProductFormHasItsParts(t *testing.T) {
 		parts = append(parts, part.Kind)
 	}
 	want := []string{
-		"name:text", "category:belongs_to", "price:money", "weight:decimal",
+		"name:text", "category:belongs_to", "price:money", "weight:decimal", "description:textarea",
 		"stock:number", "restocked_at:datetime", "status:select", "available_on:date",
 	}
 	if !slices.Equal(fields, want) {

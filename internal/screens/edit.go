@@ -189,40 +189,45 @@ var fieldFor = map[spec.Kind]spec.FieldKind{
 	spec.Date: spec.DateField, spec.DateTime: spec.DateTimeField,
 }
 
-// edits ties each editable column to the field that changes its value.
-func (b builder) edits(s *Screen) {
-	for i, c := range s.Columns {
+// edits ties each editable column to the field that changes its value. A list
+// edits fewer kinds of field than a page does.
+func (b builder) edits(s *Screen, source string, columns []Column, inList bool) {
+	for i, c := range columns {
 		if !c.Editable {
 			continue
 		}
-		says := fmt.Sprintf("Table: column.%s(%q) is Editable, but ", constructor(c.Kind), c.Name)
+		says := fmt.Sprintf("%s: column.%s(%q) is Editable, but ", source, constructor(c.Kind), c.Name)
 		refuse := func(why, fix string) { b.add(says+why, fix) }
 
+		// A related column is changed by picking another record.
+		stored, wanted := c.Field.Name, fmt.Sprintf("field.%s(%q)", fieldConstructors[fieldFor[c.Kind]], c.Name)
 		if c.Relation != nil {
-			refuse("a list can't edit a relationship.", "Remove Editable.")
+			if inList {
+				refuse("a list can't edit a relationship.", "Remove Editable.")
 
-			continue
+				continue
+			}
+			stored, wanted = c.Relation.ForeignKey, fmt.Sprintf("field.BelongsTo(%q)", c.Relation.Name)
 		}
 		var field *Field
 		if s.Form != nil {
-			if at := slices.IndexFunc(s.Form.Fields, func(f Field) bool { return f.Column.Name == c.Field.Name }); at >= 0 {
+			if at := slices.IndexFunc(s.Form.Fields, func(f Field) bool { return f.Column.Name == stored }); at >= 0 {
 				field = &s.Form.Fields[at]
 			}
 		}
 		switch {
 		case field == nil:
-			refuse("the form has no field for it.", fmt.Sprintf("Add field.%s(%q) to Form, or remove Editable.",
-				fieldConstructors[fieldFor[c.Kind]], c.Name))
+			refuse("the form has no field for it.", fmt.Sprintf("Add %s to Form, or remove Editable.", wanted))
 		case field.ReadOnly:
 			refuse("its field is ReadOnly.", "Remove Editable.")
 		case field.OnlyOnCreate:
 			refuse("its field is OnlyOnCreate.", "Remove Editable.")
-		case !slices.Contains(listEdits, field.Kind):
+		case inList && !slices.Contains(listEdits, field.Kind):
 			refuse("a list can't edit "+kindNames[field.Kind]+".", "Remove Editable.")
 		case s.Policy != nil && !s.Policy.Has("update"):
 			refuse("the policy has no Update, so nobody could.", "Add Update to the policy, or remove Editable.")
 		default:
-			s.Columns[i].Edits = field.Name
+			columns[i].Edits = field.Name
 		}
 	}
 }

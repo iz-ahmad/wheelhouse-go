@@ -6,8 +6,8 @@
 //	cfg.Resources = []resource.Resource{resource.Of[models.Post]()}
 //
 // To change what the panel derives from the model, embed [Base] and write any
-// of Meta, Table, Form, Filters, Tabs and Policy, and Actions for what else can
-// be done with the records:
+// of Meta, Table, Form, Filters, Tabs and Policy, Actions for what else can be
+// done with the records, and Detail for a page to read one on:
 //
 //	type Posts struct{ resource.Base[models.Post] }
 //

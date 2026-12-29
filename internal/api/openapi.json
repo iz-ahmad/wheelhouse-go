@@ -334,6 +334,30 @@
         ],
         "type": "object"
       },
+      "ApiDetail": {
+        "properties": {
+          "columns": {
+            "description": "In reading order.",
+            "items": {
+              "$ref": "#/components/schemas/ApiColumn"
+            },
+            "type": "array"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/ApiFormNode"
+          },
+          "singular": {
+            "description": "What one record is called.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "singular",
+          "columns",
+          "layout"
+        ],
+        "type": "object"
+      },
       "ApiErrorBody": {
         "properties": {
           "errors": {
@@ -586,6 +610,10 @@
             },
             "type": "array"
           },
+          "column": {
+            "description": "A column's name, on a detail page.",
+            "type": "string"
+          },
           "columns": {
             "type": "integer"
           },
@@ -596,6 +624,7 @@
           "kind": {
             "enum": [
               "field",
+              "column",
               "stack",
               "grid",
               "section",
@@ -849,6 +878,13 @@
           "can_update": {
             "type": "boolean"
           },
+          "cells": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApiCell"
+            },
+            "description": "What the detail page shows, by column; left out without one.",
+            "type": "object"
+          },
           "key": {
             "type": "string"
           },
@@ -965,6 +1001,10 @@
             },
             "type": "array"
           },
+          "detail": {
+            "description": "Whether a record has a page to read it on.",
+            "type": "boolean"
+          },
           "filters": {
             "description": "Those the user may use.",
             "items": {
@@ -1016,6 +1056,7 @@
           "singular",
           "can_create",
           "can_view",
+          "detail",
           "searchable",
           "sort",
           "per_page",
@@ -1972,6 +2013,66 @@
           }
         },
         "summary": "Remember which columns the user sees."
+      }
+    },
+    "/resources/{resource}/detail": {
+      "get": {
+        "operationId": "detail",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Describe the page a record is read on."
       }
     },
     "/resources/{resource}/filters/{filter}/options": {

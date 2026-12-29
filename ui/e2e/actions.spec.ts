@@ -15,7 +15,7 @@ const items = (page: Page) => page.getByRole('menu').getByRole('menuitem')
 const running = (request: Request) => request.method() === 'POST' && request.url().includes('/actions/')
 
 // Product 4, the Jute rug, is a draft with 39 in stock. Product 1 is sold out.
-async function open(page: Page, server: string, path = '/products/4', who: 'admin' | 'support' = 'admin') {
+async function open(page: Page, server: string, path = '/products/4/edit', who: 'admin' | 'support' = 'admin') {
   await signIn(page, who, server)
   await page.goto(`${server}/admin${path}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -258,7 +258,7 @@ test('nothing is offered that the person may not do', async ({ page, ownServer }
   await expect(page.getByRole('table')).toBeVisible()
   await expect(button(page, 'Archive sold out')).toHaveCount(0)
 
-  await page.goto(`${ownServer}/admin/products/4`)
+  await page.goto(`${ownServer}/admin/products/4/edit`)
   await button(page, 'Actions').click()
   await expect(item(page, 'Publish')).toBeVisible()
   await expect(item(page, 'Archive')).toHaveCount(0)

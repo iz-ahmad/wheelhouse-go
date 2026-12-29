@@ -21,13 +21,16 @@ interface Props {
 const columns = ['', '', 'sm:grid-cols-2', 'sm:grid-cols-2 xl:grid-cols-3', 'sm:grid-cols-2 xl:grid-cols-4']
 const card = 'card flex min-w-0 flex-col gap-5 p-5'
 
-export const fieldsIn = (node: FormNode): string[] =>
-  node.kind === 'field' ? [node.field ?? ''] : (node.children ?? []).flatMap(fieldsIn)
+// A form holds fields, and a detail page columns, in the same places.
+const leaf = (node: FormNode) => node.kind === 'field' || node.kind === 'column'
+const nameOf = (node: FormNode) => node.field ?? node.column ?? ''
+
+export const fieldsIn = (node: FormNode): string[] => (leaf(node) ? [nameOf(node)] : (node.children ?? []).flatMap(fieldsIn))
 
 /** The tabs to open so that the field is on screen, by their paths. */
 export function tabsHolding(node: FormNode, name: string, path = '0'): Record<string, number> | undefined {
-  if (node.kind === 'field') {
-    return node.field === name ? {} : undefined
+  if (leaf(node)) {
+    return nameOf(node) === name ? {} : undefined
   }
   for (const [index, child] of (node.children ?? []).entries()) {
     const inner = tabsHolding(child, name, `${path}.${index}`)
@@ -51,7 +54,7 @@ export function Layout(props: Props) {
     const runs: { start: number; loose: boolean; children: number[] }[] = []
     for (const [index, child] of (of.children ?? []).entries()) {
       if (!wanted(child)) continue
-      const loose = child.kind === 'field' || child.kind === 'grid'
+      const loose = leaf(child) || child.kind === 'grid'
       const last = runs.at(-1)
       if (loose && last?.loose) last.children.push(index)
       else runs.push({ start: index, loose, children: [index] })
@@ -75,12 +78,12 @@ export function Layout(props: Props) {
   if (node.kind !== 'tabs' && !some(fieldsIn(node))) {
     return null
   }
-  if (carded && node.kind === 'field') {
-    return props.renderField(node.field ?? '')
+  if (carded && leaf(node)) {
+    return props.renderField(nameOf(node))
   }
 
   // A layout may be one field or one grid, with nothing around it to bring a card.
-  if (!carded && (node.kind === 'field' || node.kind === 'grid')) {
+  if (!carded && (leaf(node) || node.kind === 'grid')) {
     return (
       <div data-card className={card}>
         <Layout {...props} carded />

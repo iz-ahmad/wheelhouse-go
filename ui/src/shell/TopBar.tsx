@@ -4,12 +4,13 @@ import { Link, useLocation } from 'wouter'
 import type { NavigationItem } from '../api/queries'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
+import type { Crumb } from './context'
 import { samePath, within } from './path'
 
 interface Props {
   items: NavigationItem[]
   collapsed: boolean
-  crumb: string | undefined
+  crumb: Crumb | undefined
   onCollapse: (collapsed: boolean) => void
   menu: { open: boolean; button: Ref<HTMLButtonElement>; onOpen: () => void; onIntent: () => void }
   children: ReactNode
@@ -61,9 +62,17 @@ export function TopBar({ items, collapsed, crumb, onCollapse, menu, children }: 
                   </Link>
                   {crumb !== undefined && <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted rtl:-scale-x-100" />}
                 </li>
+                {crumb?.href !== undefined && (
+                  <li className="flex min-w-0 items-center gap-1.5">
+                    <Link href={crumb.href} className="truncate rounded-sm text-muted transition-colors hover:text-ink">
+                      {crumb.text}
+                    </Link>
+                    <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted rtl:-scale-x-100" />
+                  </li>
+                )}
                 {crumb !== undefined && (
                   <li aria-current="page" className="min-w-0 truncate font-medium">
-                    {crumb}
+                    {crumb.href === undefined ? crumb.text : m('edit')}
                   </li>
                 )}
               </>

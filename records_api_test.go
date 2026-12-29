@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/webtest"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/cond"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
@@ -220,10 +221,16 @@ func TestWritesNeedTheSameSite(t *testing.T) {
 	}
 }
 
+type pagedUsers struct{ resource.Base[testapp.User] }
+
+func (pagedUsers) Detail() layout.Node {
+	return layout.Stack(column.Text("name"), column.Text("email"))
+}
+
 func TestNoRecordResponseHoldsASecret(t *testing.T) {
 	t.Parallel()
 
-	client := shop(t)
+	client := panelOf(t, []resource.Resource{pagedProducts{}, teamCategories{}, pagedUsers{}})
 	token := "api-token-value"
 	product := goods("Saw")
 	product.APIToken, product.CostNote = &token, "cost-note-value"
@@ -233,6 +240,7 @@ func TestNoRecordResponseHoldsASecret(t *testing.T) {
 	for slug, key := range map[string]string{"products": strconv.FormatInt(product.ID, 10), "users": signedInKey(t, client)} {
 		base := "/admin/api/v1/resources/" + slug
 		answers[slug+" form"] = client.GetJSON(base + "/form")
+		answers[slug+" detail"] = client.GetJSON(base + "/detail")
 		answers[slug+" record"] = client.GetJSON(base + "/records/" + key)
 		stale := input("Saw")
 		stale["email"], stale["is_admin"], stale["_version"] = "ana@example.com", false, strings.Repeat("0", 64)
@@ -352,5 +360,83 @@ func TestValuesArriveAsText(t *testing.T) {
 		if got := record.Values["active"].Value; got == nil || *got != active {
 			t.Errorf("%s: saved %v", active, got)
 		}
+	}
+}
+
+type pagedProducts struct{ formProducts }
+
+func (pagedProducts) Detail() layout.Node {
+	return layout.Stack(
+		layout.Section("Details", column.Text("name").Editable(), column.Money("price"), column.Text("category.name").Label("Category")),
+		layout.Side(column.Badge("status").Editable()),
+	)
+}
+
+func TestADetailPageOverTheAPI(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{pagedProducts{}, teamCategories{}, resource.Of[testapp.User]()})
+
+	described := client.GetJSON(products)
+	var list api.Resource
+	if err := json.Unmarshal([]byte(described.Body), &list); err != nil || !list.Detail {
+		t.Fatalf("got %d %s %v", described.Status, described.Body, err)
+	}
+
+	res := client.GetJSON(products + "/detail")
+	var page api.Detail
+	if err := json.Unmarshal([]byte(res.Body), &page); err != nil || res.Status != http.StatusOK {
+		t.Fatalf("got %d %s %v", res.Status, res.Body, err)
+	}
+	var columns []string
+	for _, c := range page.Columns {
+		columns = append(columns, c.Name+" "+c.Label+" "+c.Kind+" "+c.Edits)
+	}
+	want := []string{"name Name text name", "price Price money ", "category.name Category text ", "status Status badge status"}
+	if page.Singular != "Product" || !slices.Equal(columns, want) {
+		t.Errorf("got %q %q", page.Singular, columns)
+	}
+	layout := page.Layout
+	if layout.Kind != "stack" || len(layout.Children) != 2 || layout.Children[0].Title != "Details" ||
+		layout.Children[0].Children[0].Kind != "column" || layout.Children[0].Children[0].Column != "name" ||
+		layout.Children[1].Kind != "side" || layout.Children[1].Children[0].Column != "status" {
+		t.Errorf("got %+v", layout)
+	}
+
+	body := input("Saw")
+	body["status"] = "live"
+	created := client.PostJSON(products+"/records", body)
+	var made api.Created
+	if err := json.Unmarshal([]byte(created.Body), &made); err != nil || created.Status != http.StatusCreated {
+		t.Fatalf("got %d %s %v", created.Status, created.Body, err)
+	}
+	read := client.GetJSON(products + "/records/" + made.Key)
+	var record api.RecordDetail
+	if err := json.Unmarshal([]byte(read.Body), &record); err != nil {
+		t.Fatal(err)
+	}
+	if cell := record.Cells["status"]; cell.Label != "On sale" && cell.Label != "Live" || *record.Cells["name"].Value != "Saw" {
+		t.Errorf("got %s", read.Body)
+	}
+}
+
+func TestAResourceWithoutADetailHasNoPageToReadOn(t *testing.T) {
+	t.Parallel()
+
+	client := shop(t)
+
+	if res := client.GetJSON(products); !strings.Contains(res.Body, `"detail":false`) {
+		t.Errorf("got %s", res.Body)
+	}
+	if res := client.GetJSON(products + "/detail"); res.Status != http.StatusNotFound {
+		t.Errorf("got %d %s", res.Status, res.Body)
+	}
+	created := client.PostJSON(products+"/records", input("Saw"))
+	var made api.Created
+	if err := json.Unmarshal([]byte(created.Body), &made); err != nil || created.Status != http.StatusCreated {
+		t.Fatalf("got %d %s %v", created.Status, created.Body, err)
+	}
+	if res := client.GetJSON(products + "/records/" + made.Key); res.Status != http.StatusOK || strings.Contains(res.Body, `"cells"`) {
+		t.Errorf("got %d %s", res.Status, res.Body)
 	}
 }

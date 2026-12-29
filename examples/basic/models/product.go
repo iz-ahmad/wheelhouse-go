@@ -26,12 +26,13 @@ type Money struct {
 
 type Product struct {
 	model.Model
-	ID         int64
-	Name       string
-	CategoryID *int64
-	Status     *ProductStatus
-	Price      Money `db:",embed"`
-	Stock      *int
+	ID          int64
+	Name        string
+	Description *string
+	CategoryID  *int64
+	Status      *ProductStatus
+	Price       Money `db:",embed"`
+	Stock       *int
 	// Weight is in kilograms.
 	Weight      *numeric.Decimal
 	RestockedAt *time.Time

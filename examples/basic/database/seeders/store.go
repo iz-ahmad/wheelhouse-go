@@ -77,6 +77,11 @@ func products(ctx context.Context) error {
 					"price_amount": nil, "price_currency": nil, "stock": nil,
 				}
 			}
+			// One has a text too long for a line.
+			row["description"] = nil
+			if name == "Jute rug" {
+				row["description"] = "Handwoven from natural jute. It sheds a little at first, which stops after a few weeks of use.\n\nShake it out instead of washing it, and keep it away from standing water."
+			}
 			age := time.Duration(i*19+2) * time.Hour
 			stocked(ctx, row, i, status, age)
 			rows = append(rows, stamp(ctx, row, age))

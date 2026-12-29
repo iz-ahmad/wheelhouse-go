@@ -7,7 +7,7 @@ const saved = (page: Page) => notice(page, 'Changes saved.')
 
 async function open(page: Page, server: string) {
   await signIn(page, 'admin', server)
-  await page.goto(`${server}/admin/products/1`)
+  await page.goto(`${server}/admin/products/1/edit`)
   await expect(name(page)).toBeVisible()
 }
 
@@ -18,7 +18,7 @@ async function save(page: Page, to: string) {
 
 // The page carries the application's setting.
 async function stays(page: Page, server: string, milliseconds: number) {
-  await page.route(`${server}/admin/products/1`, async (route) => {
+  await page.route(`${server}/admin/products/1/edit`, async (route) => {
     const response = await route.fetch()
     const body = (await response.text()).replace(/(noticeFor(?:&#34;|"):)\d+/, `$1${milliseconds}`)
     await route.fulfill({ response, body })

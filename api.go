@@ -87,7 +87,7 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 
 	out := api.Resource{
 		Slug: s.Slug, Label: translated(r, s.Label), Singular: translated(r, s.Singular), Sort: s.Sort,
-		PerPage: perPageChoices(), Columns: []api.Column{}, CanView: s.Policy == nil || s.Policy.Has("view"),
+		PerPage: perPageChoices(), Columns: []api.Column{}, CanView: s.Policy == nil || s.Policy.Has("view"), Detail: s.Detail != nil,
 	}
 	create, err := may(s.MayCreate(r))
 	if err != nil {
@@ -101,17 +101,7 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 	out.BulkDelete = out.CanDelete && !s.NoBulkDelete
 	for _, c := range s.Columns {
 		out.Searchable = out.Searchable || c.Searchable
-		column := api.Column{
-			Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Help: translated(r, c.Help),
-			Sortable: c.Sortable, Since: c.Since, Hidden: c.Hidden, Edits: c.Edits,
-			Blank:  c.Edits != "" && c.Kind == spec.Boolean && c.Field.Nullable,
-			Totals: append([]string{}, c.Totals...),
-		}
-		// Display's values are text of the application's own.
-		if c.Display != nil {
-			column.Kind, column.Since = string(spec.Text), false
-		}
-		out.Columns = append(out.Columns, column)
+		out.Columns = append(out.Columns, apiColumn(r, c))
 	}
 	offered, err := s.Offered(r)
 	if err != nil {
@@ -162,14 +152,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 		out.Filters = append(out.Filters, api.AppliedFilter{Name: f.Name, Choices: chosen(r, f.Choices)})
 	}
 	for _, row := range list.Rows {
-		record := api.Record{Key: row.Key, Cells: map[string]api.Cell{}}
-		for name, cell := range row.Cells {
-			if cell.Translate {
-				cell.Label = translated(r, cell.Label)
-			}
-			record.Cells[name] = api.Cell{Value: cell.Value, Label: cell.Label, Tone: cell.Tone, Currency: cell.Currency, Decimals: cell.Decimals}
-		}
-		out.Data = append(out.Data, record)
+		out.Data = append(out.Data, api.Record{Key: row.Key, Cells: apiCells(r, row.Cells)})
 	}
 
 	return web.JSON(out)
@@ -221,6 +204,21 @@ func searched(r *web.Request) (string, *web.Response) {
 }
 
 // screen is the resource the request names, if the user may open it.
+func apiColumn(r *web.Request, c screens.Column) api.Column {
+	out := api.Column{
+		Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Help: translated(r, c.Help),
+		Sortable: c.Sortable, Since: c.Since, Hidden: c.Hidden, Edits: c.Edits,
+		Blank:  c.Edits != "" && c.Kind == spec.Boolean && c.Field.Nullable,
+		Totals: append([]string{}, c.Totals...),
+	}
+	// Display's values are text of the application's own.
+	if c.Display != nil {
+		out.Kind, out.Since = string(spec.Text), false
+	}
+
+	return out
+}
+
 func (p *Panel[U]) screen(r *web.Request) (*screens.Screen, *web.Response) {
 	at := slices.IndexFunc(p.screens, func(s *screens.Screen) bool { return s.Slug == r.PathValue("resource") })
 	if at < 0 {

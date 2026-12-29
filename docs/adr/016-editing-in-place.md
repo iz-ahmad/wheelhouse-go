@@ -36,4 +36,6 @@ Changing a status or a stock count meant opening the record, saving and going ba
 
 ## Consequences
 
-An edit reads the whole record and checks what it changes like a save, so it costs what a save costs. A change made from elsewhere is only noticed when saving. A column of a relationship, a date, a long text or an amount of money is changed on the record's page.
+A resource may give a record a page to be read on, `Detail()`, a layout of columns. It is at the record's address, with the form at `/edit`; without one the form stays where it was and `/edit` leads to it, so no address changes. Its pencils save through the same `PATCH`, for every kind of field. There the editor saves only when asked, by Save, Enter or another pencil: it has room for buttons, and saving on leaving would close it when a relationship's picker takes the focus.
+
+An edit reads the whole record and checks what it changes like a save, so it costs what a save costs. A change made from elsewhere is only noticed when saving. A column of a relationship, a date, a long text or an amount of money is changed on the record's own page, or its form.
