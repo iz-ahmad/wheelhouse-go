@@ -36,6 +36,8 @@ test('pages of a large list, forward and back', async ({ page }) => {
   expect(query(page).get('cursor')).toBeTruthy()
   expect(query(page).has('page')).toBe(false)
   await expect(pages(page)).toContainText('25 of 10,000+')
+  await pages(page).scrollIntoViewIfNeeded()
+  await shot(page, 'large', 'second-page')
 
   await previous(page).click()
   await expect(firstRow(page)).toContainText(newest)
