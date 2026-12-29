@@ -15,11 +15,13 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
 	"go.laravel.com/webtest"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
+	"github.com/iz-ahmad/wheelhouse-go/internal/exports"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
@@ -183,10 +185,17 @@ func TestAWrittenLabelIsTranslatedAndDataIsNot(t *testing.T) {
 func store(t *testing.T, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
+	return storeWith(t, func(*settings) {}, with...)
+}
+
+func storeWith(t *testing.T, configure func(*settings), with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
 	client := testapp.New(t, wheelhouse.New(func(cfg *settings) {
 		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
 		cfg.AllowAll = true
 		cfg.Resources = []resource.Resource{shopProducts{}, teamCategories{}, refusedTags{}, secretProfiles{}, helpedUsers{}}
+		configure(cfg)
 	}), with...)
 	user := testapp.User{Name: "Ana", Email: "ana@example.com", Password: "hashed-password-value"}
 	remember := "remember-token-value"
@@ -370,11 +379,21 @@ func TestALongSearchIsRefused(t *testing.T) {
 func TestNoResponseHoldsASecret(t *testing.T) {
 	t.Parallel()
 
-	client := store(t)
+	client := storeWith(t, func(cfg *settings) { cfg.Exports = wheelhouse.Exports{Direct: 1, Queue: true} }, laraveltest.FakeDisk())
 	token := "api-token-value"
 	product := goods("Saw")
 	product.APIToken, product.CostNote = &token, "cost-note-value"
-	seed(t, client, product)
+	seed(t, client, product, goods("Drill"))
+	seed(t, client, &testapp.User{Name: "Bo", Email: "bo@example.com", Password: "hashed-password-value"})
+	// A queued export of each, so that the endpoints of exports have one to read.
+	queued := queuetest.New(client)
+	exported := map[string]string{}
+	for _, slug := range []string{"products", "users"} {
+		asked := decode[api.Export](t, client.PostJSON("/admin/api/v1/resources/"+slug+"/export", asCSV).AssertStatus(http.StatusAccepted))
+		exported[slug] = strconv.FormatInt(asked.ID, 10)
+		jobs := queued.Pushed[exports.Run]()
+		client.Attempt(jobs[len(jobs)-1].Job).AssertSucceeded()
+	}
 
 	for _, op := range api.Operations() {
 		// TestNoRecordResponseHoldsASecret asks about one record.
@@ -383,7 +402,7 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 			continue
 		}
 		for _, slug := range []string{"products", "users"} {
-			res := client.GetJSON("/admin/api/v1" + strings.ReplaceAll(op.Path, "{resource}", slug))
+			res := client.GetJSON("/admin/api/v1" + strings.NewReplacer("{resource}", slug, "{export}", exported[slug]).Replace(op.Path))
 			res.AssertOK()
 			for _, secret := range []string{"hashed-password-value", "remember-token-value", token, "cost-note-value", "password", "api_token"} {
 				if strings.Contains(res.Body, secret) {
