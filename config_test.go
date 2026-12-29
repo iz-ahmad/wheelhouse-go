@@ -222,3 +222,30 @@ func TestAPublicDiskIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestActionsAreQueuedUnlessTurnedOff(t *testing.T) {
+	t.Parallel()
+
+	var on bool
+	if err := start(nil, wheelhouse.New(func(cfg *settings) { on = cfg.Actions.Queue })); err != nil {
+		t.Fatal(err)
+	}
+	if !on {
+		t.Error("Actions.Queue: New didn't turn it on")
+	}
+
+	// An application turns it off, and a second Register starts from the preset.
+	var seen []bool
+	panel := wheelhouse.New(func(cfg *settings) {
+		seen = append(seen, cfg.Actions.Queue)
+		cfg.Actions.Queue = false
+	})
+	for range 2 {
+		if err := start(nil, panel); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(seen) != 2 || !seen[0] || !seen[1] {
+		t.Errorf("each Register was given %v", seen)
+	}
+}
