@@ -1,1 +1,0 @@
-import{Vt as e}from"./inertValue-soQXT33x.js";function t(t,n){return e(e=>{let r=typeof e==`function`?e(t.state[n]):e;t.set(n,r)})}export{t};
