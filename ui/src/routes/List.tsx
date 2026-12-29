@@ -306,9 +306,7 @@ export default function List({ slug, items, locale }: Props) {
   // In the trash a selection is only restored, or deleted for good.
   const restoring: ApiAction = { name: 'restore', label: m('restore'), icon: '', confirm: '', danger: false, form: false, bulk: true }
   const bulk = inTrash ? (canRestore ? [restoring] : []) : (resource.data?.actions.filter((action) => action.bulk) ?? [])
-  // bulk_delete says that several may be deleted at once, where one may be at all.
-  const several = resource.data !== undefined && (!resource.data.can_delete || resource.data.bulk_delete)
-  const canDelete = inTrash ? canPurge && several : (resource.data?.bulk_delete ?? false)
+  const canDelete = (inTrash ? resource.data?.bulk_force_delete : resource.data?.bulk_delete) ?? false
   const pick =
     bulk.length > 0 || canDelete
       ? {
