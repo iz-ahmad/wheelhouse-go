@@ -225,3 +225,28 @@ func TestAnUnlistedModelIsToldApartByTheFrameworksWords(t *testing.T) {
 		t.Error("another failure reads as an unlisted model")
 	}
 }
+
+// The framework says of a builder's connection from On nowhere but in the field.
+func TestTheFrameworkKeepsABuildersConnection(t *testing.T) {
+	t.Parallel()
+
+	conn := db.From(testapp.New(t, nil).Context())
+	plain := model.Query[testapp.Post]()
+	picked := plain.On(conn)
+
+	for what, tt := range map[string]struct {
+		builder any
+		want    bool
+	}{
+		"none":             {plain, false},
+		"On":               {picked, true},
+		"On, then more":    {picked.WhereEq("id", 1).Reorder(), true},
+		"On inside Scope":  {plain.Scope(func(q *model.Builder[testapp.Post]) *model.Builder[testapp.Post] { return q.On(conn) }), true},
+		"not a builder":    {struct{}{}, true},
+		"nil is no choice": {plain.On(nil), false},
+	} {
+		if got := meta.PicksConnection(tt.builder); got != tt.want {
+			t.Errorf("%s: got %t", what, got)
+		}
+	}
+}

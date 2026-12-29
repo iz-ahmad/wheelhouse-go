@@ -318,6 +318,7 @@ func (Categories) Policy() policy.Policy {
 - `ViewAny` decides who may open the list. Without it, nobody may.
 - `View`, `Update` and `Delete` are asked about one record, and `Create` about a new one. Without an ability, nobody may. `Update` and `Delete` need `View`.
 - `Scope` limits which records exist for the user. When everyone who may see the list sees every record, set `AllRecords: true` instead. A policy with neither stops startup.
+- A `Scope`, and a tab's query, can't pick a database with `On`. The panel uses one database, the request's, for everything: every resource, the users and their sign-in, saved views and column choices. So one resource can't live on another database. To move the whole panel to a [named connection](https://go.laravel.com/docs/database#using-more-than-one-database), call `db.Connection` in a middleware of your application for every path of the panel, sign-in included, and run `laravel migrate --database=<name>` for it. `wheelhouse:doctor` and `wheelhouse:make-user` run no middleware and use the default database. To get past a replica's lag, use `db.Writer`.
 
 No form offers `team_id`, so the `Category` model has to fill it in a `Creating` hook. Until it does, creating categories is off.
 
