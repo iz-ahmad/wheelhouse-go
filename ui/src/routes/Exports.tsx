@@ -81,8 +81,9 @@ interface RowProps {
 
 function Row({ one, apiBase, locale, asOf, onRemove }: RowProps) {
   const made = whenText(one.createdAt, locale)
+  const format = one.format === 'xlsx' ? 'Excel' : 'CSV'
   // Tells apart two exports of one resource.
-  const name = `${one.label}, ${made}`
+  const name = `${one.label}, ${format}, ${made}`
   const running = one.state === 'running'
 
   return (
@@ -90,7 +91,7 @@ function Row({ one, apiBase, locale, asOf, onRemove }: RowProps) {
       <div className="flex min-w-0 grow basis-60 flex-col gap-1">
         <h2 className="font-semibold wrap-anywhere">{one.label}</h2>
         <p className="text-muted">
-          {made} · {one.format === 'xlsx' ? 'Excel' : 'CSV'}
+          {made} · {format}
         </p>
         {one.state === 'waiting' && <p>{m('exportWaiting')}</p>}
         {one.state === 'waiting' && one.slow && <p className="max-w-prose text-muted">{m('exportSlow')}</p>}
