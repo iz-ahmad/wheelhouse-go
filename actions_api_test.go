@@ -448,6 +448,8 @@ func TestTheListRunsNoAbilityForEachRow(t *testing.T) {
 		return queries.Load() - before
 	}
 	drafted(t, client, "one")
+	// With APP_DEBUG the first list also reads the table's indexes, once.
+	listed()
 	one := listed()
 	drafted(t, client, "two", "three", "four", "five")
 
