@@ -1,7 +1,8 @@
-import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, type MouseEvent, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Route, Switch, useLocation } from 'wouter'
 import { type Meta, type Preferences, useCounts, useSavePreferences } from '../api/queries'
 import type { PanelConfig } from '../config'
+import { Watching } from '../export/watching'
 import { browserStorage, pruneDrafts } from '../form/draft'
 import { m } from '../messages'
 import { Home } from '../routes/Home'
@@ -24,6 +25,9 @@ const List = lazy(() => import('../routes/List'))
 const CreatePage = lazy(() => import('../routes/Create'))
 const RecordPage = lazy(() => import('../routes/Record'))
 const TrashedPage = lazy(() => import('../routes/Trashed'))
+const ExportsPage = lazy(() => import('../routes/Exports'))
+// One that didn't arrive only leaves the news untold: the Exports page has it.
+const Watch = lazy(() => import('../export/Watch').catch(() => ({ default: () => null })))
 
 interface Props {
   config: PanelConfig
@@ -52,6 +56,9 @@ export function Shell({ config, meta, retried }: Props) {
     moved: retried,
   })
   const [crumb, setCrumb] = useState<Crumb>()
+  const [watched, setWatched] = useState<number[]>([])
+  const watch = useCallback((id: number) => setWatched((now) => [...now, id]), [])
+  const ended = useCallback((ids: number[]) => setWatched((now) => now.filter((id) => !ids.includes(id))), [])
   const [page] = useState<PageContext>(() => ({ brand: meta.brand, visitRef, owner: { path: config.path, user: meta.user.id }, setCrumb }))
 
   useEffect(() => {
@@ -97,6 +104,11 @@ export function Shell({ config, meta, retried }: Props) {
   return (
     <Page value={page}>
       <Notices lasts={config.noticeFor}>
+        {watched.length > 0 && (
+          <Suspense fallback={null}>
+            <Watch apiBase={config.apiBase} ids={watched} onDone={ended} />
+          </Suspense>
+        )}
         <LeaveGuard />
         <Tips />
         <a href="#main" onClick={skip} className="skip-link">
@@ -124,42 +136,48 @@ export function Shell({ config, meta, retried }: Props) {
                 onTheme={(theme) => choose({ theme })}
                 notSaved={save.isError}
                 signOutTo={config.signOut}
+                exports={meta.exports}
               />
             </TopBar>
             <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl min-w-0 grow px-4 pt-2 pb-8 sm:px-6 lg:px-8">
               <NoticeArea />
               <Suspense fallback={<PageSkeleton />}>
-                <Switch>
-                  <Route path="/">
-                    <Home items={meta.navigation} />
-                  </Route>
-                  <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} locale={meta.locale} />}</Route>
-                  <Route path="/:resource/new">{({ resource }) => <CreatePage key={resource} slug={resource} locale={meta.locale} />}</Route>
-                  <Route path="/:resource/:key">
-                    {({ resource }) => (
-                      <RecordPage key={location} slug={resource} recordKey={segment()} items={meta.navigation} locale={meta.locale} />
-                    )}
-                  </Route>
-                  {/* The form of a record whose key is "trash". */}
-                  <Route path="/:resource/trash/edit">
-                    {({ resource }) => (
-                      <RecordPage key={location} editing slug={resource} recordKey="trash" items={meta.navigation} locale={meta.locale} />
-                    )}
-                  </Route>
-                  <Route path="/:resource/trash/:key">
-                    {({ resource }) => (
-                      <TrashedPage key={location} slug={resource} recordKey={segment()} items={meta.navigation} locale={meta.locale} />
-                    )}
-                  </Route>
-                  <Route path="/:resource/:key/edit">
-                    {({ resource }) => (
-                      <RecordPage key={location} editing slug={resource} recordKey={segment(1)} items={meta.navigation} locale={meta.locale} />
-                    )}
-                  </Route>
-                  <Route>
-                    <NotFound />
-                  </Route>
-                </Switch>
+                <Watching value={watch}>
+                  <Switch>
+                    <Route path="/">
+                      <Home items={meta.navigation} />
+                    </Route>
+                    <Route path="/exports">
+                      {meta.exports ? <ExportsPage apiBase={config.apiBase} locale={meta.locale} /> : <NotFound />}
+                    </Route>
+                    <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} locale={meta.locale} />}</Route>
+                    <Route path="/:resource/new">{({ resource }) => <CreatePage key={resource} slug={resource} locale={meta.locale} />}</Route>
+                    <Route path="/:resource/:key">
+                      {({ resource }) => (
+                        <RecordPage key={location} slug={resource} recordKey={segment()} items={meta.navigation} locale={meta.locale} />
+                      )}
+                    </Route>
+                    {/* The form of a record whose key is "trash". */}
+                    <Route path="/:resource/trash/edit">
+                      {({ resource }) => (
+                        <RecordPage key={location} editing slug={resource} recordKey="trash" items={meta.navigation} locale={meta.locale} />
+                      )}
+                    </Route>
+                    <Route path="/:resource/trash/:key">
+                      {({ resource }) => (
+                        <TrashedPage key={location} slug={resource} recordKey={segment()} items={meta.navigation} locale={meta.locale} />
+                      )}
+                    </Route>
+                    <Route path="/:resource/:key/edit">
+                      {({ resource }) => (
+                        <RecordPage key={location} editing slug={resource} recordKey={segment(1)} items={meta.navigation} locale={meta.locale} />
+                      )}
+                    </Route>
+                    <Route>
+                      <NotFound />
+                    </Route>
+                  </Switch>
+                </Watching>
               </Suspense>
             </main>
           </div>
