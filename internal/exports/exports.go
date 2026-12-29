@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"time"
 
 	laravel "go.laravel.com"
@@ -86,7 +87,8 @@ func (r *Runner) Start(ctx context.Context, user string, s *screens.Screen, e sc
 
 	kept, err := saved.AddExport(ctx, user, saved.Export{
 		Resource: s.Slug, Format: string(e.Format), Name: s.ExportName(ctx, e.Format),
-		Path:   "wheelhouse/exports/" + hex.EncodeToString(random) + "." + string(e.Format),
+		// A directory of its own, so that what a stopped worker left goes too.
+		Path:   "wheelhouse/exports/" + hex.EncodeToString(random) + "/list." + string(e.Format),
 		Locale: lang.Locale(ctx), Asked: string(what), State: saved.Waiting,
 		ExpiresAt: date.Now(ctx).Add(r.keep),
 	})
@@ -153,7 +155,7 @@ func (r *Runner) Clear(ctx context.Context) error {
 	return errors.Join(failed...)
 }
 
-// forget deletes the file before the row, so that no file is left that nothing
+// forget deletes the files before the row, so that none is left that nothing
 // names.
 func (r *Runner) forget(ctx context.Context, e saved.Export) error {
 	if err := r.delete(ctx, e.Path); err != nil {
@@ -163,8 +165,10 @@ func (r *Runner) forget(ctx context.Context, e saved.Export) error {
 	return saved.RemoveExport(ctx, e.ID)
 }
 
-func (r *Runner) delete(ctx context.Context, path string) error {
-	if err := r.Disk(ctx).Delete(ctx, path); err != nil {
+// delete removes an export's file, and with it the directory it has to itself,
+// which also holds what a worker was still writing.
+func (r *Runner) delete(ctx context.Context, file string) error {
+	if err := r.Disk(ctx).DeleteDirectory(ctx, path.Dir(file)); err != nil {
 		return fmt.Errorf("wheelhouse: deleting an export's file: %w", err)
 	}
 
