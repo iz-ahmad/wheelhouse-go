@@ -37,7 +37,7 @@ func (s *Screen) noTrash() error {
 
 // Trashed is one record in the trash, to read.
 func (s *Screen) Trashed(ctx context.Context, key string) (Record, error) {
-	if !s.Trash {
+	if !s.SeesTrash() {
 		return Record{}, s.noTrash()
 	}
 	record, err := s.Source.Trash().Find(ctx, s.Visible(ctx), key, false)
