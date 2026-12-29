@@ -395,6 +395,86 @@
         ],
         "type": "object"
       },
+      "ApiExport": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "done": {
+            "description": "Records written so far.",
+            "type": "integer"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "description": "What the file is saved as.",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it failed, or empty.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The resource's slug.",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes of the ready file.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slow": {
+            "description": "It has waited over a minute for a worker.",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "Records to write, or 0 while it isn't known.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "resource",
+          "label",
+          "format",
+          "name",
+          "state",
+          "problem",
+          "done",
+          "total",
+          "size",
+          "expiresAt",
+          "createdAt",
+          "slow"
+        ],
+        "type": "object"
+      },
       "ApiExportInput": {
         "properties": {
           "columns": {
@@ -423,6 +503,20 @@
         },
         "required": [
           "format"
+        ],
+        "type": "object"
+      },
+      "ApiExports": {
+        "properties": {
+          "exports": {
+            "items": {
+              "$ref": "#/components/schemas/ApiExport"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "exports"
         ],
         "type": "object"
       },
@@ -765,6 +859,10 @@
             "description": "What the panel calls itself.",
             "type": "string"
           },
+          "exports": {
+            "description": "There is an Exports page.",
+            "type": "boolean"
+          },
           "locale": {
             "description": "The request's language, such as en or pt-BR.",
             "type": "string"
@@ -798,7 +896,8 @@
           "locale",
           "user",
           "navigation",
-          "preferences"
+          "preferences",
+          "exports"
         ],
         "type": "object"
       },
@@ -1555,6 +1654,170 @@
         "summary": "Count the records shown in the menu."
       }
     },
+    "/exports": {
+      "get": {
+        "operationId": "exports",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiExports"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "List the user's exports."
+      }
+    },
+    "/exports/{export}": {
+      "delete": {
+        "operationId": "removeExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Delete an export, stopping one that is being written."
+      }
+    },
+    "/exports/{export}/file": {
+      "get": {
+        "operationId": "exportFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Download a ready export."
+      }
+    },
     "/meta": {
       "get": {
         "operationId": "meta",
@@ -2269,6 +2532,16 @@
               }
             },
             "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiExport"
+                }
+              }
+            },
+            "description": "Accepted"
           },
           "401": {
             "content": {

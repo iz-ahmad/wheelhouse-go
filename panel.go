@@ -28,6 +28,7 @@ type Panel[U auth.Authenticatable] struct {
 	cfg       Config[U]
 	links     links
 	screens   []*screens.Screen
+	runner    *exports.Runner
 	accent    theme.Tones
 	gate      gate[U]
 	// advisor is nil without APP_DEBUG.
@@ -96,7 +97,8 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	}
 	app.Services(catalog)
 	app.Migrations(saved.Migrations()...)
-	app.Services(exports.New(p.screens, p.actingAs, cfg.Exports.Disk, cfg.Exports.Keep))
+	p.runner = exports.New(p.screens, p.actingAs, cfg.Exports.Disk, cfg.Exports.Keep)
+	app.Services(p.runner)
 	app.Jobs(exports.Run{}, exports.Clear{})
 	if cfg.Exports.Queue {
 		app.Schedule(func(_ context.Context, s *schedule.Schedule) {
