@@ -350,6 +350,8 @@ notes, err := model.Query[models.Note]().WhereNull("deleted_at").Get(ctx)
 - **A search engine has to keep trashed records in its index,** because the trash is searched with it too.
 - **A user model with a `deleted_at`** still signs in from the trash unless your user provider [refuses it](sign-in.md#users-in-the-trash).
 
+If your policy's `Scope` already leaves trashed records out, with `WhereNull("deleted_at")`, take that out: the panel does it itself, and such a scope leaves the trash empty.
+
 A resource with a trash keeps the names `trash` for a tab, and `restore` and `force-delete` for actions. Set `Meta.NoTrash` where `deleted_at` means something else: records are then deleted for good, and those with a `deleted_at` are listed like the rest.
 
 ## What is never shown
