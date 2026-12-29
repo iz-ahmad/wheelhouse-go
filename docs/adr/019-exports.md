@@ -42,9 +42,22 @@ Formulas in text:
 - In Excel, numbers, dates, dates with time and true or false are typed. A whole or decimal number over 15 digits, and a date before March 1900 or after 9999, is text. A floating point number is rounded to 15 digits.
 - In CSV, text that starts like a formula gets an apostrophe, unless it is a plain number, and so does such a start after a semicolon, a tab or a line break. In Excel it is marked as text and left as it is, also after someone edits the cell.
 
+Lists too long to write while someone waits:
+
+- **A higher limit.** No worker needed, but a request then holds a connection for minutes, and a proxy gives up first.
+- **A queued job that keeps the list of keys.** The file holds what was asked for, but up to a million keys have to be stored.
+- **A queued job that keeps what was asked**, and reads it again as the person who asked.
+
+- With `Config.Exports.Queue`, a job keeps the tab, search, filters, sort and columns, and reads the list when it runs, as its owner, asking their rights again. It fails if a filter or the tab can no longer be applied. A selection picked by hand is never queued.
+- The file is on a private disk, under a random name, and only the panel gives it out, to its owner.
+- A job gets one attempt. An export a stopped worker left unfinished is marked as failed when its owner next looks.
+
 ## Consequences
 
 - The keys of an export are held in memory: about 60 MB for a million.
+- A queued file holds what matches when the job runs, not when it was asked for.
+- A `Scope` can't read the request in a job, so one that depends on it has to match nothing without it.
+- The user is read from the model's table, since a package can't reach the application's `auth.Users` provider.
 - A search exports in the list's default order. Best match is known for 1,000 records only.
 - The page holds the whole file before the browser saves it.
 - An export needs room for the file in the temporary folder.
