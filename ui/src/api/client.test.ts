@@ -122,6 +122,30 @@ describe('a server that is too slow', () => {
   })
 })
 
+describe('a file, which the server writes before it answers', () => {
+  const after = (ms: number): typeof fetch => (_url, init) =>
+    new Promise((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+      setTimeout(() => resolve(new Response('Name', { headers: { 'Content-Disposition': 'attachment; filename="a.csv"' } })), ms)
+    })
+  const exported = (client: ReturnType<typeof createApi>) =>
+    client.file('/resources/{resource}/export', { format: 'csv' }, { params: { resource: 'products' } })
+
+  it('is waited for longer than other answers', async () => {
+    fetched.mockImplementationOnce(after(50))
+
+    await expect(exported(createApi('/admin/api/v1', 10))).resolves.toMatchObject({ name: 'a.csv' })
+  })
+
+  it('isn’t waited for without end', async () => {
+    fetched.mockImplementationOnce(after(1000))
+
+    await expect(exported(createApi('/admin/api/v1', 10, 10))).rejects.toMatchObject({
+      message: 'The server is taking too long to answer. Check your connection and try again.',
+    })
+  })
+})
+
 describe('paths and queries', () => {
   it('fills the path and encodes what people type', async () => {
     answer(200, '{}')
