@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -159,6 +160,12 @@ func (x *excel) cell(v Value) error {
 		x.value("", "", v.Text)
 
 		return nil
+	case v.Kind == Float:
+		if f, ok := finite(v.Text); ok {
+			x.value("", "", strconv.FormatFloat(f, 'g', 15, 64))
+
+			return nil
+		}
 	case v.Kind == Bool:
 		if b, err := strconv.ParseBool(v.Text); err == nil {
 			truth := "0"
@@ -224,6 +231,13 @@ func exact(s string) bool {
 	whole, fraction, _ := strings.Cut(strings.TrimPrefix(s, "-"), ".")
 
 	return len(strings.TrimLeft(whole+strings.TrimRight(fraction, "0"), "0")) <= 15
+}
+
+// finite reads a number that a cell can hold.
+func finite(s string) (float64, bool) {
+	f, err := strconv.ParseFloat(s, 64)
+
+	return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
 }
 
 // serial is a time as Excel counts it, in days.
