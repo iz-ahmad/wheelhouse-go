@@ -80,7 +80,7 @@ export interface Api {
   delete<P extends DeletePath>(path: P, options?: SendOptions<Operation<P, 'delete'>>): Promise<void>
 }
 
-export function createApi(apiBase: string, timeout = 20_000): Api {
+export function createApi(apiBase: string, timeout = 20_000, fileTimeout = 120_000): Api {
   // Rejects with the caller's reason when the caller gave up, which is no error.
   async function send(url: string, init: RequestInit, given?: AbortSignal, writes = false) {
     const slow = AbortSignal.timeout(timeout)
@@ -135,9 +135,9 @@ export function createApi(apiBase: string, timeout = 20_000): Api {
   }
 
   async function file(path: string, content: unknown, { params, query, signal: given }: FileOptions<object> = {}): Promise<Download> {
-    // The limit is on the answer's start only: a large file takes its time.
+    // The server writes a file before it answers. The limit is on that wait, not on the download.
     const waiting = new AbortController()
-    const slow = setTimeout(() => waiting.abort(), timeout)
+    const slow = setTimeout(() => waiting.abort(), fileTimeout)
     const signal = given ? AbortSignal.any([given, waiting.signal]) : waiting.signal
     const lost = (key: 'tooSlow' | 'unreachable' | 'exportCut') => {
       given?.throwIfAborted()
