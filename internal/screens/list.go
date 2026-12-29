@@ -31,6 +31,8 @@ type Request struct {
 	// Tab is a tab's name, and Filters are each "name:value".
 	Tab     string
 	Filters []string
+	// Where is the advanced filter, as JSON.
+	Where string
 }
 
 // List is one page of a resource's records.
@@ -45,6 +47,8 @@ type List struct {
 	Sort    string
 	Tab     string
 	Filters []Applied
+	// Where names the records the advanced filter's pickers matched.
+	Where []AppliedWhere
 	// Fallback says the search engine didn't answer.
 	Fallback bool
 }
@@ -89,7 +93,7 @@ func CleanSearch(text string) string {
 func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	sort, column, desc := s.order(req.Sort)
 
-	query, shown, applied, err := s.matches(ctx, req)
+	query, shown, applied, named, err := s.matches(ctx, req)
 	if err != nil {
 		return List{}, err
 	}
@@ -119,7 +123,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 
 	list := List{
 		Rows: make([]Row, len(page.Records)), Total: page.Total, More: page.More, Previous: page.Previous, Next: page.Next,
-		Sort: sort, Filters: applied, Fallback: page.Fallback,
+		Sort: sort, Filters: applied, Where: named, Fallback: page.Fallback,
 	}
 	if page.Ranked {
 		list.Sort = ""
@@ -137,8 +141,9 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 }
 
 // matches is which records a request asks for: the user's scope, the tab, the
-// filters and the search. A list and a run over all that match share it.
-func (s *Screen) matches(ctx context.Context, req Request) (records.Query, tab.Tab, []Applied, error) {
+// filters, the advanced filter and the search. A list and a run over all that
+// match share it.
+func (s *Screen) matches(ctx context.Context, req Request) (records.Query, tab.Tab, []Applied, []AppliedWhere, error) {
 	query := records.Query{
 		Scope:    s.Visible(ctx),
 		Search:   CleanSearch(req.Search),
@@ -151,9 +156,13 @@ func (s *Screen) matches(ctx context.Context, req Request) (records.Query, tab.T
 		query.Narrow = shown.Narrow(ctx)
 	}
 	matches, applied, err := s.narrow(ctx, req.Filters)
-	query.Matches = matches
+	if err != nil {
+		return records.Query{}, shown, nil, nil, err
+	}
+	where, named, err := s.where(ctx, req.Where)
+	query.Matches, query.Where = matches, where
 
-	return query, shown, applied, err
+	return query, shown, applied, named, err
 }
 
 // counting is the resource's Total, whose values are in the same order.
@@ -164,7 +173,7 @@ func (s *Screen) counting() records.Counting {
 // Matching counts what a run over all that match would act on, up to the most
 // it may. The caller says whether the user may open the list at all.
 func (s *Screen) Matching(ctx context.Context, req Request, most int) (records.Counted, error) {
-	query, _, _, err := s.matches(ctx, req)
+	query, _, _, _, err := s.matches(ctx, req)
 	if err != nil {
 		return records.Counted{}, err
 	}

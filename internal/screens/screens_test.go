@@ -17,7 +17,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 )
 
-func build(t *testing.T, resources ...resource.Resource) []*screens.Screen {
+func build(t testing.TB, resources ...resource.Resource) []*screens.Screen {
 	t.Helper()
 
 	var found problems.List

@@ -77,7 +77,7 @@ func (s *Screen) Exported(ctx context.Context, e Export, most int) (keys []any, 
 		}
 		query.Matches = []records.Match{{Column: s.Model.Key.Name, In: chosen}}
 	} else {
-		if query, _, _, err = s.matches(ctx, e.Request); err != nil {
+		if query, _, _, _, err = s.matches(ctx, e.Request); err != nil {
 			return nil, false, err
 		}
 	}
@@ -98,7 +98,7 @@ func (s *Screen) Exported(ctx context.Context, e Export, most int) (keys []any, 
 // Narrowing is what narrows the list for the user in ctx: the tab shown and
 // each filter value that applies, in a fixed order.
 func (s *Screen) Narrowing(ctx context.Context, req Request) ([]string, error) {
-	_, shown, applied, err := s.matches(ctx, req)
+	_, shown, applied, _, err := s.matches(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (s *Screen) narrowing(name string, shown tab.Tab, applied []Applied) []stri
 // Shape is a digest of what the policy's Scope and the tab make of the query
 // for the user in ctx. Where a job's differs, it would read other records.
 func (s *Screen) Shape(ctx context.Context, req Request) (string, error) {
-	query, _, _, err := s.matches(ctx, req)
+	query, _, _, _, err := s.matches(ctx, req)
 	if err != nil {
 		return "", err
 	}

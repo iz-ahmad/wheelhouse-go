@@ -204,7 +204,7 @@ func (s *Screen) highest(ctx context.Context, tab string, query records.Query, c
 // that now makes another query than it did when asked is refused, as it would
 // act on other records.
 func (s *Screen) Batch(ctx context.Context, a Asked, after string, limit int) ([]string, error) {
-	query, shown, applied, err := s.matches(ctx, Request{Tab: a.Tab, Search: a.Search, Filters: a.Filters})
+	query, shown, applied, _, err := s.matches(ctx, Request{Tab: a.Tab, Search: a.Search, Filters: a.Filters})
 	if err != nil {
 		return nil, err
 	}
