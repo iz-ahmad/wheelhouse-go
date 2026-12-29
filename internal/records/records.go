@@ -280,7 +280,7 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 
 	var out Page
 	if q.Cursors {
-		if out, err = after[T](ctx, selected, q); err != nil {
+		if out, err = after(ctx, selected, counting, described, q); err != nil {
 			return Page{}, err
 		}
 	} else {
