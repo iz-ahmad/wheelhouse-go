@@ -108,6 +108,21 @@ type shop struct {
 	users  []testapp.User
 }
 
+// product is changed by its key: on MySQL a search by name locks the rows of
+// tests that run alongside.
+func (sh shop) product(t *testing.T, name string, values db.Values) {
+	t.Helper()
+
+	ctx := sh.client.Context()
+	found, err := model.Query[testapp.Product]().WhereEq("name", name).First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("products").WhereEq("id", found.ID).Update(ctx, values); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // start has two users and the products chair, desk and a hidden one.
 func start(t *testing.T, with ...laraveltest.Option) shop {
 	t.Helper()
@@ -274,9 +289,7 @@ func TestAQueuedExportHoldsWhatIsInScopeWhenItRuns(t *testing.T) {
 	sh := start(t)
 	queued := queuetest.New(sh.client)
 	e := sh.ask(t, sh.as(0), 0)
-	if _, err := db.Table("products").WhereEq("name", "desk").Update(sh.client.Context(), db.Values{"stock": 200}); err != nil {
-		t.Fatal(err)
-	}
+	sh.product(t, "desk", db.Values{"stock": 200})
 
 	sh.client.Attempt(queued.Pushed[exports.Run]()[0].Job).AssertSucceeded()
 
@@ -296,9 +309,7 @@ func TestAQueuedExportNeverHoldsMoreThanWasAskedFor(t *testing.T) {
 	if err := model.Create(ctx, &tools); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Table("products").WhereEq("name", "chair").Update(ctx, db.Values{"category_id": tools.ID}); err != nil {
-		t.Fatal(err)
-	}
+	sh.product(t, "chair", db.Values{"category_id": tools.ID})
 	queued := queuetest.New(sh.client)
 	ask := func() saved.Export {
 		e, err := sh.runner.Start(sh.as(0), sh.users[0].AuthIdentifier(), sh.screen, screens.Export{
