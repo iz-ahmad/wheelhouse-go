@@ -41,6 +41,47 @@ type pagedLoose struct{ resource.Base[looseTime] }
 
 func (pagedLoose) Meta() resource.Meta { return resource.Meta{Paging: resource.CursorPaging} }
 
+type inexact struct {
+	ID     int64
+	Name   string
+	Score  float32
+	Weight float64
+}
+
+type pagedInexact struct {
+	resource.Base[inexact]
+	sort string
+}
+
+func (p pagedInexact) Meta() resource.Meta {
+	return resource.Meta{Paging: resource.CursorPaging, DefaultSort: p.sort}
+}
+
+type writtenInexact struct{ pagedInexact }
+
+func (writtenInexact) Table() []column.Column {
+	return []column.Column{column.Text("name"), column.Number("score").Sortable()}
+}
+
+// A float32 is rounded once it is read, so no cursor finds its row again.
+func TestCursorPagesDontSortAFloat32(t *testing.T) {
+	t.Parallel()
+
+	derived := screen(t, pagedInexact{})
+	if got := sortable(derived); slices.Contains(got, "score") ||
+		!slices.Contains(got, "name") || !slices.Contains(got, "weight") {
+		t.Errorf("sortable: %v", got)
+	}
+	for want, r := range map[string]resource.Resource{
+		`Table: column.Number("score") is Sortable, but cursor pages can't hold its values exactly.`: writtenInexact{},
+		`DefaultSort: cursor pages can't hold "score" exactly.`:                                      pagedInexact{sort: "score"},
+	} {
+		if got := startupProblems(r, true); !strings.Contains(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
 type oddlyPaged struct{ resource.Base[testapp.Product] }
 
 func (oddlyPaged) Meta() resource.Meta { return resource.Meta{Paging: 7} }
