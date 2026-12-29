@@ -361,7 +361,7 @@ function RuleEditor({ rule, ...context }: Context & { rule: Rule }) {
         <Button
           data-focus={gone ? rule.id : undefined}
           variant="quiet"
-          className="self-end sm:ms-auto sm:self-start"
+          className="shrink-0 self-end sm:ms-auto sm:self-start"
           aria-label={m('whereRemoveCondition', { number })}
           onClick={() => context.remove(rule)}
         >
