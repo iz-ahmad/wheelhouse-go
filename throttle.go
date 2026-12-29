@@ -56,12 +56,14 @@ func (p *Panel[U]) find(h web.Handler) web.Handler {
 	return p.limited("find", h, rate.PerMinute(findsPerMinute))
 }
 
-// searching limits a list's handler only when there is text to search for.
+// searching limits a list's handler only when there is text to search for, or
+// an advanced filter, which can cost as much.
 func (p *Panel[U]) searching(h web.Handler) web.Handler {
 	found := p.find(h)
 
 	return func(r *web.Request) *web.Response {
-		if screens.CleanSearch(r.URL.Query().Get("search")) == "" {
+		query := r.URL.Query()
+		if screens.CleanSearch(query.Get("search")) == "" && query.Get("where") == "" {
 			return h(r)
 		}
 
