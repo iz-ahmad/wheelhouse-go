@@ -30,7 +30,7 @@ cp .env.example .env && go run . key:generate
 go run . migrate --seed && go run . serve
 ```
 
-Open <http://127.0.0.1:8000/admin> and sign in as `admin@example.com` with the password `password`. `Ctrl+K` searches everything. `support@example.com` may do less, and `member@example.com` may not open the panel.
+Open <http://127.0.0.1:8000/admin> and sign in as `admin@example.com` with the password `password`. `Ctrl+K` searches everything, and `?` lists the keyboard shortcuts. `support@example.com` may do less, and `member@example.com` may not open the panel.
 
 An export of more than 10,000 records is written by a queue worker: run `go run . queue:work` beside the server. To try it with the sample's few records, start both with `BASIC_EXPORT_DIRECT=3`.
 
