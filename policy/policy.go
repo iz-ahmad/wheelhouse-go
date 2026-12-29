@@ -38,8 +38,10 @@ type Policy interface {
 	MayDelete(ctx context.Context, record any) error
 	MayRestore(ctx context.Context, record any) error
 	MayForceDelete(ctx context.Context, record any) error
-	// Has says whether "view", "create", "update", "delete", "restore" or
-	// "forceDelete" has an ability.
+	// MayExport says whether the user may take the list away as a file.
+	MayExport(ctx context.Context) error
+	// Has says whether "view", "create", "update", "delete", "restore",
+	// "forceDelete" or "export" has an ability.
 	Has(operation string) bool
 	Visible(ctx context.Context) records.Scope
 }
@@ -62,6 +64,9 @@ type For[U auth.Authenticatable, T any] struct {
 	// ForceDelete decides who may delete a record in the trash for good. It
 	// needs View.
 	ForceDelete func(record *T) auth.Ability[U]
+	// Export decides who may take the list away as a file, with ViewAny. Nil
+	// means nobody.
+	Export func() auth.Ability[U]
 	// Scope limits which records exist for the user, wherever the panel reads
 	// them. Set Scope or AllRecords.
 	Scope func(ctx context.Context, q *model.Builder[T]) *model.Builder[T]
@@ -126,6 +131,11 @@ func (p For[U, T]) MayForceDelete(ctx context.Context, record any) error {
 	return onRecord[U](ctx, p.ForceDelete, record)
 }
 
+// MayExport asks Export.
+func (p For[U, T]) MayExport(ctx context.Context) error {
+	return ask[U](ctx, p.Export)
+}
+
 // Has says whether the operation has an ability.
 func (p For[U, T]) Has(operation string) bool {
 	switch operation {
@@ -141,6 +151,8 @@ func (p For[U, T]) Has(operation string) bool {
 		return p.Restore != nil
 	case "forceDelete":
 		return p.ForceDelete != nil
+	case "export":
+		return p.Export != nil
 	default:
 		return false
 	}
