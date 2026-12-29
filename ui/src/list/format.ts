@@ -8,7 +8,7 @@ type Numeric = `${number}`
 const isNumeric = (text: string): text is Numeric => /^-?\d+(\.\d+)?$/.test(text)
 
 // A locale the browser can't take falls back to its own.
-function inLocale<T>(locale: string, make: (locale?: string) => T): T {
+export function inLocale<T>(locale: string, make: (locale?: string) => T): T {
   try {
     return make(locale)
   } catch {
