@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/indexes"
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
@@ -25,6 +26,8 @@ type Panel[U auth.Authenticatable] struct {
 	screens   []*screens.Screen
 	accent    theme.Tones
 	gate      gate[U]
+	// advisor is nil without APP_DEBUG.
+	advisor *indexes.Advisor
 	// input is where commands read piped input.
 	input io.Reader
 }
@@ -51,6 +54,10 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	cfg.check(appName, &found)
 	p.screens = screens.Build(cfg.Resources, screens.Options{UserType: reflect.TypeFor[U](), AllowAll: cfg.AllowAll, SearchEngine: app.Config().Search.Engine}, &found)
 	p.cfg = cfg
+	p.advisor = nil
+	if app.Config().App.Debug {
+		p.advisor = &indexes.Advisor{}
+	}
 	if err := found.Err(); err != nil {
 		return err
 	}
