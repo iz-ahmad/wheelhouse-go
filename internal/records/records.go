@@ -58,6 +58,9 @@ type Source interface {
 	Indexed(ctx context.Context, engine string, columns []string) (bool, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
+	// Ordered reads the keys of what a query matches, in the list's order, at
+	// most limit of them. It fails with [ErrSearchDown] when the engine does.
+	Ordered(ctx context.Context, q Query, limit int) ([]any, error)
 	// Keys reads the next records a query matches, at most limit of them, in
 	// key order after the key after, which is nil at the start. Only their
 	// keys are read. It fails with [ErrSearchDown] when the engine does.
@@ -257,21 +260,7 @@ func (s source[T]) List(ctx context.Context, q Query) (Page, error) {
 	// Counted before the order is added, so a cached count is the same for
 	// every sort.
 	counting := b
-	dialect := db.From(ctx).Dialect()
-	for _, column := range distinct([]string{q.Sort, q.Key}) {
-		// PostgreSQL alone sorts an empty value as the largest.
-		c, _ := described.Column(column)
-		switch {
-		case dialect == db.Postgres && c.Nullable && q.Desc && !q.Cursors:
-			b = b.OrderByRaw(dialect.Quote(described.Table+"."+column) + " desc nulls last")
-		case dialect == db.Postgres && c.Nullable && !q.Cursors:
-			b = b.OrderByRaw(dialect.Quote(described.Table+"."+column) + " asc nulls first")
-		case q.Desc:
-			b = b.OrderByDesc(column)
-		default:
-			b = b.OrderBy(column)
-		}
-	}
+	b = ordered(ctx, b, described, q)
 	selected := b.Select(distinct(append([]string{q.Key}, q.Columns...))...)
 
 	if q.Total == Exact && !q.Cursors {

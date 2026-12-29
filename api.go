@@ -103,6 +103,9 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 	}
 	out.Actions, out.CanDelete = recordActions(r, s), s.Policy == nil || s.Policy.Has("delete")
 	out.BulkDelete = out.CanDelete && !s.NoBulkDelete
+	if out.CanExport, err = may(s.MayExport(r)); err != nil {
+		return web.Fail(err)
+	}
 	if s.Trash {
 		out.Trash, out.CanRestore, out.CanForceDelete = true, s.Can("restore"), s.Can("forceDelete")
 		out.BulkForceDelete = out.CanForceDelete && !s.NoBulkDelete

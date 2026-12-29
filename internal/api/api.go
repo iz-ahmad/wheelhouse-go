@@ -65,6 +65,7 @@ type Resource struct {
 	PageActions []Action `json:"page_actions" required:"true" nullable:"false" description:"Those the user may run, on no record."`
 	CanDelete   bool     `json:"can_delete" required:"true" description:"Whether records may be deleted; the record says which."`
 	BulkDelete  bool     `json:"bulk_delete" required:"true" description:"Whether a selection may be deleted."`
+	CanExport   bool     `json:"can_export" required:"true" description:"Whether the list may be taken away as a file."`
 
 	Trash           bool `json:"trash" required:"true" description:"Whether deleting moves a record to the trash, the last tab."`
 	CanRestore      bool `json:"can_restore" required:"true" description:"Whether records may be restored; the record says which."`
@@ -340,6 +341,21 @@ type TotalsRequest struct {
 	Filter   []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
 }
 
+type ExportRequest struct {
+	Resource string   `path:"resource" required:"true" description:"A resource's slug."`
+	Search   string   `query:"search" maxLength:"100"`
+	Tab      string   `query:"tab" description:"A tab's name."`
+	Filter   []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
+	Sort     string   `query:"sort" description:"A column, with - in front for descending."`
+}
+
+// ExportInput is what to write of the list the query names.
+type ExportInput struct {
+	Format  string   `json:"format" required:"true" enum:"csv,xlsx"`
+	Columns []string `json:"columns,omitempty" maxItems:"200" description:"By name. None means those the list shows at first."`
+	Keys    []string `json:"keys,omitempty" maxItems:"100" description:"A selection. Then only the tab and the order count."`
+}
+
 type SearchRequest struct {
 	Search string `query:"search" maxLength:"100"`
 }
@@ -462,6 +478,8 @@ type Operation struct {
 	Status int
 	// Response is a sample of the success body's type, if there is one.
 	Response any
+	// Files are the content types of a success that is a file.
+	Files []string
 	// Errors are the statuses it can fail with, besides 401 and 403.
 	Errors []int
 }
@@ -478,6 +496,7 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/matching", ID: "matching", Summary: "Count what a run over all that match would act on, up to 10,000.", Request: TotalsRequest{}, Status: ok, Response: Counted{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/totals", ID: "totals", Summary: "Total the columns that ask for it.", Request: TotalsRequest{}, Status: ok, Response: Totals{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/export", ID: "export", Summary: "Write what a list shows to a file.", Request: ExportRequest{}, Body: ExportInput{}, Status: ok, Files: []string{"text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}, Errors: []int{missing, invalid, http.StatusServiceUnavailable}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/detail", ID: "detail", Summary: "Describe the page a record is read on.", Request: ResourceRequest{}, Status: ok, Response: Detail{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/form", ID: "form", Summary: "Describe a resource's form.", Request: ResourceRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: ResourceRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid}},

@@ -4,13 +4,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ## [Unreleased]
 
-### Changed
-
-- `Meta.SkipTotal` is replaced by `Meta.Total`: write `Total: resource.NoTotal` where you wrote `SkipTotal: true`. The counts in the panel's API are now `{count, more}`.
-- A model with a nullable `deleted_at` is no longer deleted for good: the panel moves its records to a trash. Set `Meta.NoTrash` to delete them as before. A user model with a `deleted_at` needs its user provider to refuse the trash; see `docs/sign-in.md`. A policy `Scope` that filtered `deleted_at` itself leaves the trash empty, so take that condition out.
-
 ### Added
 
+- Lists, and records picked from them, as Excel or CSV files, for those a policy's new `Export` ability allows, up to `Config.Exports.Direct` records (10,000). `wheelhousetest` has `Export` and `AssertRows`. See `docs/exports.md`.
 - `wheelhouse:doctor` warns when a table of over 10,000 rows has no index for a sort, a filter or the trash its list uses, and with `APP_DEBUG` the log says so as lists are sorted and filtered. See `docs/large-tables.md`.
 - `Meta.Paging: resource.CursorPaging` for very large tables: Previous and Next by cursor, as fast far in as on the first page, sorting only by columns that can't be empty. See `docs/large-tables.md`.
 - `Meta.Total` for large tables: `CachedTotal` keeps counts and totals for a minute, and `CappedTotal` stops at 10,000. "Select all that match" also works with a capped total or none. See `docs/resources.md`.
@@ -65,6 +61,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Changed
 
+- `policy.Policy` has a new method, `MayExport`, so a policy written by hand rather than with `policy.For` has to add it.
+- `Meta.SkipTotal` is replaced by `Meta.Total`: write `Total: resource.NoTotal` where you wrote `SkipTotal: true`. The counts in the panel's API are now `{count, more}`.
+- A model with a nullable `deleted_at` is no longer deleted for good: the panel moves its records to a trash. Set `Meta.NoTrash` to delete them as before. A user model with a `deleted_at` needs its user provider to refuse the trash; see `docs/sign-in.md`. A policy `Scope` that filtered `deleted_at` itself leaves the trash empty, so take that condition out.
 - Requires Laravel Go 0.7.0 or later. Read [its upgrade guide](https://github.com/laravel/go-framework/blob/v0.7.0/docs/upgrade.md) first, from 0.6.0 on: some default table names changed in 0.6.0, and decimals can no longer be compared with `==` since 0.7.0.
 - Upgrading needs `laravel migrate`, for the panel's first tables: `wheelhouse_views` and `wheelhouse_preferences`.
 - `resource.Resource` no longer asks for `Meta`: every method but the model is optional.

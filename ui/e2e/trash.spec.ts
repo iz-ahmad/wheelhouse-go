@@ -105,7 +105,7 @@ test('restoring from the trash, one and many', async ({ page, ownServer }) => {
 
   await box(page, 'Cast iron skillet').check()
   await box(page, 'Percale sheet set').check()
-  await expect(bar(page).getByRole('button')).toHaveText(['Restore', 'Delete for good', 'Clear'])
+  await expect(bar(page).getByRole('button')).toHaveText(['Restore', 'Export', 'Delete for good', 'Clear'])
   await inBar(page, 'Restore').click()
 
   await expect(notice(page, 'Restore: 2 done.')).toBeVisible()

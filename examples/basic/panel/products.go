@@ -26,8 +26,8 @@ func (Products) Meta() resource.Meta {
 	return resource.Meta{Group: "Shop", Icon: "package", Count: true}
 }
 
-// Policy lets staff delete a product into the trash and take it back. Only an
-// admin deletes it for good.
+// Policy lets staff export the list, and delete a product into the trash and
+// take it back. Only an admin deletes it for good.
 func (Products) Policy() policy.Policy {
 	staff := policies.Any[models.Product](policies.Staff)
 
@@ -39,6 +39,7 @@ func (Products) Policy() policy.Policy {
 		Delete:      staff,
 		Restore:     staff,
 		ForceDelete: policies.Any[models.Product](policies.Admins),
+		Export:      policies.Staff,
 		AllRecords:  true,
 	}
 }

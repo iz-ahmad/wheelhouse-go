@@ -22,7 +22,8 @@ import (
 
 // What one request and one run may cost.
 const (
-	mostSelected = 100
+	// MostSelected is how many records a selection holds.
+	MostSelected = 100
 	mostMatching = records.MostCounted
 	// No record is started past this, so that no proxy cuts the request off.
 	partTime = 5 * time.Second
@@ -176,7 +177,7 @@ func (s *Screen) selected(ctx context.Context, sel Selection, trashed bool) ([]s
 		return nil, false, reload(ctx)
 	case sel.Matching != nil:
 		return s.matched(ctx, *sel.Matching, trashed)
-	case len(sel.Keys) > mostSelected:
+	case len(sel.Keys) > MostSelected:
 		return nil, false, &Refused{Message: lang.Get(ctx, "Select at most 100 records at a time.")}
 	}
 
@@ -240,7 +241,7 @@ func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]strin
 		}
 	}
 	left := max(0, min(m.Left, m.Count))
-	limit := min(mostSelected, left)
+	limit := min(MostSelected, left)
 	if limit == 0 {
 		return nil, false, nil
 	}

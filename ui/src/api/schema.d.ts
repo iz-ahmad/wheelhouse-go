@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write what a list shows to a file. */
+        post: operations["export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/filters/{filter}/options": {
         parameters: {
             query?: never;
@@ -541,6 +558,14 @@ export interface components {
             };
             message: string;
         };
+        ApiExportInput: {
+            /** @description By name. None means those the list shows at first. */
+            columns?: string[];
+            /** @enum {string} */
+            format: "csv" | "xlsx";
+            /** @description A selection. Then only the tab and the order count. */
+            keys?: string[];
+        };
         ApiFieldConflict: {
             message: string;
             /** @description What the field's inputs have now. */
@@ -737,6 +762,8 @@ export interface components {
             can_create: boolean;
             /** @description Whether records may be deleted; the record says which. */
             can_delete: boolean;
+            /** @description Whether the list may be taken away as a file. */
+            can_export: boolean;
             /** @description Whether records in the trash may be deleted for good. */
             can_force_delete: boolean;
             /** @description Whether records may be restored; the record says which. */
@@ -1405,6 +1432,87 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query?: {
+                search?: string;
+                /** @description A tab's name. */
+                tab?: string;
+                /** @description Each name:value, repeated. A range is name:from..to. */
+                filter?: string[];
+                /** @description A column, with - in front for descending. */
+                sort?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiExportInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

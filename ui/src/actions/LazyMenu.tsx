@@ -6,6 +6,7 @@ const loadMenu = () => import('./ActionMenu')
 
 interface Props {
   entries: MenuEntry[]
+  note?: string
   trigger: ComponentProps<'button'>
   face: ReactNode
   /** True as the menu is pointed at or asked for, false as it closes. */
@@ -13,7 +14,7 @@ interface Props {
 }
 
 /** A menu whose button stands in for it until its script is here. */
-export function LazyMenu({ entries, trigger, face, onWanted }: Props) {
+export function LazyMenu({ entries, note, trigger, face, onWanted }: Props) {
   const [Menu, fetch, ask] = useOnDemand(loadMenu)
   const [asked, setAsked] = useState(false)
   const keep = useKeptFocus()
@@ -30,7 +31,7 @@ export function LazyMenu({ entries, trigger, face, onWanted }: Props) {
   const from = () => button.current
 
   if (Menu) {
-    return <Menu entries={entries} from={from} trigger={trigger} face={face} triggerRef={take} defaultOpen={asked} onOpenChange={onWanted} />
+    return <Menu entries={entries} note={note} from={from} trigger={trigger} face={face} triggerRef={take} defaultOpen={asked} onOpenChange={onWanted} />
   }
 
   return (

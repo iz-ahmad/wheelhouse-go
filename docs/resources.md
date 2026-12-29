@@ -324,6 +324,8 @@ No form offers `team_id`, so the `Category` model has to fill it in a `Creating`
 
 [Test](testing.md) what each user sees. A resource with no policy stops startup unless `AllowAll` is set. A resource's own policy always wins over `AllowAll`.
 
+A policy's `Export` says who may take the list away as a file: see [Exports](exports.md).
+
 ## The trash
 
 A model with a nullable `time.Time` column `deleted_at` has a trash, with nothing to turn on. Deleting a record then only fills in that column, and the list gets a last tab, **Trash**. The policy says who may take a record out again, or delete it for good:

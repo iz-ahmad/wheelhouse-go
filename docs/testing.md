@@ -102,6 +102,17 @@ products.AssertSees(mine.ID)
 
 `AssertTrashed` wants each record in the trash, where the user can open it. `Tab("trash")` looks at the trash as the list shows it.
 
+## Exports
+
+`Export` takes the list away as the file would hold it, on the tab and with the filters asked for, and fails the test if the panel refuses. `AssertRows` wants these rows below the headings, in this order:
+
+```go
+products.Filter("status", "live").Export().
+	AssertRows([]string{"Desk lamp", "live", "49.90", "EUR"})
+```
+
+See [Exports](exports.md) for how each value is written.
+
 ## Search everything
 
 `Search` is what the user finds in the command palette, over every resource:

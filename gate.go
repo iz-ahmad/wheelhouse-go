@@ -224,6 +224,7 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"records":     p.records,
 		"matching":    p.matching,
 		"totals":      p.totals,
+		"export":      p.export,
 		"preferences": p.savePreferences,
 		"detail":      p.detailPage,
 		"form":        p.form,

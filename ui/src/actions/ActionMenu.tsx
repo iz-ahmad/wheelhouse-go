@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { type ComponentProps, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react'
+import { type ComponentProps, type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useArrived } from '../ui/motion'
 
 export interface MenuEntry {
@@ -12,6 +12,8 @@ export interface MenuEntry {
 
 export interface ActionMenuProps {
   entries: MenuEntry[]
+  /** A line under the entries, about what they will do. */
+  note?: string
   from: () => HTMLElement | null
   trigger: ComponentProps<'button'>
   face: ReactNode
@@ -21,9 +23,10 @@ export interface ActionMenuProps {
   onOpenChange: ((open: boolean) => void) | undefined
 }
 
-export default function ActionMenu({ entries, from, trigger, face, triggerRef, defaultOpen, onOpenChange }: ActionMenuProps) {
+export default function ActionMenu({ entries, note, from, trigger, face, triggerRef, defaultOpen, onOpenChange }: ActionMenuProps) {
   const [open, setOpen] = useState(false)
   const arrived = useArrived()
+  const about = useId()
   const button = useRef<HTMLButtonElement | null>(null)
   const take = useCallback(
     (element: HTMLButtonElement | null) => {
@@ -57,6 +60,7 @@ export default function ActionMenu({ entries, from, trigger, face, triggerRef, d
               <Menu.Item
                 key={index}
                 disabled={!entry.pick}
+                aria-describedby={note === undefined ? undefined : about}
                 className={`menu-item data-disabled:cursor-default data-disabled:text-muted ${entry.danger ? 'text-danger' : ''}`}
                 onClick={() => entry.pick?.(from())}
               >
@@ -64,6 +68,11 @@ export default function ActionMenu({ entries, from, trigger, face, triggerRef, d
                 <span className="wrap-anywhere">{entry.label}</span>
               </Menu.Item>
             ))}
+            {note !== undefined && (
+              <p id={about} role="presentation" className="border-t border-line px-2 pt-2 pb-1 text-xs text-muted">
+                {note}
+              </p>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

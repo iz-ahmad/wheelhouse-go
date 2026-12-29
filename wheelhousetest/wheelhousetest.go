@@ -11,6 +11,7 @@ package wheelhousetest
 import (
 	"database/sql/driver"
 	"encoding"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -359,6 +360,50 @@ func (r *Resource) listed(url string) *webtest.Response {
 	}
 
 	return res
+}
+
+// File is what an export wrote.
+type File struct {
+	panel *Panel
+	what  string
+	rows  [][]string
+}
+
+// Export takes the list away as CSV, on its tab and with its filters. It fails
+// the test if the panel refuses.
+func (r *Resource) Export() *File {
+	p := r.panel
+	p.t.Helper()
+	// An export ignores what it can't read, so the list is checked first.
+	if r.narrowed() {
+		r.Keys()
+	}
+	query := url.Values{"filter": r.filters}
+	if r.tab != "" {
+		query.Set("tab", r.tab)
+	}
+	res := p.client.PostJSON(r.url("export")+"?"+query.Encode(), map[string]any{"format": "csv"})
+	if res.Status != http.StatusOK {
+		p.t.Fatalf("%s: %s can't be exported: status %d: %s", p.who, r.slug, res.Status, res.Body)
+	}
+	rows, err := csv.NewReader(strings.NewReader(res.Body)).ReadAll()
+	if err != nil || len(rows) == 0 {
+		p.t.Fatalf("%s: %s exports no CSV file: %v", p.who, r.slug, err)
+	}
+
+	return &File{panel: p, what: p.who + ": " + r.slug, rows: rows[1:]}
+}
+
+// AssertRows fails unless the file holds these rows below its headings, in
+// this order. A value is as the file has it: 19.99, true, 2026-12-29, and with
+// an apostrophe in front where a spreadsheet would read a formula.
+func (f *File) AssertRows(rows ...[]string) *File {
+	f.panel.t.Helper()
+	if !slices.EqualFunc(f.rows, rows, slices.Equal[[]string]) {
+		f.panel.t.Errorf("%s exports %q, not %q", f.what, f.rows, rows)
+	}
+
+	return f
 }
 
 // AssertSees fails unless each of the records is in the user's list.

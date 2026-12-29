@@ -2,6 +2,7 @@ package wheelhouse_test
 
 import (
 	"context"
+	"encoding/csv"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -32,6 +33,7 @@ func (fuzzedProducts) Policy() policy.Policy {
 	return policy.For[testapp.User, testapp.Product]{
 		ViewAny: everyone,
 		View:    func(*testapp.Product) auth.Ability[testapp.User] { return everyone() },
+		Export:  everyone,
 		Scope: func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
 			return q.Where("stock", "<", 100)
 		},
@@ -81,6 +83,7 @@ func (indexedProducts) Policy() policy.Policy {
 	return policy.For[testapp.User, indexedProduct]{
 		ViewAny: everyone,
 		View:    func(*indexedProduct) auth.Ability[testapp.User] { return everyone() },
+		Export:  everyone,
 		Scope: func(_ context.Context, q *model.Builder[indexedProduct]) *model.Builder[indexedProduct] {
 			return q.Where("stock", "<", 100)
 		},
@@ -119,7 +122,7 @@ func FuzzListParameters(f *testing.F) {
 	}
 	// The engine knows nothing of the scope, and its index holds a deleted record.
 	stub.answer(append(every, "999999"), nil)
-	client = client.ActingAs(&user)
+	client = client.ActingAs(&user).WithHeader("Sec-Fetch-Site", "same-origin")
 
 	for _, value := range []string{
 		"status:live", "status:gone", "status", "status:", ":live", "active:false", "active:maybe", "category:1", "category:abc",
@@ -153,6 +156,28 @@ func FuzzListParameters(f *testing.F) {
 				}
 			default:
 				t.Fatalf("%q answers %d for %s: %s", query.Encode(), res.Status, slug, res.Body)
+			}
+		}
+
+		for _, slug := range []string{"products", "indexed"} {
+			res := client.PostJSON("/admin/api/v1/resources/"+slug+"/export?"+query.Encode(),
+				map[string]any{"format": "csv", "columns": []string{"stock"}})
+
+			switch res.Status {
+			case http.StatusUnprocessableEntity:
+			case http.StatusOK:
+				rows, err := csv.NewReader(strings.NewReader(res.Body)).ReadAll()
+				if err != nil {
+					t.Fatalf("%q exports %s: %v: %s", query.Encode(), slug, err, res.Body)
+				}
+				// The two in scope hold 1 and 50.
+				for _, row := range rows[1:] {
+					if row[0] != "1" && row[0] != "50" {
+						t.Fatalf("%q exports %s with %s in stock, outside the scope", query.Encode(), slug, row[0])
+					}
+				}
+			default:
+				t.Fatalf("%q answers %d for %s's export: %s", query.Encode(), res.Status, slug, res.Body)
 			}
 		}
 
