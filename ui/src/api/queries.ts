@@ -107,6 +107,7 @@ export function useRecords(slug: string, state: ListState, offered: ApiFilter[] 
     search: state.search,
     tab: state.tab,
     filter: forApi(state.filters, offered ?? [], today),
+    ...(state.cursor !== '' && { cursor: state.cursor }),
   }
 
   return useQuery({
@@ -145,6 +146,13 @@ export function useMatching(state: ListState, offered: ApiFilter[] | undefined) 
   const today = useToday()
 
   return { tab: state.tab, search: state.search, filter: forApi(state.filters, offered ?? [], today) }
+}
+
+/** Counts what a run over all that match would take, for a list that has no number. */
+export function useCountMatching(slug: string) {
+  const api = useApi()
+
+  return (matching: ReturnType<typeof useMatching>) => api.get('/resources/{resource}/matching', { params: { resource: slug }, query: matching })
 }
 
 type SelectionPart = { keys?: string[]; matching?: components['schemas']['ApiMatching'] }

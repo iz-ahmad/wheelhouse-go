@@ -1,5 +1,6 @@
 import { Trash2Icon } from 'lucide-react'
-import type { ApiAction } from '../api/queries'
+import { useEffect, useRef, useState } from 'react'
+import type { ApiAction, Counted } from '../api/queries'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
 import { ActionButtons } from './ActionButtons'
@@ -10,14 +11,18 @@ const mostMatching = 10_000
 
 export interface SelectionBarProps {
   selection: Selection
-  /** How many match, when every one of them could be selected too. */
-  matches: number | undefined
+  /**
+   * How many match, when every one of them could be selected too: 'over' is
+   * more than a run takes, and 'uncounted' is asked for before it is offered.
+   */
+  matches: number | 'over' | 'uncounted' | undefined
   /** The actions that run on many records. */
   actions: ApiAction[]
   canDelete: boolean
   deleteLabel: string
   locale: string
-  onAll: () => void
+  onCount: () => Promise<Counted>
+  onAll: (count: number) => void
   onClear: () => void
   /** from is what the focus goes back to. */
   onPick: (action: ApiAction, from: HTMLElement | null) => void
@@ -25,7 +30,7 @@ export interface SelectionBarProps {
 }
 
 /** What may be done to the records picked on a list. It floats at the bottom. */
-export default function SelectionBar({ selection, matches, actions, canDelete, deleteLabel, locale, onAll, onClear, onPick, onDelete }: SelectionBarProps) {
+export default function SelectionBar({ selection, matches, actions, canDelete, deleteLabel, locale, onCount, onAll, onClear, onPick, onDelete }: SelectionBarProps) {
   const number = (value: number) => new Intl.NumberFormat(locale).format(value)
   const selected = count(selection)
 
@@ -36,14 +41,7 @@ export default function SelectionBar({ selection, matches, actions, canDelete, d
       className="card pop sticky bottom-4 z-2 flex flex-wrap items-center gap-3 px-4 py-3 shadow-pop"
     >
       <p className="font-medium tabular-nums">{m('selected', { count: number(selected) })}</p>
-      {matches !== undefined &&
-        (matches > mostMatching ? (
-          <p className="text-muted">{m('tooMany', { count: number(mostMatching) })}</p>
-        ) : (
-          <Button variant="quiet" onClick={onAll}>
-            {m('selectAll', { count: number(matches) })}
-          </Button>
-        ))}
+      {matches !== undefined && !selection.all && <SelectAll matches={matches} locale={locale} onCount={onCount} onAll={onAll} />}
       {!selection.all && selected >= mostSelected && matches === undefined && <p className="text-muted">{m('selectAtMost', { count: number(mostSelected) })}</p>}
       <div className="ms-auto flex flex-wrap gap-2">
         <ActionButtons actions={actions} busy={false} onPick={onPick} />
@@ -58,5 +56,49 @@ export default function SelectionBar({ selection, matches, actions, canDelete, d
         </Button>
       </div>
     </section>
+  )
+}
+
+type SelectAllProps = Pick<SelectionBarProps, 'locale' | 'onCount' | 'onAll'> & { matches: number | 'over' | 'uncounted' }
+
+function SelectAll({ matches, locale, onCount, onAll }: SelectAllProps) {
+  const [asked, setAsked] = useState<{ count?: number; over?: boolean; failed?: string; busy?: boolean }>({})
+  const over = useRef<HTMLParagraphElement>(null)
+  // The button that was pressed goes away with the answer.
+  useEffect(() => {
+    // The bar is always in view, and WebKit would scroll the page to it.
+    if (asked.over) over.current?.focus({ preventScroll: true })
+  }, [asked.over])
+  const number = (value: number) => new Intl.NumberFormat(locale).format(value)
+  const total = typeof matches === 'number' ? matches : asked.count
+
+  if (matches === 'over' || asked.over || (total !== undefined && total > mostMatching)) {
+    return (
+      <p ref={over} tabIndex={-1} className="text-muted">
+        {m('tooMany', { count: number(mostMatching) })}
+      </p>
+    )
+  }
+  const ask = async () => {
+    setAsked({ busy: true })
+    try {
+      const counted = await onCount()
+      setAsked(counted.more ? { over: true } : { count: counted.count })
+    } catch (error) {
+      setAsked({ failed: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  return (
+    <>
+      <Button variant="quiet" aria-disabled={asked.busy} onClick={() => (total === undefined ? !asked.busy && void ask() : onAll(total))}>
+        {total === undefined ? m('selectAllThatMatch') : m('selectAll', { count: number(total) })}
+      </Button>
+      {asked.failed !== undefined && (
+        <p role="alert" className="text-danger">
+          {asked.failed}
+        </p>
+      )}
+    </>
   )
 }
