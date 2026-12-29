@@ -712,8 +712,10 @@ export interface components {
             /** @description What narrowed the list. What it didn't know is left out. */
             filters: components["schemas"]["ApiAppliedFilter"][];
             has_more: boolean;
+            next_cursor: null | string;
             page: number;
             per_page: number;
+            previous_cursor: null | string;
             /** @description The search engine didn't answer, so these are plain text matches. */
             search_fallback: boolean;
             /** @description The order used, or empty for a search's best match first. */
@@ -749,6 +751,11 @@ export interface components {
             label: string;
             /** @description Those the user may run, on no record. */
             page_actions: components["schemas"]["ApiAction"][];
+            /**
+             * @description Cursor pages have no numbers, only a next and a previous one.
+             * @enum {string}
+             */
+            paging: "numbered" | "cursor";
             per_page: number[];
             searchable: boolean;
             /** @description What one record is called. */
@@ -1661,6 +1668,8 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                /** @description Where to start, for cursor paging. One that can't be read gives the first page. */
+                cursor?: string;
                 /** @description Another size than the resource's means 25. */
                 per_page?: number;
                 /** @description A sortable column, with - in front for descending. */
