@@ -47,8 +47,9 @@ type Subject struct {
 	User    *meta.Model
 	App     *config.Config
 	Path    string
-	// Queued says that large exports are queued.
-	Queued bool
+	// Queued says that large exports are queued, and Actions that runs over many
+	// records are.
+	Queued, Actions bool
 	// Open says that Config.CanAccess is set.
 	Open bool
 	// Broken is what closed the panel.
@@ -98,16 +99,27 @@ func panel(s Subject) []Finding {
 	return out
 }
 
-// queue warns of a queue that queued exports would not get through. Whether a
+// queue warns of a queue that queued work would not get through. Whether a
 // worker is running can't be seen.
 func queue(ctx context.Context, s Subject) []Finding {
-	if !s.Queued {
+	var on []string
+	if s.Queued {
+		on = append(on, "Config.Exports.Queue")
+	}
+	if s.Actions {
+		on = append(on, "Config.Actions.Queue")
+	}
+	if on == nil {
 		return nil
 	}
 	name := s.App.Queue.Default
 	connection := s.App.Queue.Connections[name]
 	warn := func(what, fix string) []Finding {
-		return []Finding{{Level: Warning, Where: "Config.Exports.Queue", What: what, Fix: fix}}
+		return []Finding{{Level: Warning, Where: strings.Join(on, " and "), What: what, Fix: fix}}
+	}
+	// Actions stay in the page without a queue to take them, which is no fault.
+	if !s.Queued && (connection.Driver == "sync" || connection.Driver == "discard") {
+		return []Finding{{Level: Fine, Where: on[0], What: fmt.Sprintf("the queue connection %q does no work later, so actions over 10,000 records aren't queued.", name)}}
 	}
 	const another = "Set QUEUE_CONNECTION to one a worker reads, such as database."
 	switch connection.Driver {
