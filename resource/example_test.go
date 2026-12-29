@@ -2,6 +2,7 @@ package resource_test
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -198,6 +199,18 @@ func editNote(*models.Note) auth.Ability[models.User] { return viewNotes() }
 
 func purgeNote(*models.Note) auth.Ability[models.User] { return viewCategories() }
 
+// History is the resource of docs/large-tables.md.
+type History struct{ resource.Base[models.Note] }
+
+func (History) Meta() resource.Meta {
+	return resource.Meta{
+		Slug:        "history",
+		Total:       resource.CappedTotal,
+		Paging:      resource.CursorPaging,
+		DefaultSort: "-created_at",
+	}
+}
+
 // notTrashed is the application's own query of "The trash".
 func notTrashed(ctx context.Context) ([]models.Note, error) {
 	notes, err := model.Query[models.Note]().WhereNull("deleted_at").Get(ctx)
@@ -252,6 +265,10 @@ func TestTheGuidesResourcesStart(t *testing.T) {
 		"with a trash": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.Resources = []resource.Resource{Notes{}}
 		},
+		"large": func(cfg *wheelhouse.Config[models.User]) {
+			cfg.AllowAll = true
+			cfg.Resources = []resource.Resource{History{}}
+		},
 		"with only a policy": func(cfg *wheelhouse.Config[models.User]) {
 			cfg.Resources = []resource.Resource{Categories{}}
 		},
@@ -264,28 +281,30 @@ func TestTheGuidesResourcesStart(t *testing.T) {
 	}
 }
 
-// Every Go block of the guide is in this file, ignoring indentation.
+// Every Go block of these guides is in this file, ignoring indentation.
 func TestTheGuideMatchesTheExamples(t *testing.T) {
 	t.Parallel()
 
-	guide, err := os.ReadFile("../docs/resources.md")
-	if err != nil {
-		t.Fatal(err)
-	}
 	source, err := os.ReadFile("example_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	code := lines(string(source))
 
-	blocks := strings.Split(string(guide), "```go\n")[1:]
-	if len(blocks) == 0 {
-		t.Fatal("the guide has no Go examples")
-	}
-	for _, block := range blocks {
-		block, _, _ = strings.Cut(block, "```")
-		if !strings.Contains(code, lines(block)) {
-			t.Errorf("not in example_test.go:\n%s", block)
+	for _, name := range []string{"resources.md", "large-tables.md"} {
+		guide, err := fs.ReadFile(os.DirFS("../docs"), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocks := strings.Split(string(guide), "```go\n")[1:]
+		if len(blocks) == 0 {
+			t.Fatalf("%s has no Go examples", name)
+		}
+		for _, block := range blocks {
+			block, _, _ = strings.Cut(block, "```")
+			if !strings.Contains(code, lines(block)) {
+				t.Errorf("%s: not in example_test.go:\n%s", name, block)
+			}
 		}
 	}
 }
