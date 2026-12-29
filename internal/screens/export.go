@@ -256,6 +256,9 @@ func appendValues(ctx context.Context, row []sheet.Value, c Column, record refle
 		value.Kind = sheet.DateTime
 	case c.Kind == spec.Decimal || c.Field.Family == meta.Number || c.Field.Family == meta.Decimal:
 		value.Kind = sheet.Number
+		if isFloat(c.Field.Type) {
+			value.Kind = sheet.Float
+		}
 	}
 	row = append(row, value)
 	if ownCurrency(c) {
