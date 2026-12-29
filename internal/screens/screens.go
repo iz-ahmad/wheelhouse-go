@@ -45,7 +45,9 @@ type Screen struct {
 	NoDrafts bool
 	// Filters are what the list can be narrowed by, and Tabs the views above it.
 	Filters []Filter
-	Tabs    []tab.Tab
+	// Conditions are the fields of the advanced filter.
+	Conditions []Condition
+	Tabs       []tab.Tab
 	// Form is nil for a resource with no form.
 	Form *Form
 	// Detail is nil for a resource whose records open on the form.
@@ -203,6 +205,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 	// After the loop above, because a picker needs the related screen.
 	for i, b := range builders {
 		b.filters(built[i], built)
+		b.advanced(built[i], built)
 		b.tabs(built[i])
 		b.form(built[i], built)
 		b.edits(built[i], "Table", built[i].Columns, true)

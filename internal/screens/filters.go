@@ -343,16 +343,22 @@ func (b builder) filterOptions(call string, f Filter, shown Column) (Filter, boo
 	if !fine {
 		return Filter{}, false
 	}
-	// A constant such as 1 is matched as the column's own type.
-	f.Options = make([]any, len(values))
-	for i, value := range values {
-		f.Options[i] = reflect.ValueOf(value).Convert(want).Interface()
-	}
+	f.Options = converted(f.Column, values)
 	if f.Labels == nil {
 		f.Labels = shown.Labels
 	}
 
 	return f, true
+}
+
+// A constant such as 1 is matched as the column's own type.
+func converted(column meta.Column, values []any) []any {
+	out := make([]any, len(values))
+	for i, value := range values {
+		out[i] = reflect.ValueOf(value).Convert(meta.ValueType(column.Type)).Interface()
+	}
+
+	return out
 }
 
 // Offered are the filters the user in ctx may use: not the picker of a resource
