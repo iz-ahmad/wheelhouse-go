@@ -14,6 +14,7 @@ import { Cell } from '../list/Cell'
 import { m } from '../messages'
 import { useCrumb, useDraftKey, useHeading } from '../shell/context'
 import { useOnDemand } from '../shell/onDemand'
+import { useShortcut } from '../shell/shortcuts'
 import { isUnsaved } from '../shell/unsaved'
 import { buttonClass } from '../ui/Button'
 import { NotFound } from './NotFound'
@@ -62,6 +63,10 @@ export default function DetailPage({ slug, recordKey, items, locale }: Props) {
   const title = gone ? undefined : denied ? m('denied', { name: label }) : loaded
   const heading = useHeading(title)
   useCrumb(denied ? undefined : title)
+
+  const editLink = useRef<HTMLAnchorElement>(null)
+  const editable = !gone && !denied && detail.data !== undefined && record.data?.can_update === true && (form.data?.fields.length ?? 0) > 0
+  const editKey = useShortcut('e', () => editLink.current?.click(), editable)
 
   if (gone) {
     return <NotFound trash={lookIn(resource.data)} />
@@ -133,7 +138,7 @@ export default function DetailPage({ slug, recordKey, items, locale }: Props) {
         actions={actions}
       >
         {mayChange && fields.length > 0 && (
-          <Link href={formHref} className={buttonClass()}>
+          <Link ref={editLink} href={formHref} aria-keyshortcuts={editKey} className={buttonClass()}>
             <PencilIcon aria-hidden="true" className="size-4" />
             {m('edit')}
           </Link>
