@@ -121,13 +121,15 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 
 // actingAs is a job's context as a request of the user's would be, or a denial
 // when the user may no longer open the panel. The user is read from the
-// model's table, since a package can't reach the application's user provider.
+// model's table, since a package can't reach the application's user provider,
+// which looks it up by its key: one known by another number is refused rather
+// than taken for whoever has that key.
 func (p *Panel[U]) actingAs(ctx context.Context, id string) (context.Context, error) {
 	user, err := auth.ModelUsers[U]{}.Find(ctx, id)
 	switch {
 	case err != nil:
 		return ctx, fmt.Errorf("wheelhouse: reading the user: %w", err)
-	case user == nil || trashed(user) || p.cfg.CanAccess == nil:
+	case user == nil || (*user).AuthIdentifier() != id || trashed(user) || p.cfg.CanAccess == nil:
 		return ctx, &auth.Denial{}
 	}
 	ctx = auth.WithUser(ctx, user)
