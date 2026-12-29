@@ -37,6 +37,8 @@ const (
 	Bool
 	Date
 	DateTime
+	// Float is a number held in binary, to about 15 digits.
+	Float
 )
 
 // Value is one cell, written as the panel formats it: 19.90, true, 2026-12-29
