@@ -14,7 +14,7 @@ func TestPreferences(t *testing.T) {
 
 	client := store(t)
 
-	res := client.PutJSON(preferences, map[string]string{"theme": "dark", "sidebar": "collapsed"})
+	res := client.PutJSON(preferences, map[string]string{"theme": "dark", "sidebar": "collapsed", "shortcuts": "off"})
 	res.AssertStatus(http.StatusNoContent)
 
 	var set *http.Cookie
@@ -27,7 +27,7 @@ func TestPreferences(t *testing.T) {
 		t.Fatalf("got cookie %+v", set)
 	}
 
-	if got := get[api.Meta](t, client, "/meta").Preferences; got != (api.Preferences{Theme: "dark", Sidebar: "collapsed"}) {
+	if got := get[api.Meta](t, client, "/meta").Preferences; got != (api.Preferences{Theme: "dark", Sidebar: "collapsed", Shortcuts: "off"}) {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -38,9 +38,11 @@ func TestBadPreferencesAreRefused(t *testing.T) {
 	client := store(t)
 
 	for name, body := range map[string]map[string]string{
-		"an unknown theme":   {"theme": "blue", "sidebar": "open"},
-		"an unknown sidebar": {"theme": "dark", "sidebar": "gone"},
-		"nothing":            {},
+		"an unknown theme":          {"theme": "blue", "sidebar": "open", "shortcuts": "on"},
+		"an unknown sidebar":        {"theme": "dark", "sidebar": "gone", "shortcuts": "on"},
+		"an unknown shortcuts word": {"theme": "dark", "sidebar": "open", "shortcuts": "some"},
+		"no word on shortcuts":      {"theme": "dark", "sidebar": "open"},
+		"nothing":                   {},
 	} {
 		res := client.PutJSON(preferences, body)
 		res.AssertStatus(http.StatusUnprocessableEntity)
@@ -53,7 +55,7 @@ func TestBadPreferencesAreRefused(t *testing.T) {
 func TestACookieThatIsNotOursMeansTheDefaults(t *testing.T) {
 	t.Parallel()
 
-	defaults := api.Preferences{Theme: "system", Sidebar: "open"}
+	defaults := api.Preferences{Theme: "system", Sidebar: "open", Shortcuts: "on"}
 
 	// The test client encrypts WithCookie's value, as the panel would have.
 	plain := store(t).WithHeader("Cookie", "wheelhouse_preferences=dark.collapsed")
@@ -61,9 +63,21 @@ func TestACookieThatIsNotOursMeansTheDefaults(t *testing.T) {
 		t.Errorf("an unencrypted cookie: got %+v", got)
 	}
 
-	nonsense := store(t).WithCookie("wheelhouse_preferences", "blue.gone")
+	nonsense := store(t).WithCookie("wheelhouse_preferences", "blue.gone.some")
 	if got := get[api.Meta](t, nonsense, "/meta").Preferences; got != defaults {
 		t.Errorf("unknown values: got %+v", got)
+	}
+}
+
+// A cookie written before there were shortcuts to turn off.
+func TestAnOlderCookieKeepsShortcutsOn(t *testing.T) {
+	t.Parallel()
+
+	client := store(t).WithCookie("wheelhouse_preferences", "dark.collapsed")
+
+	want := api.Preferences{Theme: "dark", Sidebar: "collapsed", Shortcuts: "on"}
+	if got := get[api.Meta](t, client, "/meta").Preferences; got != want {
+		t.Errorf("got %+v", got)
 	}
 }
 
@@ -72,5 +86,5 @@ func TestAnotherSiteCantChangePreferences(t *testing.T) {
 
 	client := store(t).WithHeader("Sec-Fetch-Site", "cross-site")
 
-	client.PutJSON(preferences, map[string]string{"theme": "dark", "sidebar": "open"}).AssertForbidden()
+	client.PutJSON(preferences, map[string]string{"theme": "dark", "sidebar": "open", "shortcuts": "on"}).AssertForbidden()
 }
