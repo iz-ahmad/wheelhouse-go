@@ -2,7 +2,7 @@ package screens
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"regexp"
 	"slices"
@@ -61,7 +61,8 @@ func (s *Screen) where(ctx context.Context, text string) (*records.Where, []Appl
 	}
 	refused := &Refused{Message: lang.Get(ctx, "This advanced filter can't be applied. Change it or clear it.")}
 	var sent any
-	if utf8.RuneCountInString(text) > LongestWhere || !utf8.ValidString(text) || json.Unmarshal([]byte(text), &sent) != nil {
+	// This decoder refuses a key given twice, where one would replace the other.
+	if utf8.RuneCountInString(text) > LongestWhere || json.Unmarshal([]byte(text), &sent) != nil {
 		return nil, nil, refused
 	}
 	fields, err := s.OfferedConditions(ctx)
@@ -127,7 +128,7 @@ func (e *expression) condition(ctx context.Context, sent []any) (records.Where, 
 	texts := make([]string, len(sent))
 	for i, item := range sent {
 		text, ok := item.(string)
-		if !ok || utf8.RuneCountInString(text) > longestFilter {
+		if !ok || utf8.RuneCountInString(text) > longestFilter || strings.ContainsRune(text, 0) {
 			return records.Where{}, errUnreadable
 		}
 		texts[i] = text
@@ -207,21 +208,28 @@ func chosenAmong(field Condition, operator string, values []string) (records.Whe
 	return leaf(records.Test{Match: match, Not: operator == "none_of"}), nil
 }
 
-// pickedAmong leaves out the records the user can't see, as a filter does.
+// pickedAmong leaves out of "any of" the records the user can't see, as a
+// filter does. "None of" without one of them would widen the list.
 func (e *expression) pickedAmong(ctx context.Context, field Condition, operator string, values []string) (records.Where, error) {
 	owner, ok := field.Related.Model.Column(field.Relation.OwnerKey)
-	if !ok || slices.ContainsFunc(values, func(v string) bool {
-		_, readable := parseKey(field.Related.Model, owner, v)
-
-		return !readable
-	}) {
+	if !ok {
 		return records.Where{}, errUnreadable
+	}
+	var keys []any
+	for _, value := range values {
+		key, readable := parseKey(field.Related.Model, owner, value)
+		if !readable {
+			return records.Where{}, errUnreadable
+		}
+		if !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
 	}
 	match, choices, err := field.picked(ctx, values)
 	switch {
 	case err != nil:
 		return records.Where{}, err
-	case len(choices) == 0:
+	case len(choices) == 0, operator == "none_of" && len(choices) < len(keys):
 		return records.Where{}, errUnreadable
 	}
 	e.applied = append(e.applied, AppliedWhere{Field: field.Name, Choices: choices})
