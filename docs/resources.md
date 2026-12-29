@@ -312,6 +312,46 @@ No form offers `team_id`, so the `Category` model has to fill it in a `Creating`
 
 [Test](testing.md) what each user sees. A resource with no policy stops startup unless `AllowAll` is set. A resource's own policy always wins over `AllowAll`.
 
+## The trash
+
+A model with a nullable `time.Time` column `deleted_at` has a trash, with nothing to turn on. Deleting a record then only fills in that column, and the list gets a last tab, **Trash**. The policy says who may take a record out again, or delete it for good:
+
+```go
+func (Notes) Policy() policy.Policy {
+	return policy.For[models.User, models.Note]{
+		ViewAny:     viewNotes,
+		View:        viewNote,
+		Delete:      editNote,
+		Restore:     editNote,
+		ForceDelete: purgeNote,
+		AllRecords:  true,
+	}
+}
+```
+
+- `Delete` moves a record to the trash, `Restore` takes it out, and `ForceDelete` deletes it for good. Only a record in the trash can be deleted for good. `Restore` and `ForceDelete` need `View`, and without one of them nobody may. A resource with `AllowAll` and no policy lets everyone do all three.
+- The tab is there when the policy has `Delete`, `Restore` or `ForceDelete`, for whoever may open the list, with the records their `Scope` lets them see. Search, filters, sorting, totals and saved views work in it. A record in the trash opens read-only at `{path}/notes/trash/12`.
+- After a record is moved to the trash, the notice has **Undo** for who may restore it.
+- Records in the trash can be selected to restore them or delete them for good together. `Meta.NoBulkDelete` leaves deleting to one at a time.
+
+Everywhere else a record in the trash doesn't exist: not in lists, counts, totals, search, pickers, actions, edits or addresses. It is still named where another record points at it, so a product whose category is in the trash keeps showing its category, and saving the product keeps it.
+
+What to know before turning a model's deletes into this:
+
+- **Records that point at it stay.** Nothing is deleted, so the database's cascades don't run. To take children along, do it in the model's `Updating` hook, which receives `deleted_at`: the time, or nil on a restore.
+- **A unique index counts the trash.** A form's `Unique` rule says when the value is taken by a record in the trash, to be restored or deleted for good first.
+- **Hooks.** Moving to the trash and restoring change only `deleted_at`, through `model.Update`: `Updating` runs and `model.Updated` is sent, and `updated_at` stays. `Deleting` runs, and `model.Deleted` is sent, only when a record is deleted for good.
+- **Your own queries still read the trash.** The panel leaves it out of its own reads. A `model.Query` in an action or anywhere else in your application has to say so, as does a relationship you load yourself:
+
+```go
+notes, err := model.Query[models.Note]().WhereNull("deleted_at").Get(ctx)
+```
+
+- **A search engine has to keep trashed records in its index,** because the trash is searched with it too.
+- **A user model with a `deleted_at`** still signs in from the trash unless your user provider [refuses it](sign-in.md#users-in-the-trash).
+
+A resource with a trash keeps the names `trash` for a tab, and `restore` and `force-delete` for actions. Set `Meta.NoTrash` where `deleted_at` means something else: records are then deleted for good, and those with a `deleted_at` are listed like the rest.
+
 ## What is never shown
 
 A column whose name says it holds a secret (a password, token, API key, PIN, one-time code and the like), and every `crypt.Encrypted` field, is never derived, and naming one in `Table`, `Form` or `Only` stops startup, as does a primary key with such a name. The check goes by names, so tag a secret with an unusual name `json:"-"` to keep it out of derived screens.
