@@ -69,13 +69,13 @@ type notePanel struct {
 	as func(string) *laraveltest.Client
 }
 
-func noted(t testing.TB) notePanel {
+func noted(t testing.TB, with ...laraveltest.Option) notePanel {
 	t.Helper()
 
 	client := testapp.New(t, wheelhouse.New(func(cfg *settings) {
 		cfg.CanAccess = func(_ context.Context, user *testapp.User) error { return auth.Allow(user.Name != "Outsider") }
 		cfg.Resources = []resource.Resource{guardedNotes{}, teamCategories{}}
-	}))
+	}), with...)
 	as := func(name string) *laraveltest.Client {
 		user := testapp.User{Name: name, Email: strings.ToLower(name) + "@example.com"}
 		if err := model.Create(client.Context(), &user); err != nil {
@@ -223,7 +223,7 @@ func TestTheTrashIsRefusedLikeEverythingElse(t *testing.T) {
 // Whatever the key, nothing but the record it names is touched.
 func FuzzTrashKey(f *testing.F) {
 	now := &current{TB: f}
-	panel := noted(now)
+	panel := noted(now, unlimited())
 	ana := panel.as("Ana")
 	panel.note(f, "Lamp", 1, false)
 	for _, key := range []string{"0", "-1", "1", "abc", "1 or 1=1", "1e9", "%", "99999999999999999999", "../restore"} {
