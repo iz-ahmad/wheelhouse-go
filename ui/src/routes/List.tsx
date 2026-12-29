@@ -12,7 +12,7 @@ import { useBringBack } from '../actions/useTrash'
 import { ApiError } from '../api/client'
 import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useCountMatching, useMatching, useRecords, useResource, useTabCounts, useTotals, useViews } from '../api/queries'
 import { ExportMenu } from '../export/ExportMenu'
-import { useExport, type Wanted } from '../export/useExport'
+import { mostExported, useExport, type Wanted } from '../export/useExport'
 import { inSentence } from '../form/words'
 import { Chips } from '../list/Chips'
 import { Columns } from '../list/Columns'
@@ -364,11 +364,13 @@ export default function List({ slug, items, locale }: Props) {
       done: what === undefined ? m('exportedAll', { name: noun.many }) : m('exported', { what }),
     }
 
+    const tooMany = keys !== undefined && keys.length > mostExported
+
     return (
       <ExportMenu
         busy={exporting.busy}
-        holds={m('exportHolds', { what: what ?? m('allMatching', { name: noun.many }) })}
-        onPick={(format) => void exporting.start(format, wanted)}
+        holds={tooMany ? m('exportPicked', { count: mostExported }) : m('exportHolds', { what: what ?? m('allMatching', { name: noun.many }) })}
+        onPick={tooMany ? undefined : (format) => void exporting.start(format, wanted)}
       />
     )
   }
