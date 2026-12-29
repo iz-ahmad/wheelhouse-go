@@ -101,6 +101,7 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 	out.BulkDelete = out.CanDelete && !s.NoBulkDelete
 	if s.Trash {
 		out.Trash, out.CanRestore, out.CanForceDelete = true, s.Can("restore"), s.Can("forceDelete")
+		out.BulkForceDelete = out.CanForceDelete && !s.NoBulkDelete
 	}
 	for _, c := range s.Columns {
 		out.Searchable = out.Searchable || c.Searchable

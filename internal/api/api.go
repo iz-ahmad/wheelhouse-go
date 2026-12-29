@@ -65,9 +65,10 @@ type Resource struct {
 	CanDelete   bool     `json:"can_delete" required:"true" description:"Whether records may be deleted; the record says which."`
 	BulkDelete  bool     `json:"bulk_delete" required:"true" description:"Whether a selection may be deleted."`
 
-	Trash          bool `json:"trash" required:"true" description:"Whether deleting moves a record to the trash, the last tab."`
-	CanRestore     bool `json:"can_restore" required:"true" description:"Whether records may be restored; the record says which."`
-	CanForceDelete bool `json:"can_force_delete" required:"true" description:"Whether records in the trash may be deleted for good."`
+	Trash           bool `json:"trash" required:"true" description:"Whether deleting moves a record to the trash, the last tab."`
+	CanRestore      bool `json:"can_restore" required:"true" description:"Whether records may be restored; the record says which."`
+	CanForceDelete  bool `json:"can_force_delete" required:"true" description:"Whether records in the trash may be deleted for good."`
+	BulkForceDelete bool `json:"bulk_force_delete" required:"true" description:"Whether a selection may be deleted for good."`
 }
 
 type Filter struct {
