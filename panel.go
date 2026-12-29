@@ -1,6 +1,7 @@
 package wheelhouse
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -10,8 +11,11 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/schedule"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/exports"
 	"github.com/iz-ahmad/wheelhouse-go/internal/indexes"
+	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
 	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
@@ -52,6 +56,7 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 
 	var found problems.List
 	cfg.check(appName, &found)
+	cfg.Exports.checkDisk(app.Config().Filesystems, &found)
 	p.screens = screens.Build(cfg.Resources, screens.Options{UserType: reflect.TypeFor[U](), AllowAll: cfg.AllowAll, SearchEngine: app.Config().Search.Engine}, &found)
 	p.cfg = cfg
 	p.advisor = nil
@@ -91,6 +96,13 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	}
 	app.Services(catalog)
 	app.Migrations(saved.Migrations()...)
+	app.Services(exports.New(p.screens, p.actingAs, cfg.Exports.Disk, cfg.Exports.Keep))
+	app.Jobs(exports.Run{}, exports.Clear{})
+	if cfg.Exports.Queue {
+		app.Schedule(func(_ context.Context, s *schedule.Schedule) {
+			s.Job(exports.Clear{}).Hourly().Name("wheelhouse.clear-exports")
+		})
+	}
 	app.Commands(p.commands()...)
 	app.Views("wheelhouse", pages)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
@@ -103,6 +115,33 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	app.Web(func(route *routing.Router, settings *config.Config) { p.web(route, settings, stacks) })
 
 	return nil
+}
+
+// actingAs is a job's context as a request of the user's would be, or a denial
+// when the user may no longer open the panel. The user is read from the
+// model's table, since a package can't reach the application's user provider.
+func (p *Panel[U]) actingAs(ctx context.Context, id string) (context.Context, error) {
+	user, err := auth.ModelUsers[U]{}.Find(ctx, id)
+	switch {
+	case err != nil:
+		return ctx, fmt.Errorf("wheelhouse: reading the user: %w", err)
+	case user == nil || trashed(user) || p.cfg.CanAccess == nil:
+		return ctx, &auth.Denial{}
+	}
+	ctx = auth.WithUser(ctx, user)
+
+	return ctx, auth.Authorize(ctx, p.cfg.CanAccess)
+}
+
+// trashed says the user's row is in the trash.
+func trashed[U any](user *U) bool {
+	described, err := meta.Of(reflect.TypeFor[U]())
+	if err != nil {
+		return false
+	}
+	column, ok := described.DeletedAt()
+
+	return ok && !reflect.ValueOf(user).Elem().FieldByIndex(column.Index).IsZero()
 }
 
 // Path is set once the application has started.
