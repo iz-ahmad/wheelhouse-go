@@ -115,6 +115,14 @@ func (a EachAction[T]) Single() EachAction[T] {
 	return a
 }
 
+// NoQueue keeps the action off the queue, so that it runs on at most 10,000
+// records. Use it for one that reads something only a request has.
+func (a EachAction[T]) NoQueue() EachAction[T] {
+	a.spec.NoQueue = true
+
+	return a
+}
+
 // When says which records the action applies to. It is asked again, on the
 // locked record, just before the action runs.
 func (a EachAction[T]) When(applies func(record *T) bool) EachAction[T] {
