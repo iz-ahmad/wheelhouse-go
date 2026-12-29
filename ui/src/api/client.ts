@@ -7,13 +7,16 @@ export class ApiError extends Error {
   readonly errors: Record<string, string[]>
   /** The whole answer, for what else it carries. */
   readonly body: unknown
+  /** How many seconds a limit asks to wait. */
+  readonly retryAfter: number | undefined
 
-  constructor(status: number, message: string, errors: Record<string, string[]> = {}, body?: unknown) {
+  constructor(status: number, message: string, errors: Record<string, string[]> = {}, body?: unknown, retryAfter?: number) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.errors = errors
     this.body = body
+    this.retryAfter = retryAfter
   }
 }
 
@@ -227,11 +230,14 @@ function failure(response: Response, body: unknown): ApiError {
   // The framework answers a stale token with 403. It means the session changed,
   // so it is told apart here, under the status other frameworks use for it.
   const status = response.status === 403 && response.headers.get('X-CSRF-Error') ? 419 : response.status
+  // A date instead of seconds is left out: the clocks may differ.
+  const seconds = Number(response.headers.get('Retry-After'))
+  const wait = seconds > 0 ? seconds : undefined
   if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
     const errors = 'errors' in body ? (body.errors as Record<string, string[]>) : {}
 
-    return new ApiError(status, body.message, errors, body)
+    return new ApiError(status, body.message, errors, body, wait)
   }
 
-  return new ApiError(status, m('badAnswer', { status }))
+  return new ApiError(status, m('badAnswer', { status }), {}, undefined, wait)
 }
