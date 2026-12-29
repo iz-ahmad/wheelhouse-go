@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Api, createApi } from '../api/client'
 import { ApiContext } from '../api/queries'
 import { useExport, type Wanted } from './useExport'
-import { Watching } from './watching'
+import { Watching } from '../tasks/watching'
 
 const notice = vi.fn()
 vi.mock('../shell/Notices', () => ({ useNotice: () => notice }))
@@ -100,9 +100,9 @@ describe('useExport', () => {
     await start()
 
     expect(saved).toEqual([])
-    expect(watch.mock.calls).toEqual([[7]])
+    expect(watch.mock.calls).toEqual([['exports', 7]])
     // It asks nothing of the reader, so it leaves by itself.
-    expect(notice).toHaveBeenLastCalledWith(wanted.preparing, { asks: false, link: { href: '/exports', label: 'Exports' } })
+    expect(notice).toHaveBeenLastCalledWith(wanted.preparing, { asks: false, link: { href: '/tasks', label: 'Background tasks' } })
   })
 
   it('sends a selection’s keys', async () => {
