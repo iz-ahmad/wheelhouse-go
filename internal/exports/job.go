@@ -92,6 +92,15 @@ func (r *Runner) run(ctx context.Context, id int64) error {
 		Columns: what.Columns, Format: sheet.Format(e.Format),
 	}
 
+	// A filter or tab that no longer applies would put more in the file.
+	narrowed, err := s.Narrowing(ctx, export.Request)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(narrowed, what.Narrowed) {
+		return r.end(ctx, e, lang.Get(ctx, "The list's filters can't be applied as they were. Export again."))
+	}
+
 	keys, more, err := s.Exported(ctx, export, sheet.MostRows)
 	refused, told := errors.AsType[*screens.Refused](err)
 	answered, gave := errors.AsType[*web.Error](err)
