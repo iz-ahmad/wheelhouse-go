@@ -1,7 +1,8 @@
 package wheelhouse
 
 import (
-	"io"
+	"fmt"
+	"os"
 
 	"go.laravel.com/lang"
 	"go.laravel.com/number"
@@ -37,9 +38,31 @@ func (p *Panel[U]) export(r *web.Request) *web.Response {
 		return web.Invalid("export", lang.Get(r, "More than :count records match. Narrow the list with filters or a search, and export again.", "count", number.Format(direct)))
 	}
 
-	return web.StreamDownload(s.ExportName(r, e.Format), func(w io.Writer) error {
-		return s.WriteExport(r, e, keys, w, nil)
-	}).WithHeader("Content-Type", e.Format.ContentType())
+	path, err := written(r, s, e, keys)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.Download(path, s.ExportName(r, e.Format)).WithHeader("Content-Type", e.Format.ContentType())
+}
+
+// written is the export in a temporary file, removed after the response. All of
+// it is written before any is sent: a file that ends early, at a failure or
+// when the server stops, can look whole to a browser or a proxy.
+func written(r *web.Request, s *screens.Screen, e screens.Export, keys []any) (string, error) {
+	file, err := os.CreateTemp("", "wheelhouse-export-*."+string(e.Format))
+	if err != nil {
+		return "", fmt.Errorf("wheelhouse: creating a file for the export: %w", err)
+	}
+	path := file.Name()
+	r.AfterResponse(func() { _ = os.Remove(path) }) // The system clears what stays.
+
+	err = s.WriteExport(r, e, keys, file, nil)
+	if closed := file.Close(); err == nil && closed != nil {
+		err = fmt.Errorf("wheelhouse: writing the export: %w", closed)
+	}
+
+	return path, err
 }
 
 // exporting is what the request asks to be written, within what a request may
