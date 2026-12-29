@@ -277,6 +277,18 @@ describe('api writes', () => {
 })
 
 describe('api refusals that carry more', () => {
+  it('keeps how long a limit asks to wait, in seconds', async () => {
+    fetched.mockResolvedValueOnce(new Response('{"message":"Too Many Attempts."}', { status: 429, headers: { 'Retry-After': '7' } }))
+
+    await expect(failure()).resolves.toMatchObject({ status: 429, retryAfter: 7 })
+  })
+
+  it.each([[{}], [{ 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }]])('has no wait where none is said in seconds', async (headers) => {
+    fetched.mockResolvedValueOnce(new Response('{"message":"Too Many Attempts."}', { status: 429, headers }))
+
+    expect((await failure()).retryAfter).toBeUndefined()
+  })
+
   it('keeps the current record of a conflict', async () => {
     answer(409, '{"message":"Changed.","current":{"key":"1","version":"v2"}}')
 
