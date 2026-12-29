@@ -92,7 +92,7 @@ func (s *Screen) Exported(ctx context.Context, e Export, most int) (keys []any, 
 
 // chosenKeys are a selection's keys that could be keys at all.
 func (s *Screen) chosenKeys(ctx context.Context, sent []string) ([]any, error) {
-	if len(sent) > mostSelected {
+	if len(sent) > MostSelected {
 		return nil, &Refused{Message: lang.Get(ctx, "Select at most 100 records at a time.")}
 	}
 
