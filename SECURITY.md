@@ -37,6 +37,7 @@ Every secure default is listed here with the test that proves it.
 | Signing out ends the browser's session and every "Keep me signed in" | `TestSigningOut` |
 | Pressing Back after signing out shows no record | `ui/e2e/sign-in.spec.ts`, "signing out from the menu leaves nothing behind Back" |
 | An ability that fails is a server error, never access | `TestAnAbilityThatFailsIsAServerError` |
+| A policy's scope or a tab's query that picks a database with `On` is refused, so a record of one database is never saved in another | `TestAScopeOrTabCantPickADatabase`, `TestNothingIsWrittenWhereAScopePicksADatabase`, `TestTheFrameworkKeepsABuildersConnection` |
 | Every page and API response the panel answers has a strict Content Security Policy with its own nonce, and can't be framed (requests the framework rejects first, such as a failed CSRF check, carry the framework's headers) | `TestCanAccessDecidesWhoOpensThePanel`, `TestEveryResponseHasItsOwnNonce` |
 | Panel pages and API responses are never cached (`no-store`) | `TestCanAccessDecidesWhoOpensThePanel` |
 | Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused`, `TestWritesNeedTheSameSite` |
