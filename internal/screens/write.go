@@ -301,13 +301,14 @@ func (s *Screen) mayEdit(ctx context.Context, record any) error {
 
 // Delete removes a record the user may delete.
 func (s *Screen) Delete(ctx context.Context, key string) error {
-	_, err := s.delete(ctx, key)
+	_, err := s.delete(ctx, key, nil)
 
 	return err
 }
 
 // delete is Delete, naming the record for a report when the user may view it.
-func (s *Screen) delete(ctx context.Context, key string) (title string, err error) {
+// last ends its transaction.
+func (s *Screen) delete(ctx context.Context, key string, last func(context.Context) error) (title string, err error) {
 	err = db.TransactionWithAttempts(ctx, writeAttempts, func(ctx context.Context) error {
 		record, err := s.Source.Find(ctx, s.Visible(ctx), key, true)
 		if err != nil {
@@ -324,7 +325,11 @@ func (s *Screen) delete(ctx context.Context, key string) (title string, err erro
 			return err
 		}
 
-		return s.remove(ctx, record)
+		if err := s.remove(ctx, record); err != nil {
+			return err
+		}
+
+		return after(ctx, last)
 	})
 	if err != nil {
 		return title, refusal(ctx, err, true, nil)
