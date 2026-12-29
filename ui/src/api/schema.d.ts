@@ -706,6 +706,8 @@ export interface components {
             actions: components["schemas"]["ApiAction"][];
             /** @description Whether a selection may be deleted. */
             bulk_delete: boolean;
+            /** @description Whether a selection may be deleted for good. */
+            bulk_force_delete: boolean;
             can_create: boolean;
             /** @description Whether records may be deleted; the record says which. */
             can_delete: boolean;
