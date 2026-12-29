@@ -259,7 +259,7 @@ func TestMetaNamesTheUserAndTheMenu(t *testing.T) {
 	if got.User != (api.User{ID: signedInKey(t, client), Name: "Ana", Email: "ana@example.com"}) {
 		t.Errorf("got user %+v", got.User)
 	}
-	if got.Preferences != (api.Preferences{Theme: "system", Sidebar: "open"}) {
+	if got.Preferences != (api.Preferences{Theme: "system", Sidebar: "open", Shortcuts: "on"}) {
 		t.Errorf("got preferences %+v", got.Preferences)
 	}
 }
