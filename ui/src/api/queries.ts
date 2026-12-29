@@ -1,8 +1,9 @@
 import { keepPreviousData, MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore } from 'react'
 import type { ColumnChoice } from '../list/columns'
-import { type ApiFilter, forApi } from '../list/filters'
+import { forApi } from '../list/filters'
 import type { ListState } from '../list/listState'
+import { whereForApi } from '../list/where'
 import { ApiError, type Api } from './client'
 import type { components } from './schema'
 
@@ -92,28 +93,45 @@ function useToday(): Date {
   return new Date(useSyncExternalStore(unchanging, () => new Date().toDateString()))
 }
 
+/** What a resource offers to narrow its list by. */
+type Offered = Pick<components['schemas']['ApiResource'], 'filters' | 'conditions'>
+
+// What narrows a list, as the API takes it.
+function narrowedBy(state: ListState, offered: Offered | undefined, today: Date) {
+  const where = whereForApi(state.where, offered?.conditions ?? [], today)
+
+  return {
+    tab: state.tab,
+    search: state.search,
+    filter: forApi(state.filters, offered?.filters ?? [], today),
+    ...(where !== '' && { where }),
+  }
+}
+
+// A narrowed list waits to know what is on offer.
+const askable = (state: ListState, offered: Offered | undefined) =>
+  offered !== undefined || (Object.keys(state.filters).length === 0 && state.where === '')
+
 // What a list leaves out, whatever its page and order.
-const narrowing = (query: { tab: string; search: string; filter: string[] }) => JSON.stringify([query.tab, query.search, query.filter])
+const narrowing = (query: ReturnType<typeof narrowedBy>) => JSON.stringify([query.tab, query.search, query.filter, query.where])
 
 /**
  * The rows last seen stay until the next ones arrive. A filtered list is asked
  * for once the filters on offer are known.
  */
-export function useRecords(slug: string, state: ListState, offered: ApiFilter[] | undefined) {
+export function useRecords(slug: string, state: ListState, offered: Offered | undefined) {
   const api = useApi()
   const today = useToday()
   const query = {
+    ...narrowedBy(state, offered, today),
     page: state.page,
     per_page: state.perPage,
     sort: state.sort,
-    search: state.search,
-    tab: state.tab,
-    filter: forApi(state.filters, offered ?? [], today),
     ...(state.cursor !== '' && { cursor: state.cursor }),
   }
 
   return useQuery({
-    enabled: offered !== undefined || Object.keys(state.filters).length === 0,
+    enabled: askable(state, offered),
     queryKey: ['records', slug, query],
     // readAt is what "3 days ago" is counted from.
     queryFn: async ({ signal }) => ({
@@ -129,13 +147,13 @@ export function useRecords(slug: string, state: ListState, offered: ApiFilter[] 
  * The totals of every record the list matches, whatever the page and order. Old
  * ones are never kept: they would stand under rows they don't add up.
  */
-export function useTotals(slug: string, state: ListState, offered: ApiFilter[] | undefined, enabled: boolean) {
+export function useTotals(slug: string, state: ListState, offered: Offered | undefined, enabled: boolean) {
   const api = useApi()
   const today = useToday()
-  const query = { search: state.search, tab: state.tab, filter: forApi(state.filters, offered ?? [], today) }
+  const query = narrowedBy(state, offered, today)
 
   const totals = useQuery({
-    enabled: enabled && (offered !== undefined || Object.keys(state.filters).length === 0),
+    enabled: enabled && askable(state, offered),
     queryKey: ['totals', slug, query],
     queryFn: ({ signal }) => api.get('/resources/{resource}/totals', { params: { resource: slug }, query, signal }),
   })
@@ -144,10 +162,10 @@ export function useTotals(slug: string, state: ListState, offered: ApiFilter[] |
 }
 
 /** What a list shows, as a run over all of it asks for it. */
-export function useMatching(state: ListState, offered: ApiFilter[] | undefined) {
+export function useMatching(state: ListState, offered: Offered | undefined) {
   const today = useToday()
 
-  return { tab: state.tab, search: state.search, filter: forApi(state.filters, offered ?? [], today) }
+  return narrowedBy(state, offered, today)
 }
 
 /** Counts what a run over all that match would take, for a list that has no number. */
