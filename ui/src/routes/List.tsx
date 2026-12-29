@@ -11,13 +11,15 @@ import { useRowDelete } from '../actions/useRowDelete'
 import { useBringBack } from '../actions/useTrash'
 import { ApiError } from '../api/client'
 import { type ApiAction, type NavigationItem, type RecordDetail, useColumnChoice, useCountMatching, useMatching, useRecords, useResource, useTabCounts, useTotals, useViews } from '../api/queries'
+import { ExportMenu } from '../export/ExportMenu'
+import { useExport, type Wanted } from '../export/useExport'
 import { inSentence } from '../form/words'
 import { Chips } from '../list/Chips'
 import { Columns } from '../list/Columns'
 import { shownColumn } from '../list/columns'
 import { chipText } from '../list/filters'
 import { Filters } from '../list/Filters'
-import { formatNumber, formatRange, formatShown } from '../list/format'
+import { formatCounted, formatNumber, formatRange, formatShown } from '../list/format'
 import { ListTable } from '../list/ListTable'
 import { changed, chosen, firstPage, type ListState, nextSort, readState, viewQuery, withFilter, writeState } from '../list/listState'
 import { Pagination } from '../list/Pagination'
@@ -107,6 +109,7 @@ export default function List({ slug, items, locale }: Props) {
     }
   })
   const matched = useMatching(state, resource.data?.filters)
+  const exporting = useExport(slug)
   const countMatching = useCountMatching(slug)
   // A selection is for the list it was made on: it lasts across pages and
   // sorting, and ends when the tab, search or filters change.
@@ -321,8 +324,9 @@ export default function List({ slug, items, locale }: Props) {
   const restoring: ApiAction = { name: 'restore', label: m('restore'), icon: '', confirm: '', danger: false, form: false, bulk: true }
   const bulk = inTrash ? (canRestore ? [restoring] : []) : (resource.data?.actions.filter((action) => action.bulk) ?? [])
   const canDelete = (inTrash ? resource.data?.bulk_force_delete : resource.data?.bulk_delete) ?? false
+  const canExport = resource.data?.can_export ?? false
   const pick =
-    bulk.length > 0 || canDelete
+    bulk.length > 0 || canDelete || canExport
       ? {
           selection,
           onToggle: (rows: Row[], key: string, shift: boolean) => select(toggle(selection, rows, key, shift, picked.last), key),
@@ -348,6 +352,26 @@ export default function List({ slug, items, locale }: Props) {
         : total.count > page.data.length
           ? total.count
           : undefined
+  const counted = (found: number, more = false) =>
+    m('countNamed', { count: formatCounted({ count: found, more }, locale), name: found === 1 && !more ? noun.one : noun.many })
+  // What the Export button of the toolbar, or of the selection, would write.
+  const exportOf = (keys: string[] | undefined, what: string | undefined) => {
+    if (!canExport || !columns) return undefined
+    const wanted: Wanted = {
+      query: { ...matched, sort: state.sort },
+      columns: columns.map((column) => column.name),
+      keys,
+      done: what === undefined ? m('exportedAll', { name: noun.many }) : m('exported', { what }),
+    }
+
+    return (
+      <ExportMenu
+        busy={exporting.busy}
+        holds={m('exportHolds', { what: what ?? m('allMatching', { name: noun.many }) })}
+        onPick={(format) => void exporting.start(format, wanted)}
+      />
+    )
+  }
   const runOn = (action: ApiAction, from: HTMLElement | null) => {
     notice(undefined)
     // Each run has a dialog of its own, also after one that never got to open.
@@ -438,6 +462,7 @@ export default function List({ slug, items, locale }: Props) {
                 }}
               />
               <Columns columns={resource.data.columns} chosen={choice} ready={views.isFetched} onChoose={choose} />
+              {exportOf(undefined, total ? counted(total.count, total.more) : undefined)}
             </div>
           </div>
         )}
@@ -546,6 +571,7 @@ export default function List({ slug, items, locale }: Props) {
           actions={bulk}
           canDelete={canDelete}
           deleteLabel={m(inTrash ? 'forceDelete' : 'delete')}
+          exporting={exportOf(selection.all ? undefined : [...selection.keys.keys()], counted(count(selection)))}
           locale={locale}
           onCount={() => countMatching(matched)}
           onAll={(found) => {
