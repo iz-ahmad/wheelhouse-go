@@ -2,6 +2,8 @@ package screens
 
 import (
 	"context"
+	"database/sql"
+	"reflect"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -33,6 +35,40 @@ func (s *Screen) from(tab string) records.Source {
 
 func (s *Screen) noTrash() error {
 	return &db.NotFoundError{Table: s.Model.Table}
+}
+
+// asDeleted is a copy of a live record with its deleted_at set to now, so that
+// Restore is asked about it as it will be once it is in the trash.
+func (s *Screen) asDeleted(ctx context.Context, record any) any {
+	deleted := reflect.New(reflect.TypeOf(record).Elem())
+	deleted.Elem().Set(reflect.ValueOf(record).Elem())
+	at, _ := s.Model.DeletedAt()
+	field := deleted.Elem()
+	for _, i := range at.Index {
+		// An embedded pointer is copied too, to leave the record as it is.
+		if field.Kind() == reflect.Pointer {
+			own := reflect.New(field.Type().Elem())
+			if !field.IsNil() {
+				own.Elem().Set(field.Elem())
+			}
+			field.Set(own)
+			field = own.Elem()
+		}
+		field = field.Field(i)
+	}
+	if field.Kind() == reflect.Pointer {
+		field.Set(reflect.New(field.Type().Elem()))
+		field = field.Elem()
+	}
+	now := date.Now(ctx)
+	if null, ok := field.Addr().Interface().(sql.Scanner); ok {
+		// Scanning a time into a null time can't fail.
+		_ = null.Scan(now)
+	} else {
+		field.Set(reflect.ValueOf(now).Convert(field.Type()))
+	}
+
+	return deleted.Interface()
 }
 
 // Trashed is one record in the trash, to read.

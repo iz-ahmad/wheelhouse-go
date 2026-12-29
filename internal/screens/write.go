@@ -129,7 +129,7 @@ func (s *Screen) describe(ctx context.Context, record any, trashed bool) (Record
 	}
 	if s.Trash {
 		// Asked now, so that undoing a delete is offered only when it works.
-		if out.MayRestore, err = allowed(s.MayRestore(ctx, record)); err != nil {
+		if out.MayRestore, err = allowed(s.MayRestore(ctx, s.asDeleted(ctx, record))); err != nil {
 			return Record{}, err
 		}
 	}
