@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { ignored, pressed } from './shortcuts'
+import { ignored, letter, pressed } from './shortcuts'
 
 // The event as a listener on the window gets it, from the element that has focus.
 function keydown(on: Element, init: KeyboardEventInit): KeyboardEvent {
@@ -72,5 +72,29 @@ describe('a shortcut of one key', () => {
     ['e', { key: 'r' }, false],
   ] as const)('%s is pressed by %o: %s', (key, init, is) => {
     expect(pressed(new KeyboardEvent('keydown', init), key)).toBe(is)
+  })
+})
+
+describe('a letter held with Control or Command', () => {
+  it.each([
+    ['s', 'KeyS'],
+    ['S', 'KeyS'],
+    // Dvorak has it on another key.
+    ['s', 'Semicolon'],
+    // Russian, Bangla and Greek type no Latin letter on this one.
+    ['ы', 'KeyS'],
+    ['স', 'KeyS'],
+    ['σ', 'KeyS'],
+  ])('counts %s from %s as S', (key, code) => {
+    expect(letter(new KeyboardEvent('keydown', { key, code }), 's')).toBe(true)
+  })
+
+  it.each([
+    ['o', 'KeyS'],
+    [';', 'KeyS'],
+    ['ы', 'KeyK'],
+    ['Enter', 'KeyS'],
+  ])('doesn’t count %s from %s as S', (key, code) => {
+    expect(letter(new KeyboardEvent('keydown', { key, code }), 's')).toBe(false)
   })
 })
