@@ -6,10 +6,12 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Changed
 
+- `Meta.SkipTotal` is replaced by `Meta.Total`: write `Total: resource.NoTotal` where you wrote `SkipTotal: true`. The counts in the panel's API are now `{count, more}`.
 - A model with a nullable `deleted_at` is no longer deleted for good: the panel moves its records to a trash. Set `Meta.NoTrash` to delete them as before. A user model with a `deleted_at` needs its user provider to refuse the trash; see `docs/sign-in.md`. A policy `Scope` that filtered `deleted_at` itself leaves the trash empty, so take that condition out.
 
 ### Added
 
+- `Meta.Total` for large tables: `CachedTotal` keeps counts and totals for a minute, and `CappedTotal` stops at 10,000. "Select all that match" also works with a capped total or none. See `docs/resources.md`.
 - A trash for models with a `deleted_at`: a Trash tab, restoring and deleting for good by their own `Restore` and `ForceDelete` abilities, on one record or many, and Undo after deleting. `wheelhousetest` has `Restore`, `ForceDelete` and `AssertTrashed`, and `wheelhouse:doctor` warns when users have a trash. See `docs/resources.md`.
 - A page to read a record on: `Detail()` on a resource lays out its columns, the record opens there with its form at `/edit`, and `Editable()` columns are changed by a pencil, whatever the field's kind. `wheelhousetest` has `AssertShows`. See `docs/resources.md`.
 - Totals under a list: `Sum`, `Avg`, `Min`, `Max` and `Count` on a column, over every record the list matches, and for money per currency. `wheelhousetest` has `AssertTotal`. See `docs/resources.md`.
