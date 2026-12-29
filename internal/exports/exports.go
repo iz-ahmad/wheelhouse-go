@@ -52,8 +52,10 @@ type asked struct {
 	Sort    string   `json:"sort,omitempty"`
 	Filters []string `json:"filters,omitempty"`
 	Columns []string `json:"columns,omitempty"`
-	// Narrowed is what of that narrowed the list its owner saw.
+	// Narrowed is what of that narrowed the list its owner saw, and Shape what
+	// the Scope and tab made of the query.
 	Narrowed []string `json:"narrowed,omitempty"`
+	Shape    string   `json:"shape"`
 }
 
 // Start keeps the export and queues it. The caller says whether the user may
@@ -68,9 +70,13 @@ func (r *Runner) Start(ctx context.Context, user string, s *screens.Screen, e sc
 	if err != nil {
 		return saved.Export{}, err
 	}
+	shape, err := s.Shape(ctx, e.Request)
+	if err != nil {
+		return saved.Export{}, err
+	}
 	what, err := json.Marshal(asked{
 		Tab: e.Request.Tab, Search: e.Request.Search, Sort: e.Request.Sort,
-		Filters: e.Request.Filters, Columns: e.Columns, Narrowed: narrowed,
+		Filters: e.Request.Filters, Columns: e.Columns, Narrowed: narrowed, Shape: shape,
 	})
 	if err != nil {
 		return saved.Export{}, fmt.Errorf("wheelhouse: keeping what to export: %w", err)
