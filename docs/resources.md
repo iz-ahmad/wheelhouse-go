@@ -175,6 +175,8 @@ Rows can be ticked to delete them together, or to run an [action](actions.md#sel
 | `resource.CappedTotal` | Up to 10,000, and then it reads "10,000+" |
 | `resource.NoTotal` | Nothing |
 
+`Meta.Paging` chooses between page numbers and [cursor pages](large-tables.md#cursor-pages), which stay fast on a very large table. [Large tables](large-tables.md) says which to choose.
+
 People share a cached count only when their queries and values are the same. Don't use `CachedTotal` where the database itself decides who sees which rows, as with PostgreSQL's row-level security or a `search_path` set per request: there the query is the same for everyone.
 
 ## Editing in the list
