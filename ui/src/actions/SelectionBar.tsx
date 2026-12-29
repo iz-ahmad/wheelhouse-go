@@ -1,5 +1,5 @@
 import { Trash2Icon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { ApiAction, Counted } from '../api/queries'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
@@ -20,6 +20,8 @@ export interface SelectionBarProps {
   actions: ApiAction[]
   canDelete: boolean
   deleteLabel: string
+  /** The button that exports what is selected, for those who may. */
+  exporting?: ReactNode
   locale: string
   onCount: () => Promise<Counted>
   onAll: (count: number) => void
@@ -30,7 +32,7 @@ export interface SelectionBarProps {
 }
 
 /** What may be done to the records picked on a list. It floats at the bottom. */
-export default function SelectionBar({ selection, matches, actions, canDelete, deleteLabel, locale, onCount, onAll, onClear, onPick, onDelete }: SelectionBarProps) {
+export default function SelectionBar({ selection, matches, actions, canDelete, deleteLabel, exporting, locale, onCount, onAll, onClear, onPick, onDelete }: SelectionBarProps) {
   const number = (value: number) => new Intl.NumberFormat(locale).format(value)
   const selected = count(selection)
 
@@ -45,6 +47,7 @@ export default function SelectionBar({ selection, matches, actions, canDelete, d
       {!selection.all && selected >= mostSelected && matches === undefined && <p className="text-muted">{m('selectAtMost', { count: number(mostSelected) })}</p>}
       <div className="ms-auto flex flex-wrap gap-2">
         <ActionButtons actions={actions} busy={false} onPick={onPick} />
+        {exporting}
         {canDelete && (
           <button type="button" className={`${buttonClass()} text-danger`} onClick={(event) => onDelete(event.currentTarget)}>
             <Trash2Icon aria-hidden="true" className="size-4" />
