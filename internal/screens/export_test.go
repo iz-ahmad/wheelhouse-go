@@ -171,22 +171,24 @@ func TestExportedValues(t *testing.T) {
 	full := &testapp.Product{
 		Name: "full", Description: &long, Status: testapp.Live, Price: testapp.Money{Amount: 1999, Currency: "USD"},
 		CategoryID: &tools.ID, Weight: &weight, Stock: 3, Active: true, ReleasedOn: &released,
-		CreatedAt: time.Date(2026, time.December, 29, 18, 0, 0, 0, time.FixedZone("", 6*60*60)),
+		CreatedAt: time.Date(2025, time.March, 5, 18, 0, 0, 0, time.FixedZone("", 6*60*60)),
 	}
 	yen := product("yen")
 	yen.Price, yen.Status = testapp.Money{Amount: 1999, Currency: "JPY"}, testapp.OutOfStock
 	small := product("small")
 	small.Price.Amount = -5
+	small.CreatedAt = time.Date(2025, time.March, 4, 0, 0, 0, 0, time.UTC)
+	yen.CreatedAt = time.Date(2025, time.March, 3, 0, 0, 0, 0, time.UTC)
 	create(t, a, full, yen, small)
 
-	// No column is sortable, so the order is the list's own: by name.
+	// No column is sortable, so the order is the list's own: newest first.
 	got := exported(t, a, screen(t, exportedKinds{}), screens.Export{})
 
 	headings := []string{"Name", "Description", "Status", "Price", "Price currency", "Weight (EUR)", "Tag price (JPY)", "Stock", "Active", "Released on", "Created at (UTC)", "Category"}
 	if !slices.Equal(got[0], headings) {
 		t.Fatalf("got %q", got[0])
 	}
-	want := []string{"full", long, "On sale", "19.99", "USD", "1.125", strconv.FormatInt(tools.ID, 10), "3 pieces", "true", "2026-12-29", "2026-12-29T12:00:00Z", "tools"}
+	want := []string{"full", long, "On sale", "19.99", "USD", "1.125", strconv.FormatInt(tools.ID, 10), "3 pieces", "true", "2026-12-29", "2025-03-05T12:00:00Z", "tools"}
 	if !slices.Equal(got[1], want) {
 		t.Errorf("got %q", got[1])
 	}
