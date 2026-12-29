@@ -303,7 +303,7 @@ func TestRegisteringTwiceAddsEachMigrationOnce(t *testing.T) {
 				panel = append(panel, m.Name)
 			}
 		}
-		want := []string{"2026_12_27_000001_create_wheelhouse_views_table", "2026_12_27_000002_create_wheelhouse_preferences_table"}
+		want := []string{"2026_12_27_000001_create_wheelhouse_views_table", "2026_12_27_000002_create_wheelhouse_preferences_table", "2026_12_29_000001_create_wheelhouse_exports_table"}
 		if !slices.Equal(panel, want) {
 			t.Errorf("the panel adds %q", panel)
 		}

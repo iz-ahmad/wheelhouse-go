@@ -10,10 +10,11 @@ import (
 const (
 	viewsTable       = "wheelhouse_views"
 	preferencesTable = "wheelhouse_preferences"
+	exportsTable     = "wheelhouse_exports"
 )
 
 // Tables are the panel's own.
-func Tables() []string { return []string{viewsTable, preferencesTable} }
+func Tables() []string { return []string{viewsTable, preferencesTable, exportsTable} }
 
 // Migrations creates them.
 func Migrations() []db.Migration {
@@ -39,6 +40,28 @@ func Migrations() []db.Migration {
 				t.Text("value")
 				t.Timestamps()
 				t.Unique("panel", "user_id", "name")
+			})
+		}},
+		{Name: "2026_12_29_000001_create_wheelhouse_exports_table", Run: func(ctx context.Context) error {
+			return schema.Create(ctx, exportsTable, func(t *schema.Blueprint) {
+				t.ID()
+				t.String("panel").Length(64)
+				exactly(ctx, t.String("user_id"))
+				t.String("resource").Length(100)
+				t.String("format").Length(8)
+				t.String("name")
+				t.String("path")
+				t.String("locale").Length(32)
+				t.Text("asked")
+				t.String("state").Length(16)
+				t.Integer("done")
+				t.Integer("total")
+				t.BigInteger("size")
+				t.Text("problem")
+				t.Timestamp("expires_at")
+				t.Timestamps()
+				t.Index("panel", "user_id", "id")
+				t.Index("expires_at")
 			})
 		}},
 	}
