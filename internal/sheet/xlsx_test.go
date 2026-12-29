@@ -126,6 +126,31 @@ func TestExcelValues(t *testing.T) {
 	}
 }
 
+// A font without a name is replaced by the reader's own choice, which gave
+// headings another typeface than the rows.
+func TestHeadingsAreInTheFontOfTheRows(t *testing.T) {
+	t.Parallel()
+
+	file := written(t, sheet.Excel, []string{"Name"}, []sheet.Value{text("chair")})
+
+	var styles struct {
+		Fonts []struct {
+			Name struct {
+				Val string `xml:"val,attr"`
+			} `xml:"name"`
+			Size struct {
+				Val string `xml:"val,attr"`
+			} `xml:"sz"`
+		} `xml:"fonts>font"`
+	}
+	if err := xml.Unmarshal(parts(t, file)["xl/styles.xml"], &styles); err != nil {
+		t.Fatal(err)
+	}
+	if len(styles.Fonts) != 2 || styles.Fonts[0].Name.Val == "" || styles.Fonts[0].Size.Val == "" || styles.Fonts[1] != styles.Fonts[0] {
+		t.Errorf("got %+v", styles.Fonts)
+	}
+}
+
 func TestExcelTextIsNeverAFormula(t *testing.T) {
 	t.Parallel()
 
