@@ -4,6 +4,7 @@ package bootstrap
 import (
 	"context"
 	"os"
+	"strconv"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -42,6 +43,12 @@ func configure(cfg *wheelhouse.Config[models.User]) {
 	}
 	cfg.Grant = func(user *models.User) { user.Role = models.Admin }
 	cfg.AllowAll = true
+	// A list too long for one download is written by "go run . queue:work".
+	cfg.Exports.Queue = true
+	// Lets queued exports be tried with a handful of records.
+	if direct, err := strconv.Atoi(os.Getenv("BASIC_EXPORT_DIRECT")); err == nil {
+		cfg.Exports.Direct = direct
+	}
 	cfg.Resources = []resource.Resource{
 		panel.Products{},
 		resource.Of[models.Category](),
