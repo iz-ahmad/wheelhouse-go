@@ -78,6 +78,8 @@ Every secure default is listed here with the test that proves it.
 | Only a list's own filters are applied, to their own columns, with bound values of the column's type, and never to a secret | `TestWhatAFilterReads`, `TestUnknownFiltersAreLeftOut`, `TestEveryMistakeInAFilterSaysHowToFixIt` |
 | A relationship filter offers and matches only records its own policy shows, so it can't reveal what points at a hidden one | `TestAFilterNeverReachesAHiddenRecord`, `TestFilterOptionsFollowTheRelatedPolicy` |
 | A resource the user may not open gives no tab counts and no filter options | `TestARefusedResourceHasNoFiltersOrCounts` |
+| A cached count or total is shared only between requests whose query, values and database connection are the same, and a write through the panel starts it afresh | `TestTwoScopesNeverShareACount`, `TestValuesOfDifferentTypesNeverShareACount`, `TestTwoDatabasesNeverShareACount`, `TestAWriteStartsTheCountAfresh` |
+| Counting what a run over all that match would act on is refused like the list, stays within the scope and goes no further than 10,000 | `TestMatchingSaysHowManyTheListHolds`, `TestACappedCountStopsAtTenThousand`, `TestSelectingOverTenThousandIsRefused` |
 | A list request carries at most 100 filter values of 200 characters | `TestTooManyFiltersAreRefused` |
 | Saved views and column choices are their owner's: nobody else reads, changes or deletes them | `TestViewsArePersonal`, `TestColumnChoicesAreKept`, `TestUserIDsThatDifferInCaseAreTwoPeople` |
 | A resource the user may not open gives and takes no views or column choices, and another site can't change them | `TestARefusedResourceHasNoViews`, `TestAnotherSiteCantChangeViews` |
