@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
@@ -221,5 +222,66 @@ func TestAnUnreadableDatabaseIsOneProblem(t *testing.T) {
 	got := wrong(doctor.Examine(ctx, subject(t, resource.Of[testapp.Tag](), resource.Of[sprocket]())))
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+type tagView struct {
+	model.Model
+	ID   int64
+	Name string
+}
+
+func (tagView) TableName() string { return "tag_views" }
+
+// label is another model of the tags table.
+type label struct {
+	model.Model
+	ID   int64
+	Name string
+}
+
+func (label) TableName() string { return "tags" }
+
+func TestALargeTableWithoutAnIndex(t *testing.T) {
+	t.Parallel()
+
+	client := testapp.New(t, wheelhouse.New[testapp.User]())
+	ctx := client.Context()
+	of := func(resources ...resource.Resource) []doctor.Finding {
+		return wrong(doctor.Examine(ctx, subject(t, resources...)))
+	}
+	rows := func(n int) []db.Values {
+		out := make([]db.Values, n)
+		for i := range out {
+			out[i] = db.Values{"name": "n"}
+		}
+
+		return out
+	}
+	for range 10 {
+		if err := db.Table("tags").Insert(ctx, rows(1000)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := of(resource.Of[testapp.Tag]()); len(got) != 0 {
+		t.Errorf("10,000 rows: %+v", got)
+	}
+	if err := db.Table("tags").Insert(ctx, rows(1)...); err != nil {
+		t.Fatal(err)
+	}
+	want := []doctor.Finding{warning("tags", "has over 10,000 rows and no index for sorting by name.", `Add to a migration: t.Index("name")`)}
+	// Two resources on one table say it once.
+	if got := of(resource.Of[testapp.Tag](), resource.Of[label]()); !slices.Equal(got, want) {
+		t.Errorf("10,001 rows: %+v, want %+v", got, want)
+	}
+
+	// MySQL commits at a create view, which would end the test's transaction.
+	if dialect := db.From(ctx).Dialect(); dialect == db.SQLite || dialect == db.Postgres {
+		if _, err := db.Unprepared(ctx, "create view tag_views as select * from tags"); err != nil {
+			t.Fatal(err)
+		}
+		if got := of(resource.Of[tagView]()); len(got) != 0 {
+			t.Errorf("a view has no indexes of its own: %+v", got)
+		}
 	}
 }
