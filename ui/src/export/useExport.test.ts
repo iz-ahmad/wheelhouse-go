@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Api, createApi } from '../api/client'
 import { ApiContext } from '../api/queries'
 import { useExport, type Wanted } from './useExport'
+import { Watching } from './watching'
 
 const notice = vi.fn()
 vi.mock('../shell/Notices', () => ({ useNotice: () => notice }))
@@ -16,7 +17,9 @@ const wanted: Wanted = {
   query: { tab: 'live', search: 'ch', filter: ['stock:1..', 'stock:..9'], sort: '-name' },
   columns: ['name', 'stock'],
   done: 'Exported 2 products.',
+  preparing: 'Preparing 48,210 products. You’ll be told when the file is ready.',
 }
+const watch = vi.fn()
 
 let root: Root
 let exporting: ReturnType<typeof useExport>
@@ -47,7 +50,11 @@ beforeEach(async () => {
   root = createRoot(document.createElement('div'))
   await act(async () =>
     root.render(
-      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApiContext, { value: api }, createElement(Held))),
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(ApiContext, { value: api }, createElement(Watching, { value: watch }, createElement(Held))),
+      ),
     ),
   )
 })
@@ -57,6 +64,7 @@ afterEach(async () => {
   saved.length = 0
   fetched.mockReset()
   notice.mockReset()
+  watch.mockReset()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -84,6 +92,17 @@ describe('useExport', () => {
     expect(saved.map((one) => one.name)).toEqual(['products-2026-12-29.csv'])
     await expect(saved[0]?.text).resolves.toBe('Name\r\nchair\r\n')
     expect(notice.mock.calls).toEqual([[undefined], ['Exported 2 products.']])
+  })
+
+  it('follows a file that was queued instead of answered', async () => {
+    fetched.mockResolvedValueOnce(new Response('{"id":7,"state":"waiting"}', { status: 202, headers: { 'Content-Type': 'application/json' } }))
+
+    await start()
+
+    expect(saved).toEqual([])
+    expect(watch.mock.calls).toEqual([[7]])
+    // It asks nothing of the reader, so it leaves by itself.
+    expect(notice).toHaveBeenLastCalledWith(wanted.preparing, { asks: false, link: { href: '/exports', label: 'Exports' } })
   })
 
   it('sends a selection’s keys', async () => {
