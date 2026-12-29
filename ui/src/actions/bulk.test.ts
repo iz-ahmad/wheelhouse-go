@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { type BulkResult, type Part, runParts, type Sum } from './bulk'
 import type { Selection } from './selection'
@@ -18,7 +18,12 @@ const picked = (n: number): Selection => ({ all: false, keys: new Map(Array.from
 const matching = { tab: 'drafts', search: '', filter: ['status:draft'], count: 0, left: 0 }
 const done = (part: Part) => answer({ done: part.keys?.length ?? 0, handled: part.keys?.length ?? 0 })
 
-async function run(selection: Selection, send: (part: Part, call: number) => BulkResult | Error, stop = new AbortController()) {
+async function run(
+  selection: Selection,
+  send: (part: Part, call: number) => BulkResult | Error,
+  stop = new AbortController(),
+  onWait: (waiting: boolean) => void = () => {},
+) {
   const sent: Part[] = []
   const seen: Sum[] = []
   const sum = await runParts(
@@ -32,10 +37,71 @@ async function run(selection: Selection, send: (part: Part, call: number) => Bul
     matching,
     stop.signal,
     (now) => seen.push(now),
+    onWait,
   )
 
   return { sent, seen, sum }
 }
+
+describe('a run that meets the limit on changes', () => {
+  afterEach(() => vi.useRealTimers())
+  const busy = (retryAfter?: number) => new ApiError(429, 'Too Many Attempts.', {}, undefined, retryAfter)
+
+  it('waits as long as asked and sends the same part again', async () => {
+    vi.useFakeTimers()
+    const asked: Part[] = []
+    const waits: boolean[] = []
+    const going = run(
+      picked(150),
+      (part, call) => {
+        asked.push(part)
+
+        return call === 1 || call === 3 ? busy(7) : done(part)
+      },
+      new AbortController(),
+      (waiting) => waits.push(waiting),
+    )
+
+    await vi.advanceTimersByTimeAsync(6_999)
+    expect(asked).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(asked).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(7_000)
+
+    const { sum } = await going
+    expect(asked.map((part) => part.keys?.[0])).toEqual(['1', '1', '101', '101'])
+    expect(sum).toMatchObject({ done: 150, unsure: 0, pending: [], end: 'finished' })
+    expect(waits).toEqual([true, false, true, false])
+  })
+
+  it.each([
+    [3600, 60_000],
+    [undefined, 10_000],
+  ])('asked to wait %s seconds, waits %s ms', async (retryAfter, waited) => {
+    vi.useFakeTimers()
+    const asked: Part[] = []
+    const going = run(picked(1), (part, call) => {
+      asked.push(part)
+
+      return call === 1 ? busy(retryAfter) : done(part)
+    })
+
+    await vi.advanceTimersByTimeAsync(waited - 1)
+    expect(asked).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+
+    await expect(going).resolves.toMatchObject({ sum: { done: 1, end: 'finished' } })
+  })
+
+  it('ends the wait when told to stop, keeping what wasn’t sent', async () => {
+    const stop = new AbortController()
+    const { sent, sum } = await run(picked(150), () => busy(60), stop, (waiting) => waiting && stop.abort())
+
+    expect(sent).toHaveLength(1)
+    expect(sum).toMatchObject({ done: 0, unsure: 0, end: 'cancelled' })
+    expect(sum.pending).toHaveLength(150)
+  })
+})
 
 describe('runParts over picked keys', () => {
   it('sends a hundred at a time and adds up the answers', async () => {
@@ -96,7 +162,7 @@ describe('runParts over picked keys', () => {
   })
 
   it('throws what kept the first part from running at all', async () => {
-    for (const status of [403, 409, 419, 422, 429, 503]) {
+    for (const status of [403, 409, 419, 422, 503]) {
       await expect(run(picked(3), () => new ApiError(status, 'No.'))).rejects.toMatchObject({ status })
     }
   })
@@ -109,7 +175,7 @@ describe('runParts over picked keys', () => {
   })
 
   it('ends, saying why, when a later part is refused', async () => {
-    const { sum } = await run(picked(250), (part, call) => (call === 2 ? new ApiError(429, 'Slow down.') : done(part)))
+    const { sum } = await run(picked(250), (part, call) => (call === 2 ? new ApiError(503, 'Slow down.') : done(part)))
     expect(sum).toMatchObject({ done: 100, unsure: 0, end: 'stopped', why: 'Slow down.' })
     expect(sum.pending).toHaveLength(150)
   })
