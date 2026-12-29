@@ -90,6 +90,16 @@ test('10,000+ is said in the list, the tabs and the menu', async ({ page, isMobi
 })
 
 test('select all in a list without a total', async ({ page }) => {
+  // A panel without a queue, which stops at what the page can run.
+  await page.route('**/api/v1/resources/events', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), most_matching: 10_000 } })
+  })
+  await page.route('**/api/v1/resources/events/matching*', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { count: number; more: boolean }
+    await route.fulfill({ response, json: json.count > 10_000 ? { count: 10_000, more: true } : json })
+  })
   await open(page)
 
   await all(page).check()
@@ -175,4 +185,14 @@ test('counting what matches notices that the session ended', async ({ page, prob
 
   // Nothing is unsaved, so the page itself says it.
   await expect(page.getByRole('alert')).toContainText('Your session has ended.')
+})
+
+test('with a queue, more than a capped total counts first', async ({ page }) => {
+  await open(page)
+  await all(page).check()
+
+  await bar(page).getByRole('button', { name: 'Select all that match' }).click()
+
+  await bar(page).getByRole('button', { name: 'Select all 30,000' }).click()
+  await expect(bar(page)).toContainText('30,000 selected')
 })
