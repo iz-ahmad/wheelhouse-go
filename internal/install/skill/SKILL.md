@@ -13,7 +13,7 @@ ls "$(go list -m -f '{{.Dir}}' github.com/iz-ahmad/wheelhouse-go)/docs"
 
 | For | Read |
 | --- | --- |
-| Lists, columns, filters, tabs, forms, fields, layouts, policies, brand and translation | `resources.md` |
+| Lists, columns, filters, tabs, forms, fields, layouts, the trash, policies, brand and translation | `resources.md` |
 | Actions, on one record, on many and on none | `actions.md` |
 | Who may open the panel, and signing in | `sign-in.md` |
 | `wheelhouse:make-user`, `wheelhouse:make-resource`, `wheelhouse:doctor` | `commands.md` |
@@ -60,6 +60,7 @@ A list filters by its main columns without any code. `Filters` chooses the filte
 - The panel is closed until `Config.CanAccess` allows someone. Don't widen it to make an error go away.
 - `Config.AllowAll` lets everyone who may open the panel do everything with a resource that has no policy. Write a policy for each resource before anyone but admins gets in.
 - An ability left nil refuses everyone.
+- A model with a `deleted_at` has a trash: `Delete` moves a record there, and `Restore` and `ForceDelete` are abilities of their own. Your own queries still read the trash, so add `WhereNull("deleted_at")`.
 - In an action, use the `ctx` it is given, and hold mail and HTTP calls with `db.AfterCommit`.
 - A tab, a filter or a hidden column is not a permission. Keep records from people with `Scope`, and leave a column they mustn't see out of `Table`.
 - Columns, fields and relationships are named by strings and checked at startup. Fix what the startup error names.
