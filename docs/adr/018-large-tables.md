@@ -23,10 +23,11 @@ Paging:
 ## Decision
 
 - `Meta.Total` is exact by default, or cached for a minute, capped at 10,000, or none. There are no estimates.
-- A cached count is kept under a hash of the statement, its values and the database connection, so it is shared only where the answer would be the same. A write through the panel to the table starts it afresh.
+- A cached count is kept under a hash of the statement, its values and the database connection, so it is shared only where the answer would be the same. Any write through the panel starts every count afresh, since a scope or a cascade can reach another table.
 - `Meta.Paging` is numbered by default, or the framework's cursor pages, ordered by the sort column and then the key.
-- A cursor also carries its sort, which the framework doesn't check, and one that doesn't fit reads the first page.
-- With cursor pages a column is sortable only if its field can't be empty.
+- A cursor is encrypted and signed, so no value from a request reaches the database through it. It also carries its sort, which the framework doesn't check, and one that doesn't fit reads the first page.
+- A cursor whose values are too long for an address names its row instead.
+- With cursor pages a column is sortable only if its field can't be empty and isn't a `float32`.
 - Run over all that match, the panel first counts, no further than 10,000.
 
 ## Consequences
