@@ -91,6 +91,25 @@ func TestRunsArePersonal(t *testing.T) {
 	}
 }
 
+// The list is asked for every few seconds, and what was asked for and entered
+// can each be 60,000 bytes.
+func TestListedRunsCarryNeitherTheQueryNorTheInput(t *testing.T) {
+	t.Parallel()
+
+	ctx := runsOf(t)
+	addRun(t, ctx, "abc", "first")
+
+	runs, err := saved.Runs(ctx, "abc")
+	if err != nil || len(runs) != 1 || runs[0].Asked != "" || runs[0].Input != "" || runs[0].Total != 3 {
+		t.Errorf("got %+v, %v", runs, err)
+	}
+	for user, want := range map[string]bool{"abc": true, "other": false} {
+		if has, err := saved.HasRuns(ctx, user); err != nil || has != want {
+			t.Errorf("%s: got %v, %v", user, has, err)
+		}
+	}
+}
+
 func TestThreeUnfinishedRuns(t *testing.T) {
 	t.Parallel()
 
