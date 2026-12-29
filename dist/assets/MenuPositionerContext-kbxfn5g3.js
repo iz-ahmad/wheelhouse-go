@@ -1,1 +1,0 @@
-import{q as e}from"./inertValue-tk-rtjs1.js";import{ln as t,on as n}from"./main-ClH5XTin.js";var r=t(n(),1),i=r.createContext(void 0);function a(){let t=r.useContext(i);if(t===void 0)throw Error(e(33));return t}export{a as n,i as t};
