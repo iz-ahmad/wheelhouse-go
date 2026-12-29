@@ -3,6 +3,7 @@ package wheelhouse_test
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -159,5 +160,55 @@ func TestAQueuedExportNeverHoldsMoreThanTheRequestSaw(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// numbered is a user known by a number that isn't its row's key.
+type numbered struct {
+	model.Model
+	ID            int64
+	Name          string
+	Email         string
+	Password      string
+	RememberToken *string
+}
+
+func (numbered) TableName() string           { return "users" }
+func (u numbered) AuthIdentifier() string    { return strconv.FormatInt(u.ID+1, 10) }
+func (u numbered) AuthPassword() string      { return u.Password }
+func (u numbered) AuthRememberToken() string { return "" }
+
+// The number of one user is the key of another's row.
+func TestAQueuedExportNeverRunsAsSomeoneElse(t *testing.T) {
+	t.Parallel()
+
+	panel := wheelhouse.New(func(cfg *wheelhouse.Config[numbered]) {
+		cfg.CanAccess = func(context.Context, *numbered) error { return nil }
+		cfg.Resources = []resource.Resource{stock{}}
+		cfg.AllowAll = true
+		cfg.Exports.Queue = true
+	})
+	client := laraveltest.New(t, testapp.Options(panel),
+		laraveltest.Env(map[string]string{"DATABASE_URL": testapp.DatabaseURL()}), laraveltest.RefreshDatabase, laraveltest.FakeDisk())
+	ctx := client.Context()
+	ana := numbered{Name: "Ana", Email: "ana@example.com"}
+	bo := numbered{Name: "Bo", Email: "bo@example.com"}
+	for _, user := range []*numbered{&ana, &bo} {
+		if err := model.Create(ctx, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queued := queuetest.New(client)
+	runner := laravel.ServicesOf[*exports.Runner](ctx)
+	e, err := runner.Start(auth.WithUser(ctx, &ana), ana.AuthIdentifier(), wheelhouse.ScreenOf(panel, "products"), screens.Export{Format: sheet.CSV})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.Attempt(queued.Pushed[exports.Run]()[0].Job).AssertSucceeded()
+
+	got, err := saved.AnyExport(ctx, e.ID)
+	if err != nil || got.State != saved.Failed || got.Problem != "You may no longer export this." {
+		t.Errorf("got %+v, %v", got, err)
 	}
 }
