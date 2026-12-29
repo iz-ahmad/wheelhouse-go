@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { CheckIcon, FileDownIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
+import { CheckIcon, FileDownIcon, KeyboardIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
 import { type Ref, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import type { Meta, Preferences } from '../api/queries'
@@ -26,9 +26,10 @@ export interface UserMenuProps {
   signOutTo: string
   /** There is an Exports page to go to. */
   exports: boolean
+  onShortcuts: () => void
 }
 
-export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo, exports }: UserMenuProps) {
+export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo, exports, onShortcuts }: UserMenuProps) {
   const name = user.name || user.email
   const arrived = useArrived()
   const [open, setOpen] = useState(defaultOpen)
@@ -54,8 +55,8 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
               <Menu.GroupLabel className="font-semibold wrap-anywhere">{name}</Menu.GroupLabel>
               <p className="text-muted wrap-anywhere">{user.email}</p>
             </Menu.Group>
-            {exports && (
-              <Menu.Group className="border-b border-line py-1">
+            <Menu.Group className="border-b border-line py-1">
+              {exports && (
                 <Menu.LinkItem
                   render={<Link href="/exports" />}
                   closeOnClick
@@ -65,8 +66,12 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
                   <FileDownIcon aria-hidden="true" className="size-4" />
                   {m('exportList')}
                 </Menu.LinkItem>
-              </Menu.Group>
-            )}
+              )}
+              <Menu.Item className="menu-item" onClick={onShortcuts}>
+                <KeyboardIcon aria-hidden="true" className="size-4" />
+                {m('keyboardShortcuts')}
+              </Menu.Item>
+            </Menu.Group>
             <Menu.RadioGroup value={theme} onValueChange={onTheme} className="pt-1">
               <Menu.GroupLabel className="px-2 py-1 text-xs font-semibold text-muted">{m('theme')}</Menu.GroupLabel>
               {themes.map(({ value, label, icon: Drawn }) => (

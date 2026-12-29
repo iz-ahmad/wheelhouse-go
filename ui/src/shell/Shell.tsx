@@ -1,4 +1,4 @@
-import { lazy, type MouseEvent, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Route, Switch, useLocation } from 'wouter'
 import { type Meta, type Preferences, useCounts, useSavePreferences } from '../api/queries'
 import type { PanelConfig } from '../config'
@@ -15,12 +15,14 @@ import { NoticeArea, Notices } from './Notices'
 import { useOnDemand } from './onDemand'
 import { samePath, segment } from './path'
 import { SearchButton } from './SearchButton'
+import { type Shortcut, Shortcuts, useShortcut } from './shortcuts'
 import { Brand, Menu } from './Sidebar'
 import { TopBar } from './TopBar'
 import { UserButton } from './UserButton'
 
 const loadDrawer = () => import('./Drawer')
 const loadPalette = () => import('./Palette')
+const loadShortcuts = () => import('./Shortcuts')
 const List = lazy(() => import('../routes/List'))
 const CreatePage = lazy(() => import('../routes/Create'))
 const RecordPage = lazy(() => import('../routes/Record'))
@@ -45,10 +47,16 @@ export function Shell({ config, meta, retried }: Props) {
   const [palette, setPalette] = useState(false)
   const searchButton = useRef<HTMLButtonElement>(null)
   const [Palette, fetchPalette, askPalette] = useOnDemand(loadPalette)
+  const [listing, setListing] = useState(false)
+  const [listed, setListed] = useState<ReadonlySet<Shortcut>>(new Set<Shortcut>())
+  const [ShortcutList, , askShortcuts] = useOnDemand(loadShortcuts)
+  const [here] = useState(() => new Map<Shortcut, number>())
   const [chosen, setChosen] = useState<Preferences>()
   const save = useSavePreferences()
   const preferences = chosen ?? meta.preferences
   const collapsed = preferences.sidebar === 'collapsed'
+  const single = preferences.shortcuts === 'on'
+  const shortcuts = useMemo(() => ({ on: single, here }), [single, here])
   const counts = useCounts(meta.navigation.some((item) => item.count)).data?.counts ?? {}
   // "/" moves on to the first resource by itself.
   const visitRef = useRef({
@@ -94,6 +102,12 @@ export function Shell({ config, meta, retried }: Props) {
     setPalette(true)
     void askPalette().then((arrived) => arrived || setPalette(false))
   }
+  const list = () => {
+    // As the page under the list has it.
+    setListed(new Set([...here].flatMap(([shortcut, count]) => (count > 0 ? [shortcut] : []))))
+    setListing(true)
+    void askShortcuts().then((arrived) => arrived || setListing(false))
+  }
   const skip = (event: MouseEvent) => {
     event.preventDefault()
     const main = document.getElementById('main')
@@ -103,7 +117,9 @@ export function Shell({ config, meta, retried }: Props) {
 
   return (
     <Page value={page}>
+      <Shortcuts value={shortcuts}>
       <Notices lasts={config.noticeFor}>
+        <ListKey onPress={list} />
         {watched.length > 0 && (
           <Suspense fallback={null}>
             <Watch apiBase={config.apiBase} ids={watched} onDone={ended} />
@@ -137,6 +153,7 @@ export function Shell({ config, meta, retried }: Props) {
                 notSaved={save.isError}
                 signOutTo={config.signOut}
                 exports={meta.exports}
+                onShortcuts={list}
               />
             </TopBar>
             <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl min-w-0 grow px-4 pt-2 pb-8 sm:px-6 lg:px-8">
@@ -183,6 +200,16 @@ export function Shell({ config, meta, retried }: Props) {
           </div>
         </div>
         {Palette && <Palette open={palette} onClose={() => setPalette(false)} items={meta.navigation} locale={meta.locale} />}
+        {ShortcutList && (
+          <ShortcutList
+            open={listing}
+            onClose={() => setListing(false)}
+            on={single}
+            onSwitch={(on) => choose({ shortcuts: on ? 'on' : 'off' })}
+            here={listed}
+            notSaved={save.isError}
+          />
+        )}
         {Drawer && (
           <Drawer
             open={drawer}
@@ -195,6 +222,14 @@ export function Shell({ config, meta, retried }: Props) {
           />
         )}
       </Notices>
+      </Shortcuts>
     </Page>
   )
+}
+
+// Inside the provider, which the shell itself is above.
+function ListKey({ onPress }: { onPress: () => void }) {
+  useShortcut('?', onPress)
+
+  return null
 }
