@@ -79,6 +79,24 @@
         ],
         "type": "object"
       },
+      "ApiAppliedWhere": {
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "choices"
+        ],
+        "type": "object"
+      },
       "ApiBulkFailure": {
         "properties": {
           "key": {
@@ -280,6 +298,57 @@
         },
         "required": [
           "columns"
+        ],
+        "type": "object"
+      },
+      "ApiCondition": {
+        "properties": {
+          "currency": {
+            "description": "What a number range's amounts are in.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "select",
+              "boolean",
+              "belongs_to",
+              "date_range",
+              "number_range",
+              "related"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "moment": {
+            "description": "A date range takes times, not days.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operators": {
+            "description": "contains, lacks, starts, ends, is, is_not, any_of, none_of, between, outside, count, empty or filled.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "description": "A select's.",
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "operators"
         ],
         "type": "object"
       },
@@ -850,6 +919,11 @@
           },
           "tab": {
             "type": "string"
+          },
+          "where": {
+            "description": "The advanced filter as JSON.",
+            "maxLength": 2000,
+            "type": "string"
           }
         },
         "required": [
@@ -1148,6 +1222,13 @@
           "total_capped": {
             "description": "Whether there are more than total.",
             "type": "boolean"
+          },
+          "where": {
+            "description": "The records the advanced filter's pickers matched.",
+            "items": {
+              "$ref": "#/components/schemas/ApiAppliedWhere"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1162,6 +1243,7 @@
           "sort",
           "tab",
           "filters",
+          "where",
           "search_fallback"
         ],
         "type": "object"
@@ -1209,6 +1291,13 @@
           "columns": {
             "items": {
               "$ref": "#/components/schemas/ApiColumn"
+            },
+            "type": "array"
+          },
+          "conditions": {
+            "description": "The fields of the advanced filter that the user may use. None means the list has no advanced filter.",
+            "items": {
+              "$ref": "#/components/schemas/ApiCondition"
             },
             "type": "array"
           },
@@ -1290,6 +1379,7 @@
           "paging",
           "columns",
           "filters",
+          "conditions",
           "tabs",
           "actions",
           "page_actions",
@@ -2774,6 +2864,16 @@
             }
           },
           {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
             "description": "A resource's slug.",
             "in": "path",
             "name": "resource",
@@ -2906,12 +3006,12 @@
             }
           },
           {
-            "description": "A relationship filter's name.",
+            "description": "The name of a relationship filter, or of a relationship condition.",
             "in": "path",
             "name": "filter",
             "required": true,
             "schema": {
-              "description": "A relationship filter's name.",
+              "description": "The name of a relationship filter, or of a relationship condition.",
               "type": "string"
             }
           }
@@ -3073,6 +3173,16 @@
               },
               "maxItems": 100,
               "type": "array"
+            }
+          },
+          {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
             }
           },
           {
@@ -3327,6 +3437,16 @@
               },
               "maxItems": 100,
               "type": "array"
+            }
+          },
+          {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
             }
           },
           {
@@ -4058,6 +4178,16 @@
               },
               "maxItems": 100,
               "type": "array"
+            }
+          },
+          {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
             }
           },
           {
