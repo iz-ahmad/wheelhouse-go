@@ -10,6 +10,8 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/webtest"
 
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
+	"github.com/iz-ahmad/wheelhouse-go/internal/runs"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 )
 
@@ -67,6 +69,8 @@ type Outcome struct {
 	what          string
 	done, skipped int
 	refused       []string
+	// Refusals a queued run counted and didn't list.
+	unlisted int
 }
 
 // ActOn runs an action, or "delete", on the records, as selecting them does.
@@ -96,7 +100,9 @@ func (r *Resource) ActOn(name string, keys []any, values Values) *Outcome {
 }
 
 // ActOnAll runs an action, or "delete", on every record of the list, as its
-// Tab and Filter leave it.
+// Tab and Filter leave it. Over 10,000 records it is queued, as in the panel,
+// and the worker's job runs here: the test then needs a queue connection, such
+// as laraveltest.Queue("database").
 func (r *Resource) ActOnAll(name string, values Values) *Outcome {
 	p := r.panel
 	p.t.Helper()
@@ -113,10 +119,21 @@ func (r *Resource) ActOnAll(name string, values Values) *Outcome {
 		More  bool `json:"more"`
 	}](p, r.listed(r.url("matching")+"?"+query.Encode()))
 	if found.More {
-		p.t.Fatalf("%s: more than %d of %s match, too many to select all at once", p.who, found.Count, r.slug)
+		hint := ""
+		if found.Count == records.MostCounted {
+			hint = `: with a worker's queue, such as laraveltest.Queue("database"), the panel takes up to 100,000`
+		}
+		p.t.Fatalf("%s: more than %d of %s match, too many to select all at once%s", p.who, found.Count, r.slug, hint)
 	}
 	left := found.Count
 	matching := map[string]any{"tab": r.tab, "filter": r.filters, "count": left}
+	if left > records.MostCounted {
+		matching["left"] = left
+		inputs["_matching"] = matching
+		r.queue(out, name, inputs, left)
+
+		return out
+	}
 	for left > 0 {
 		matching["left"] = left
 		inputs["_matching"] = matching
@@ -129,6 +146,81 @@ func (r *Resource) ActOnAll(name string, values Values) *Outcome {
 	}
 
 	return out
+}
+
+type queuedRun struct {
+	ID            int64  `json:"id"`
+	State         string `json:"state"`
+	Problem       string `json:"problem"`
+	Handled       int    `json:"handled"`
+	Done          int    `json:"done"`
+	NotApplicable int    `json:"not_applicable"`
+	Gone          int    `json:"gone"`
+	Refused       int    `json:"refused"`
+	Failed        int    `json:"failed"`
+	Refusals      []struct {
+		Key string `json:"key"`
+	} `json:"refusals"`
+}
+
+func (q queuedRun) unfinished() bool { return q.State == "waiting" || q.State == "running" }
+
+// queue runs an action on more records than the page takes, doing the worker's
+// part, and adds what it did to out.
+func (r *Resource) queue(out *Outcome, name string, body map[string]any, count int) {
+	p := r.panel
+	p.t.Helper()
+	res := p.client.PostJSON(r.route("queueSelection", "action", name), body)
+	switch res.Status {
+	case http.StatusAccepted:
+	case http.StatusNotFound:
+		p.t.Fatalf("%s: %q runs on at most %d records, and %d match", out.what, name, records.MostCounted, count)
+	default:
+		p.t.Fatalf("%s: status %d: %s", out.what, res.Status, res.Body)
+	}
+	got := decode[queuedRun](p, res)
+	for got.unfinished() {
+		before := got.Handled
+		// A long run takes several turns.
+		attempt := p.client.Attempt(runs.Run{ID: got.ID})
+		got = r.queued(out, got.ID)
+		if got.unfinished() && got.Handled == before {
+			p.t.Fatalf("%s: the run stopped moving after %d records: %v", out.what, before, attempt.Err)
+		}
+	}
+	if got.Failed > 0 {
+		p.t.Fatalf("%s: %d failed on an unexpected error: the log says why", out.what, got.Failed)
+	}
+	if got.State != "done" {
+		p.t.Fatalf("%s: it ended as %s after %d records: %s", out.what, got.State, got.Handled, got.Problem)
+	}
+	out.done = got.Done
+	out.skipped = got.NotApplicable + got.Gone
+	for _, refusal := range got.Refusals {
+		out.refused = append(out.refused, refusal.Key)
+	}
+	out.unlisted = got.Refused - len(got.Refusals)
+	// A run in the page leaves nothing behind, and a user keeps only so many.
+	p.client.DeleteJSON(p.client.Route("wheelhouse.api.removeRun", "run", got.ID)).AssertNoContent()
+}
+
+// queued is the user's run as the panel lists it.
+func (r *Resource) queued(out *Outcome, id int64) queuedRun {
+	p := r.panel
+	p.t.Helper()
+	res := p.client.GetJSON(p.client.Route("wheelhouse.api.runs"))
+	if res.Status != http.StatusOK {
+		p.t.Fatalf("%s: the runs can't be read: status %d", out.what, res.Status)
+	}
+	list := decode[struct {
+		Runs []queuedRun `json:"runs"`
+	}](p, res).Runs
+	i := slices.IndexFunc(list, func(one queuedRun) bool { return one.ID == id })
+	if i < 0 {
+		p.t.Fatalf("%s: the run is gone", out.what)
+	}
+
+	return list[i]
 }
 
 // AssertDone fails unless the action was done on n records.
@@ -155,7 +247,12 @@ func (o *Outcome) AssertSkipped(n int) *Outcome {
 // AssertRefused fails unless the record was refused.
 func (o *Outcome) AssertRefused(key any) *Outcome {
 	o.panel.t.Helper()
-	if text := o.panel.key(key); !slices.Contains(o.refused, text) {
+	text := o.panel.key(key)
+	switch {
+	case slices.Contains(o.refused, text):
+	case o.unlisted > 0:
+		o.panel.t.Errorf("%s: record %s isn't among the first %d refused, which is all a queued run lists; %d more were", o.what, text, len(o.refused), o.unlisted)
+	default:
 		o.panel.t.Errorf("%s: record %s wasn't refused; these were: %s", o.what, text, strings.Join(o.refused, ", "))
 	}
 
