@@ -13,6 +13,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/lang"
 	"go.laravel.com/queue"
 	"go.laravel.com/storage"
@@ -21,8 +22,12 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 )
 
-// The most expired exports one clearing removes, so that it stays short.
-const clearedAtOnce = 100
+const (
+	// The most expired exports one clearing removes, so that it stays short.
+	clearedAtOnce = 100
+	// Progress is saved every second, so a worker this quiet has stopped.
+	silent = 10 * time.Minute
+)
 
 // Runner is one panel's exports.
 type Runner struct {
@@ -89,6 +94,27 @@ func (r *Runner) Start(ctx context.Context, user string, s *screens.Screen, e sc
 	return kept, nil
 }
 
+// Listed are the user's exports, newest first. One whose worker stopped saying
+// anything is failed here, since no job is left to say so.
+func (r *Runner) Listed(ctx context.Context, user string) ([]saved.Export, error) {
+	found, err := saved.Exports(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	for i, e := range found {
+		if e.State != saved.Running || date.Now(ctx).Sub(e.UpdatedAt) <= silent {
+			continue
+		}
+		e.State, e.Problem = saved.Failed, lang.Get(lang.WithLocale(ctx, e.Locale), "The export stopped before it finished. Try again.")
+		if err := saved.UpdateExport(ctx, e); err != nil && !db.IsNotFound(err) {
+			return nil, err
+		}
+		found[i] = e
+	}
+
+	return found, nil
+}
+
 // Remove deletes one of the user's exports and its file. A job that is writing
 // it stops.
 func (r *Runner) Remove(ctx context.Context, user string, id int64) error {
@@ -132,14 +158,15 @@ func (r *Runner) forget(ctx context.Context, e saved.Export) error {
 }
 
 func (r *Runner) delete(ctx context.Context, path string) error {
-	if err := r.files(ctx).Delete(ctx, path); err != nil {
+	if err := r.Disk(ctx).Delete(ctx, path); err != nil {
 		return fmt.Errorf("wheelhouse: deleting an export's file: %w", err)
 	}
 
 	return nil
 }
 
-func (r *Runner) files(ctx context.Context) *storage.Disk {
+// Disk is where the files are.
+func (r *Runner) Disk(ctx context.Context) *storage.Disk {
 	if r.disk == "" {
 		return storage.From(ctx)
 	}

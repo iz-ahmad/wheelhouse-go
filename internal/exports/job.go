@@ -160,7 +160,7 @@ func (r *Runner) write(ctx context.Context, s *screens.Screen, e saved.Export, e
 			return err
 		},
 		func(ctx context.Context) error {
-			err := r.files(ctx).WriteStream(ctx, e.Path, written)
+			err := r.Disk(ctx).WriteStream(ctx, e.Path, written)
 			_ = read.CloseWithError(err) // It never fails.
 
 			return err
