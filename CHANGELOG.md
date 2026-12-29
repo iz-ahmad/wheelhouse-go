@@ -11,6 +11,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
+- `wheelhouse:doctor` warns when a table of over 10,000 rows has no index for a sort, a filter or the trash its list uses, and with `APP_DEBUG` the log says so as lists are sorted and filtered. See `docs/large-tables.md`.
 - `Meta.Paging: resource.CursorPaging` for very large tables: Previous and Next by cursor, as fast far in as on the first page, sorting only by columns that can't be empty. See `docs/large-tables.md`.
 - `Meta.Total` for large tables: `CachedTotal` keeps counts and totals for a minute, and `CappedTotal` stops at 10,000. "Select all that match" also works with a capped total or none. See `docs/resources.md`.
 - A trash for models with a `deleted_at`: a Trash tab, restoring and deleting for good by their own `Restore` and `ForceDelete` abilities, on one record or many, and Undo after deleting. `wheelhousetest` has `Restore`, `ForceDelete` and `AssertTrashed`, and `wheelhouse:doctor` warns when users have a trash. See `docs/resources.md`.
