@@ -149,6 +149,14 @@ func TestFieldsLeaveOutWhatIsHidden(t *testing.T) {
 		t.Errorf("with a filter: got %v", got)
 	}
 
+	// A filter the panel derived from a column is not one the application named.
+	derived := tabled[testapp.Product]{columns: []column.Column{
+		column.Text("name"), column.Date("released_on").Display(masked), column.Text("category.name").Display(masked),
+	}}
+	if got := offeredAs(build(t, derived, resource.Of[testapp.Category]())[0].Conditions); !slices.Equal(got, []string{"name(text)"}) {
+		t.Errorf("derived filters: got %v", got)
+	}
+
 	for _, secret := range []struct {
 		built []*screens.Screen
 		name  string
