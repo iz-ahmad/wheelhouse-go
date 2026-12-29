@@ -2,8 +2,7 @@ import { SearchIcon } from 'lucide-react'
 import { type Ref, useEffect, useEffectEvent } from 'react'
 import { m } from '../messages'
 import { buttonClass } from '../ui/Button'
-
-const apple = /Mac|iPhone|iPad/.test(navigator.platform)
+import { apple } from './shortcuts'
 
 interface Props {
   ref: Ref<HTMLButtonElement>
