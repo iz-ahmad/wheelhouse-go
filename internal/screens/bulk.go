@@ -124,7 +124,7 @@ func (s *Screen) over(ctx context.Context, name string, sel Selection, trashed b
 		if err != nil && ctx.Err() != nil {
 			break
 		}
-		if !report.add(key, title, err) {
+		if !report.Add(key, title, err) {
 			// As a 500: the framework leaves a 404 unreported, and here it is a fault.
 			laravel.Report(ctx, &web.Error{Status: http.StatusInternalServerError,
 				Err: fmt.Errorf("wheelhouse: %s's action %q on %s: %w", s.Slug, name, key, err)})
@@ -145,9 +145,9 @@ func (s *Screen) over(ctx context.Context, name string, sel Selection, trashed b
 	return report, nil
 }
 
-// add counts what became of one record. It is false for an error nobody meant
+// Add counts what became of one record. It is false for an error nobody meant
 // the person to read.
-func (r *Report) add(key, title string, err error) bool {
+func (r *Report) Add(key, title string, err error) bool {
 	var said interface {
 		error
 		StatusCode() int
