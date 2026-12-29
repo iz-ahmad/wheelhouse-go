@@ -70,3 +70,4 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Sign-in attempts are limited per login and network, and per network.
 - Columns named like secrets, and encrypted ones, are never on a screen.
 - Requires `golang.org/x/net` 0.64.0 or later, which fixes GO-2026-7051.
+- A policy's `Scope` or a tab's query that picks a database with `On` is refused. Before, the list read the default database while a record was read from the other, and was saved and deleted in the default one. The panel uses one database, the request's, for everything: see "Say who may see what" in `docs/resources.md`.
