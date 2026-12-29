@@ -16,5 +16,6 @@ func createEvents(ctx context.Context) error {
 		t.Timestamps()
 		t.Index("created_at", "id")
 		t.Index("kind", "created_at", "id")
+		t.Index("duration_ms", "id")
 	})
 }
