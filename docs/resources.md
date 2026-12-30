@@ -297,7 +297,7 @@ The fields are the list's filters, then the columns of its table, hidden ones to
 - A condition that can't be read refuses the whole filter, with a message, rather than being left out: an unknown field, comparison or value could otherwise show, export or delete more than was asked for. The same goes for a saved view that names a column or a value that is gone. A picked record that is gone, or that the user can't see, is left out of `any_of`, which only narrows, and refuses `none_of`, which would widen.
 - It holds 20 conditions, groups 3 deep, 50 values in a condition, 200 characters in a value and 2,000 in all. A request with one counts as a search against the person's limit.
 
-It narrows everything a filter does: the list, its totals, exports, and selecting all that match, also in a queued run. Tab counts ignore it, as they ignore filters. A text condition reads the table's rows as search does, and a `count` reads the related table, so index its foreign key. On a million rows with that index, a page under twenty conditions in three levels, three of them counts, took 0.2 s on SQLite and about 1.1 s on PostgreSQL on a development machine.
+It narrows everything a filter does: the list, its totals, exports, and selecting all that match, also in a queued run. Tab counts ignore it, as they ignore filters. A text condition reads the table's rows as search does, and a `count` reads the related table, so index its foreign key. On a million rows with that index, a page under twenty conditions in three levels, three of them counts, took up to 2.5 s on SQLite and 1.8 s on PostgreSQL on a development machine. The slowest case is one that few rows match, which reads the whole table.
 
 To leave a resource without it, set `NoAdvancedFilter` in its `Meta`.
 
