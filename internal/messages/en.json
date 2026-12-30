@@ -316,6 +316,7 @@
   "opStarts": "starts with",
   "whereAddCondition": "Add condition",
   "whereAddGroup": "Add group",
+  "whereBackwards": "The second end comes before the first.",
   "whereAll": "All of these",
   "whereAnd": "and",
   "whereAny": "Any of these",
