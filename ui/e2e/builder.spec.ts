@@ -178,6 +178,44 @@ test('an unfinished condition is named and nothing is lost', async ({ page }) =>
   expect(JSON.parse(where(page)!)).toEqual({ all: [['name', 'contains', 'lamp'], ['price', 'between', '1..']] })
 })
 
+test('the focus comes back when what opened it has gone', async ({ page, problems }) => {
+  problems.allowConsole(/422/)
+  const emptied = async () => {
+    await condition(page, 1).getByRole('button', { name: 'Remove condition 1' }).click()
+    await apply(page).click()
+    await expect(builder(page)).toHaveCount(0)
+    await expect(count(page)).toContainText('of 128')
+    await expect(filtersButton(page)).toBeFocused()
+  }
+  await open(page, `/products${asking({ all: [['name', 'contains', 'linen']] })}`)
+  await chip(page).click()
+  await emptied()
+
+  await page.goto(`${process.env.E2E_OPEN_URL}/admin/products${asking({ all: [['colour', 'is', 'red']] })}`)
+  await page.getByRole('button', { name: 'Change it' }).click()
+  await emptied()
+})
+
+test('a picked record keeps its name until the list is left', async ({ page }) => {
+  await open(page)
+  await build(page)
+  await field(page, 1).selectOption('Category')
+  await condition(page, 1).getByRole('combobox', { name: 'Choose Category' }).click()
+  await settled(page)
+  await page.getByRole('option', { name: 'Kitchen' }).click()
+  const kitchen = condition(page, 1).getByRole('checkbox', { name: 'Kitchen' })
+  await expect(kitchen).toBeChecked()
+  // The first closes the list of choices, if it still is open.
+  await condition(page, 1).getByRole('checkbox').first().focus()
+  await page.keyboard.press('Escape')
+  await expect(builder(page)).toHaveCount(0)
+
+  await build(page)
+  await expect(kitchen).toBeChecked()
+  await apply(page).click()
+  await expect(count(page)).toContainText('1–16 of 16')
+})
+
 test('it stops at three levels and twenty conditions, and says why', async ({ page }) => {
   await open(page)
   await build(page)
