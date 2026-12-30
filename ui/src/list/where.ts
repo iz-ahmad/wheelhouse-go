@@ -207,6 +207,12 @@ function problem(rule: Rule, field: ApiCondition | undefined, separator: ',' | '
   const values = takes === 2 ? [rule.values[0] ?? '', rule.values[1] ?? ''] : [rule.values[0] ?? '']
   if (takes === 2 && values.includes('')) return m('whereNeedsBoth')
   const all = (good: (value: string) => boolean, says: string) => (values.every(good) ? undefined : says)
+  if (takes === 2) {
+    const [low = '', high = ''] = values
+    // Backwards, "outside" would hold every record.
+    const backwards = field.kind === 'date_range' ? isDay(low) && isDay(high) && high < low : Number(high) < Number(low)
+    if (backwards) return m('whereBackwards')
+  }
 
   if (rule.op === 'last') return all((value) => whole(value, 1, mostDays), m('whereNeedsDays'))
   switch (field.kind) {
