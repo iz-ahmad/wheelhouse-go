@@ -26,7 +26,7 @@ import { Pagination } from '../list/Pagination'
 import { SearchBox } from '../list/SearchBox'
 import { Tabs } from '../list/Tabs'
 import { Views } from '../list/Views'
-import { type Group, inWords, newGroup, readWhere } from '../list/where'
+import { type ApiApplied, type Group, inWords, newGroup, readWhere } from '../list/where'
 import { m } from '../messages'
 import { useHeading } from '../shell/context'
 import { useNotice } from '../shell/Notices'
@@ -138,8 +138,8 @@ export default function List({ slug, items, locale }: Props) {
   const runs = useRef(0)
   const [Builder, , askBuilder] = useOnDemand(loadBuilder)
   // What was being built stays until the list is left, unless the address says otherwise.
-  const [draft, setDraft] = useState<{ on: string; group: Group }>()
-  const [building, setBuilding] = useState<{ open: boolean; from: HTMLElement | null }>()
+  const [draft, setDraft] = useState<{ on: string; group: Group; named: ApiApplied[] }>()
+  const [building, setBuilding] = useState<{ open: boolean; from: HTMLElement | null; applied?: boolean }>()
   const builtOn = JSON.stringify([slug, state.where])
 
   const failure = resource.error ?? records.error
@@ -245,7 +245,7 @@ export default function List({ slug, items, locale }: Props) {
   const openBuilder = (from: HTMLElement | null) => {
     if (draft?.on !== builtOn) {
       const read = readWhere(state.where)
-      setDraft({ on: builtOn, group: read && read.of.length > 0 ? read : newGroup() })
+      setDraft({ on: builtOn, group: read && read.of.length > 0 ? read : newGroup(), named: [] })
     }
     setBuilding({ open: true, from })
     void askBuilder().then((arrived) => arrived || setBuilding(undefined))
@@ -695,18 +695,20 @@ export default function List({ slug, items, locale }: Props) {
           slug={slug}
           fields={conditions}
           group={draft.group}
-          named={page?.where ?? []}
+          named={[...(page?.where ?? []), ...draft.named]}
           locale={locale}
-          onChange={(group) => setDraft({ on: draft.on, group })}
+          onChange={(group) => setDraft((now) => now && { ...now, group })}
+          onNamed={(justPicked) => setDraft((now) => now && { ...now, named: [...now.named, justPicked] })}
           onApply={(where) => {
-            setBuilding((now) => now && { ...now, open: false })
-            setDraft(undefined)
+            // The dialog stays until it has closed, which hands the focus back.
+            setBuilding((now) => now && { ...now, open: false, applied: true })
             go({ where, page: 1 })
           }}
           onClose={() => setBuilding((now) => now && { ...now, open: false })}
           onClosed={() => {
             const from = building.from
             setBuilding(undefined)
+            if (building.applied) setDraft(undefined)
             if (!from?.isConnected) filtersButton.current?.focus()
           }}
           returnTo={() => (building.from?.isConnected ? building.from : null)}

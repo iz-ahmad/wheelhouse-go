@@ -1,7 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { PlusIcon, XIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import type { Option } from '../form/fields/BelongsTo'
 import { m } from '../messages'
 import { Button, buttonClass } from '../ui/Button'
 import { backdropClass } from '../ui/Confirm'
@@ -36,8 +35,9 @@ export interface BuilderProps {
   fields: ApiCondition[]
   /** What is being built, which outlasts the dialog. */
   group: Group
-  /** Names the records the address holds. */
+  /** Names the records the address holds, and those picked since. */
   named: ApiApplied[]
+  onNamed: (picked: ApiApplied) => void
   locale: string
   onChange: (group: Group) => void
   onApply: (where: string) => void
@@ -183,6 +183,7 @@ interface Context {
   slug: string
   fields: ApiCondition[]
   named: ApiApplied[]
+  onNamed: (picked: ApiApplied) => void
   locale: string
   found: ReadonlyMap<string, string>
   numbers: ReadonlyMap<string, number>
@@ -377,7 +378,7 @@ function RuleEditor({ rule, ...context }: Context & { rule: Rule }) {
   )
 }
 
-interface ValuesProps extends Pick<Context, 'slug' | 'named' | 'locale'> {
+interface ValuesProps extends Pick<Context, 'slug' | 'named' | 'onNamed' | 'locale'> {
   rule: Rule
   field: ApiCondition
   invalid: boolean
@@ -385,18 +386,17 @@ interface ValuesProps extends Pick<Context, 'slug' | 'named' | 'locale'> {
   onValues: (values: string[]) => void
 }
 
-function Values({ rule, field, slug, named, locale, invalid, describedBy, onValues }: ValuesProps) {
+function Values({ rule, field, slug, named, onNamed, locale, invalid, describedBy, onValues }: ValuesProps) {
   const takes = arity(rule.op)
-  const [picked, setPicked] = useState<Option[]>([])
 
   if (takes === 0) return null
   if (takes === 'list') {
     if (field.kind === 'select') {
       return <Choices filter={field} given={rule.values} onChange={onValues} />
     }
-    const known = [...picked, ...named.filter((one) => one.field === field.name).flatMap((one) => one.choices)]
+    const known = named.filter((one) => one.field === field.name).flatMap((one) => one.choices)
 
-    return <Records slug={slug} filter={field} given={rule.values} named={known} onChange={onValues} onNamed={(option) => setPicked((all) => [...all, option])} />
+    return <Records slug={slug} filter={field} given={rule.values} named={known} onChange={onValues} onNamed={(option) => onNamed({ field: field.name, choices: [option] })} />
   }
   if (field.kind === 'boolean') {
     return <YesNo any={false} given={rule.values[0] ?? ''} onChange={(value) => onValues([value])} />
