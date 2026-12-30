@@ -1,1 +1,0 @@
-import{On as e,jn as t}from"./main-UQPKwAor.js";var n=t(e(),1),r=n.createContext(void 0);function i(){return n.useContext(r)?.direction??`ltr`}export{i as t};
