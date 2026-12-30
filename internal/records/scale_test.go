@@ -339,21 +339,30 @@ func TestAnExpressionOverAMillionRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var took []time.Duration
-	for range 5 {
-		start := time.Now() //nolint:forbidigo // measures the real clock
-		list, err := built[0].List(ctx, screens.Request{Where: heavy, Page: pagination.Page{Number: 1, Size: 25}})
-		took = append(took, time.Since(start))
-		if err != nil {
-			t.Fatal(err)
+	// The first matches many rows, so a page and a capped count stop early. The
+	// second matches ten, so the whole table is read.
+	rare := strings.TrimSuffix(strings.Replace(heavy, `["price","outside","5000.."],`, "", 1), "]}") + `,["title","ends","99999"]]}`
+	for what, c := range map[string]struct {
+		where string
+		rows  int
+		more  bool
+	}{"matching many": {heavy, 25, true}, "matching ten": {rare, 10, false}} {
+		var took []time.Duration
+		for range 5 {
+			start := time.Now() //nolint:forbidigo // measures the real clock
+			list, err := built[0].List(ctx, screens.Request{Where: c.where, Page: pagination.Page{Number: 1, Size: 25}})
+			took = append(took, time.Since(start))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(list.Rows) != c.rows || list.Total == nil || list.Total.More != c.more {
+				t.Fatalf("%s: %d rows, total %+v", what, len(list.Rows), list.Total)
+			}
 		}
-		if len(list.Rows) != 25 || list.Total == nil || !list.Total.More {
-			t.Fatalf("%d rows, total %+v", len(list.Rows), list.Total)
+		slices.Sort(took)
+		t.Logf("a page of twenty conditions, %s: median %v, slowest %v", what, took[2], took[4])
+		if took[4] > 5*time.Second {
+			t.Errorf("%s: slowest page %v", what, took[4])
 		}
-	}
-	slices.Sort(took)
-	t.Logf("a page of twenty conditions: median %v, slowest %v", took[2], took[4])
-	if took[4] > 5*time.Second {
-		t.Errorf("slowest page %v", took[4])
 	}
 }
