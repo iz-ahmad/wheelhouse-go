@@ -160,14 +160,14 @@ func (s *Screen) Attach(r *web.Request, key, relation string) error {
 		if len(seen) != len(keys) {
 			return unlinkable(ctx)
 		}
+		held, err := s.Source.Held(ctx, found.via, seen)
+		if err != nil {
+			return err
+		}
 		// A scope may leave a join row out of the relationship, which a second
 		// row would then repeat.
 		scoped := found.table.Link.Scope != ""
 		if scoped {
-			held, err := s.Source.LinkRows(ctx, found.via, seen)
-			if err != nil {
-				return err
-			}
 			listed, err := of.listed(ctx, found.via, seen)
 			if err != nil {
 				return err
@@ -176,9 +176,12 @@ func (s *Screen) Attach(r *web.Request, key, relation string) error {
 				return &Refused{Message: lang.Get(ctx, "One of these is already linked in another way.")}
 			}
 		}
+		// What is linked already keeps what its join row holds.
 		links := make(map[any]db.Values, len(seen))
 		for _, related := range seen {
-			links[related] = maps.Clone(values)
+			if name, ok := plain(reflect.ValueOf(related)); !ok || !held[format("", name)] {
+				links[related] = maps.Clone(values)
+			}
 		}
 		if err := s.Source.Attach(ctx, record, found.table.Name, links); err != nil {
 			return err
@@ -257,7 +260,7 @@ func (s *Screen) joinRow(ctx context.Context, found reached, text string) (key, 
 
 		return nil, nil, err
 	}
-	rows, err := s.Source.LinkRows(ctx, found.via, []any{key})
+	rows, err := found.table.Of.Source.LinkRows(ctx, found.via, []any{key})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -352,15 +355,13 @@ func (s *Screen) Attachable(ctx context.Context, key, relation, search string) (
 			keys = append(keys, parsed)
 		}
 	}
-	linked, err := s.Source.LinkRows(ctx, found.via, keys)
+	linked, err := s.Source.Held(ctx, found.via, keys)
 	if err != nil {
 		return nil, false, err
 	}
 
 	return slices.DeleteFunc(options, func(o Option) bool {
-		_, held := linked[o.Value]
-
-		return held
+		return linked[o.Value]
 	}), more, nil
 }
 
@@ -380,7 +381,7 @@ func (s *Screen) joinCells(ctx context.Context, text string, via records.Via, pa
 	for i, record := range page {
 		keys[i] = fieldOf(reflect.ValueOf(record).Elem(), s.Model.Key.Index).Interface()
 	}
-	held, err := parent.Source.LinkRows(ctx, via, keys)
+	held, err := s.Source.LinkRows(ctx, via, keys)
 	if err != nil {
 		return err
 	}
