@@ -59,6 +59,10 @@ type Source interface {
 	// Holding is the values of foreignKey that at least atLeast records within
 	// the scope hold, as a query to compare a column with.
 	Holding(ctx context.Context, scope Scope, foreignKey string, atLeast int) (*db.Query, error)
+	// PerParent reads, for each of the values parents hold, the records the
+	// relationship reaches within the scope: the first most of them in key
+	// order, with the columns, and how many there are when most isn't one.
+	PerParent(ctx context.Context, scope Scope, link meta.Link, parents []any, columns []string, most int) ([]Group, error)
 	// Loaded is, for each of the records, the one its relationship of one
 	// picks, or nil, with no policy applied.
 	Loaded(ctx context.Context, records []any, relation string) ([]any, error)
