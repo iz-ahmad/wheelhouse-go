@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ApiError } from '../api/client'
 import { type FormSchema, type OptionSource, useAttach, useDetach, useEditLink, useLinkValues } from '../api/queries'
 import type { components } from '../api/schema'
+import { changes } from '../form/draft'
 import { FormView } from '../form/FormView'
 import type { Values } from '../form/state'
 import { inSentence } from '../form/words'
@@ -107,6 +108,7 @@ function Link({ parent, table, related, locale, open, returnTo, onClose, onClose
       }
   const values: Values | undefined = held.data && Object.fromEntries(Object.entries(held.data.values).map(([name, input]) => [name, input.value]))
   const source: OptionSource = { link: parent }
+  const together = join.fields.flatMap((field) => (field.currency_input ? [[field.name, field.currency_input]] : []))
   const close = () => {
     if (attach.isPending || edit.isPending) return
     if (dirty) setAsking(true)
@@ -128,6 +130,7 @@ function Link({ parent, table, related, locale, open, returnTo, onClose, onClose
               idPrefix="l"
               form={form}
               given={values}
+              stored={held.data?.values}
               listHref=""
               locale={locale}
               sourceOf={(name) => (name === chosen ? source : undefined)}
@@ -138,7 +141,10 @@ function Link({ parent, table, related, locale, open, returnTo, onClose, onClose
               onCancel={close}
               save={async ({ [chosen]: keys, ...sent }) => {
                 if (related) {
-                  await edit.mutateAsync(sent)
+                  // What wasn't changed here keeps what it holds by now. A join
+                  // row's form has no lists.
+                  const typed = Object.entries(sent).flatMap(([name, value]) => (Array.isArray(value) ? [] : [[name, value] as const]))
+                  await edit.mutateAsync(changes(values ?? {}, Object.fromEntries(typed), together).values)
                   notice(m('saved'))
                 } else {
                   if (!Array.isArray(keys) || keys.length === 0) {
