@@ -62,20 +62,27 @@ func (s source[T]) reaching(ctx context.Context, b *model.Builder[T], via Via) (
 // The join is inside the subquery, so that the relationship's scope can read
 // the join table's columns.
 func (s source[T]) joined(ctx context.Context, b *model.Builder[T], described *meta.Model, via Via) (*model.Builder[T], error) {
-	link := via.Link
-	table, key := link.Join.Table, described.Table+"."+described.Key.Name
-	inner := model.Query[T]().
-		Join(table, table+"."+link.Join.Column, "=", key).
-		Where(table+"."+link.Remote, "=", via.Value)
-	if link.Morph != nil {
-		inner = inner.Where(table+"."+link.Morph.Column, "=", link.Morph.Value)
-	}
-	inner, err := s.relationScope(ctx, inner, link.Element, link.Scope)
+	inner, err := s.throughJoin(ctx, described, via)
 	if err != nil {
 		return nil, err
 	}
 
-	return b.WhereIn(described.Key.Name, inner.Select(key)), nil
+	return b.WhereIn(described.Key.Name, inner.Select(described.Table+"."+described.Key.Name)), nil
+}
+
+// throughJoin reads the related records beside the parent's join rows, as far
+// as the relationship's scope allows.
+func (s source[T]) throughJoin(ctx context.Context, described *meta.Model, via Via) (*model.Builder[T], error) {
+	link := via.Link
+	table, key := link.Join.Table, described.Table+"."+described.Key.Name
+	b := model.Query[T]().
+		Join(table, table+"."+link.Join.Column, "=", key).
+		Where(table+"."+link.Remote, "=", via.Value)
+	if link.Morph != nil {
+		b = b.Where(table+"."+link.Morph.Column, "=", link.Morph.Value)
+	}
+
+	return s.relationScope(ctx, b, link.Element, link.Scope)
 }
 
 func (s source[T]) across(ctx context.Context, b *model.Builder[T], described *meta.Model, via Via) (*model.Builder[T], error) {
