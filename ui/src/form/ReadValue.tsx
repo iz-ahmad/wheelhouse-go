@@ -8,7 +8,7 @@ export function ReadValue({ field, values, locale }: { field: FormField; values:
   if (input?.hidden) {
     return <span className="text-muted">{m('hiddenRecord')}</span>
   }
-  const value = input?.value
+  const value = field.kind === 'belongs_to_many' ? listed(input) : input?.value
   if (value === null || value === undefined || value === '') {
     return (
       <>
@@ -20,15 +20,23 @@ export function ReadValue({ field, values, locale }: { field: FormField; values:
     )
   }
 
-  return <span dir="auto">{written(field, value, values, locale)}</span>
+  return <span dir="auto">{field.kind === 'belongs_to_many' ? value : written(field, value, values, locale)}</span>
 }
 
 /** The same words, where only text can stand. */
 export function inWords(field: FormField, values: RecordDetail['values'], locale: string): string {
   const input = values[field.name]
   if (input?.hidden) return m('hiddenRecord')
+  if (field.kind === 'belongs_to_many') return listed(input) || m('empty')
 
   return input?.value ? written(field, input.value, values, locale) : m('empty')
+}
+
+// The names a many-to-many holds, and that there are more.
+function listed(input: RecordDetail['values'][string] | undefined): string {
+  const names = (input?.options ?? []).map((option) => option.label).join(', ')
+
+  return input?.over ? `${names}, …` : names
 }
 
 function written(field: FormField, value: string, values: RecordDetail['values'], locale: string): string {
