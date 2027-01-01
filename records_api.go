@@ -240,7 +240,11 @@ func apiCells(r *web.Request, cells map[string]screens.Cell) map[string]api.Cell
 func formValues(values map[string]screens.Value) map[string]api.FormValue {
 	out := map[string]api.FormValue{}
 	for name, v := range values {
-		out[name] = api.FormValue{Value: v.Value, Label: v.Label, Hidden: v.Hidden}
+		value := api.FormValue{Value: v.Value, Label: v.Label, Hidden: v.Hidden, Values: v.Values, Over: v.Over}
+		for _, o := range v.Options {
+			value.Options = append(value.Options, api.Choice{Value: o.Value, Label: o.Label})
+		}
+		out[name] = value
 	}
 
 	return out

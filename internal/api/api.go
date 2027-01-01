@@ -286,7 +286,7 @@ type Form struct {
 type FormField struct {
 	Name         string     `json:"name" required:"true"`
 	Label        string     `json:"label" required:"true"`
-	Kind         string     `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to"`
+	Kind         string     `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to,belongs_to_many"`
 	Help         string     `json:"help" required:"true"`
 	Placeholder  string     `json:"placeholder" required:"true"`
 	Required     bool       `json:"required" required:"true"`
@@ -349,6 +349,10 @@ type FormValue struct {
 	Value  *string `json:"value" required:"true" description:"Null when the field is empty."`
 	Label  string  `json:"label,omitempty" description:"The related record's title."`
 	Hidden bool    `json:"hidden,omitempty" description:"It points at a record the user may not see."`
+	// A many-to-many field has these in place of a value.
+	Values  []string `json:"values,omitempty" description:"The keys it holds, among the records the user may see."`
+	Options []Choice `json:"options,omitempty" description:"The records of those keys, by their titles."`
+	Over    bool     `json:"over,omitempty" description:"It holds too many to change in the form."`
 }
 
 type Created struct {
@@ -356,7 +360,16 @@ type Created struct {
 }
 
 // Inputs are a form's values by input name, with _version on an update.
-type Inputs map[string]*string
+type Inputs map[string]Input
+
+// Input is one input's value: text, nothing, or the keys of a many-to-many
+// field.
+type Input struct{}
+
+// JSONSchemaBytes is the schema of an Input.
+func (Input) JSONSchemaBytes() ([]byte, error) {
+	return []byte(`{"oneOf":[{"type":["string","null"]},{"type":"array","items":{"type":"string"}}]}`), nil
+}
 
 // Conflict is the answer to a save of a record that changed since it was read.
 type Conflict struct {

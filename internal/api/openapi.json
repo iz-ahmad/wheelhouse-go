@@ -796,7 +796,8 @@
               "toggle",
               "date",
               "datetime",
-              "belongs_to"
+              "belongs_to",
+              "belongs_to_many"
             ],
             "type": "string"
           },
@@ -906,12 +907,30 @@
             "description": "The related record's title.",
             "type": "string"
           },
+          "options": {
+            "description": "The records of those keys, by their titles.",
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          },
+          "over": {
+            "description": "It holds too many to change in the form.",
+            "type": "boolean"
+          },
           "value": {
             "description": "Null when the field is empty.",
             "type": [
               "null",
               "string"
             ]
+          },
+          "values": {
+            "description": "The keys it holds, among the records the user may see.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -919,12 +938,25 @@
         ],
         "type": "object"
       },
+      "ApiInput": {
+        "oneOf": [
+          {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ]
+      },
       "ApiInputs": {
         "additionalProperties": {
-          "type": [
-            "null",
-            "string"
-          ]
+          "$ref": "#/components/schemas/ApiInput"
         },
         "type": "object"
       },
