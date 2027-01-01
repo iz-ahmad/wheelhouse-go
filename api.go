@@ -154,7 +154,7 @@ func tablesOf(r *web.Request, s *screens.Screen) ([]api.Table, error) {
 		out = append(out, api.Table{
 			Name: t.Name, Label: translated(r, t.Label), Slug: t.Of.Slug, Singular: translated(r, t.Of.Singular),
 			Creates: creates, One: t.One(), Links: t.Links,
-			Hidden: append([]string{}, t.Hidden...), Fixed: append([]string{}, t.Fixed...),
+			Hidden: append([]string{}, t.Hidden...), Fixed: append([]string{}, t.Fixed...), KeyField: t.KeyField,
 		})
 	}
 

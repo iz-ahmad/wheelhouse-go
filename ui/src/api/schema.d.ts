@@ -1061,6 +1061,8 @@ export interface components {
             fixed: string[];
             /** @description Columns that only name the parent. */
             hidden: string[];
+            /** @description The form field that holds the parent's key, or empty. */
+            key_field: string;
             label: string;
             /** @description Whether existing records can be attached and detached. */
             links: boolean;

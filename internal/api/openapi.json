@@ -1657,6 +1657,10 @@
             },
             "type": "array"
           },
+          "key_field": {
+            "description": "The form field that holds the parent's key, or empty.",
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
@@ -1690,7 +1694,8 @@
           "one",
           "links",
           "hidden",
-          "fixed"
+          "fixed",
+          "key_field"
         ],
         "type": "object"
       },

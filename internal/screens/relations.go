@@ -33,6 +33,9 @@ type Table struct {
 	// Hidden are the related list's columns that only name the parent, and
 	// Fixed the form's fields the panel fills in itself.
 	Hidden, Fixed []string
+	// KeyField is the one of Fixed that holds the parent's key, which the
+	// form's conditions may read before the record exists.
+	KeyField string
 }
 
 // Table returns the table of the relationship called name.
@@ -328,6 +331,9 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		for _, f := range of.Form.Fields {
 			if slices.Contains(filled, f.Column.Name) {
 				table.Fixed = append(table.Fixed, f.Name)
+				if f.Column.Name == link.Remote && link.Local == b.model.Key.Name {
+					table.KeyField = f.Name
+				}
 			}
 		}
 	}
