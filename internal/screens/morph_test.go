@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/model"
 
+	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/cond"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
@@ -302,5 +303,76 @@ func TestATableUnderAMorphParentFillsTheField(t *testing.T) {
 	}
 	if made := found[testapp.Attachment](t, w, decode[map[string]string](t, res)["key"]); made.AttachableType != "video" || made.AttachableID != clip.ID {
 		t.Errorf("made %+v", made)
+	}
+}
+
+type attachmentPage struct {
+	resource.Base[testapp.Attachment]
+}
+
+func (attachmentPage) Detail() layout.Node {
+	return layout.Stack(column.Text("name"), column.Text("attachable"))
+}
+
+func TestADetailPageNamesAMorphTarget(t *testing.T) {
+	t.Parallel()
+
+	a := start(t)
+	clip := &testapp.Video{Title: "clip"}
+	create(t, a, clip)
+	attached := &testapp.Attachment{Name: "a", AttachableType: "video", AttachableID: clip.ID}
+	create(t, a, attached)
+
+	got, err := build(t, attachmentPage{}, shownVideos{})[0].Record(a.ctx, strconv.FormatInt(attached.ID, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if value := got.Cells["attachable"].Value; value == nil || *value != "clip" {
+		t.Errorf("got %+v", got.Cells["attachable"])
+	}
+}
+
+func TestAnOptionalMorphFieldCanBeLeftOrCleared(t *testing.T) {
+	t.Parallel()
+
+	w := serveWrites(t, []resource.Resource{resource.Of[testapp.Remark](), resource.Of[testapp.Video]()})
+	a := app{ctx: w.client.Context()}
+	clip := &testapp.Video{Title: "clip"}
+	create(t, a, clip)
+	picked := "videos:" + strconv.FormatInt(clip.ID, 10)
+	about := func(key string) (string, int64) {
+		t.Helper()
+		made := found[testapp.Remark](t, w, key)
+		if made.SubjectType == nil || made.SubjectID == nil {
+			if made.SubjectType != nil || made.SubjectID != nil {
+				t.Errorf("half set: %+v", made)
+			}
+
+			return "", 0
+		}
+
+		return *made.SubjectType, *made.SubjectID
+	}
+
+	for name, value := range map[string]any{"empty": "", "null": nil} {
+		res := w.client.PostJSON("/w", map[string]any{"body": name, "subject": value})
+		if res.Status != 200 {
+			t.Fatalf("%s: got %d %s", name, res.Status, res.Body)
+		}
+		key := decode[map[string]string](t, res)["key"]
+		if kind, id := about(key); kind != "" || id != 0 {
+			t.Errorf("%s: made %q %d", name, kind, id)
+		}
+
+		for _, change := range []any{picked, value} {
+			res = w.client.PutJSON("/w/"+key, w.edited(t, key, map[string]any{"subject": change}))
+			if res.Status != 200 {
+				t.Fatalf("%s: got %d %s", name, res.Status, res.Body)
+			}
+		}
+		if kind, id := about(key); kind != "" || id != 0 {
+			t.Errorf("%s: kept %q %d", name, kind, id)
+		}
 	}
 }
