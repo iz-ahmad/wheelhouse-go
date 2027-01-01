@@ -119,7 +119,7 @@ const narrowing = (query: ReturnType<typeof narrowedBy>) => JSON.stringify([quer
  * The rows last seen stay until the next ones arrive. A filtered list is asked
  * for once the filters on offer are known.
  */
-export function useRecords(slug: string, state: ListState, offered: Offered | undefined) {
+export function useRecords(slug: string, state: ListState, offered: Offered | undefined, via?: string) {
   const api = useApi()
   const today = useToday()
   const query = {
@@ -128,6 +128,7 @@ export function useRecords(slug: string, state: ListState, offered: Offered | un
     per_page: state.perPage,
     sort: state.sort,
     ...(state.cursor !== '' && { cursor: state.cursor }),
+    ...(via !== undefined && { via }),
   }
 
   return useQuery({
