@@ -86,7 +86,7 @@ function SelectAll({ matches, locale, onCount, onAll }: SelectAllProps) {
     setAsked({ busy: true })
     try {
       const counted = await onCount()
-      setAsked(counted.more ? { over: true } : { count: counted.count })
+      setAsked(counted.more || counted.count > mostMatching ? { over: true } : { count: counted.count })
     } catch (error) {
       setAsked({ failed: error instanceof Error ? error.message : String(error) })
     }

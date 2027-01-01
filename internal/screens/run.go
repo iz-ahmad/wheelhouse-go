@@ -126,7 +126,7 @@ func (s *Screen) Run(r *web.Request, a Action, key string) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	_, out, err := s.act(r, a, key, values)
+	_, out, err := s.act(r, a, key, values, nil)
 
 	return out, err
 }
@@ -152,8 +152,8 @@ func (s *Screen) RunPage(r *web.Request, a Action) (Outcome, error) {
 }
 
 // act runs the action on one record, locked and checked again, in one
-// transaction. The title is set for a record the user may view.
-func (s *Screen) act(ctx context.Context, a Action, key string, values map[string]any) (title string, out Outcome, err error) {
+// transaction that last ends. The title is set for a record the user may view.
+func (s *Screen) act(ctx context.Context, a Action, key string, values map[string]any, last func(context.Context) error) (title string, out Outcome, err error) {
 	err = db.TransactionWithAttempts(ctx, writeAttempts, func(ctx context.Context) error {
 		record, err := s.Source.Find(ctx, s.Visible(ctx), key, true)
 		if err != nil {
@@ -171,15 +171,26 @@ func (s *Screen) act(ctx context.Context, a Action, key string, values map[strin
 			return err
 		}
 		s.Source.Changed(ctx)
-		out, err = s.outcome(ctx, a, message, to)
+		if out, err = s.outcome(ctx, a, message, to); err != nil {
+			return err
+		}
 
-		return err
+		return after(ctx, last)
 	})
 	if err != nil {
 		return title, Outcome{}, unable(ctx, err)
 	}
 
 	return title, out, nil
+}
+
+// after runs last at the end of a record's transaction, if there is one.
+func after(ctx context.Context, last func(context.Context) error) error {
+	if last == nil {
+		return nil
+	}
+
+	return last(ctx)
 }
 
 // unable says why an action failed, in the panel's words where it has them.

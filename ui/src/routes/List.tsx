@@ -328,7 +328,7 @@ export default function List({ slug, items, locale }: Props) {
       : undefined
 
   // In the trash a selection is only restored, or deleted for good.
-  const restoring: ApiAction = { name: 'restore', label: m('restore'), icon: '', confirm: '', danger: false, form: false, bulk: true }
+  const restoring: ApiAction = { name: 'restore', label: m('restore'), icon: '', confirm: '', danger: false, form: false, bulk: true, queue: false }
   const bulk = inTrash ? (canRestore ? [restoring] : []) : (resource.data?.actions.filter((action) => action.bulk) ?? [])
   const canDelete = (inTrash ? resource.data?.bulk_force_delete : resource.data?.bulk_delete) ?? false
   const canExport = resource.data?.can_export ?? false
@@ -400,6 +400,7 @@ export default function List({ slug, items, locale }: Props) {
     danger: true,
     form: false,
     bulk: true,
+    queue: false,
   }
   // What a run left undone or was refused stays selected, to be put right.
   const ran = (sum: Sum) => {

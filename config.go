@@ -36,11 +36,21 @@ type Config[U auth.Authenticatable] struct {
 	Notices Notices
 	// Exports says how much of a list can be taken away as a file, by those a
 	// policy's Export allows.
-	Exports   Exports
+	Exports Exports
+	// Actions says how an action runs on many records.
+	Actions   Actions
 	Resources []resource.Resource
 	// AllowAll lets everyone who may open the panel do everything with
 	// resources that have no policy.
 	AllowAll bool
+}
+
+// Actions says how an action runs on many records.
+type Actions struct {
+	// Queue runs an action or a delete over more than 10,000 records, up to
+	// 100,000, on the queue. New turns it on. It needs a queue worker, and does
+	// nothing with the sync or discard connection.
+	Queue bool
 }
 
 // Exports limits the files a list is written to.

@@ -22,6 +22,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/exports"
+	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
@@ -393,6 +394,20 @@ func TestNoResponseHoldsASecret(t *testing.T) {
 		exported[slug] = strconv.FormatInt(asked.ID, 10)
 		jobs := queued.Pushed[exports.Run]()
 		client.Attempt(jobs[len(jobs)-1].Job).AssertSucceeded()
+	}
+
+	// And a run of each, whose kept request holds what no answer may.
+	ana := get[api.Meta](t, client, "/meta").User.ID
+	for _, slug := range []string{"products", "users"} {
+		if _, err := saved.AddRun(client.Context(), ana, saved.Run{
+			Resource: slug, Action: "delete", Locale: "en", State: saved.RunWaiting, Total: 1,
+			Asked: `{"search":"api-token-value"}`, Input: `{"note":"cost-note-value"}`,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := get[api.Runs](t, client, "/runs").Runs; len(got) != 2 {
+		t.Fatalf("got %+v", got)
 	}
 
 	for _, op := range api.Operations() {

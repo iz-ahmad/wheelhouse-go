@@ -227,8 +227,8 @@ func TestWithoutAQueueThereAreNoExportsToList(t *testing.T) {
 	client.GetJSON(myExports).AssertStatus(http.StatusNotFound)
 	client.GetJSON(myExports + "/1/file").AssertStatus(http.StatusNotFound)
 	client.DeleteJSON(myExports+"/1", nil).AssertStatus(http.StatusNotFound)
-	if get[api.Meta](t, client, "/meta").Exports {
-		t.Error("the menu offers an Exports page")
+	if get[api.Meta](t, client, "/meta").Tasks {
+		t.Error("the menu offers Background tasks")
 	}
 
 	// What is left from when there was one can still be had.
@@ -243,7 +243,7 @@ func TestWithoutAQueueThereAreNoExportsToList(t *testing.T) {
 	if got := get[api.Exports](t, client, "/exports").Exports; len(got) != 1 {
 		t.Errorf("got %+v", got)
 	}
-	if !get[api.Meta](t, client, "/meta").Exports {
+	if !get[api.Meta](t, client, "/meta").Tasks {
 		t.Error("the menu offers no Exports page")
 	}
 }

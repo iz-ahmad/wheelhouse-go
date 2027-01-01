@@ -124,6 +124,10 @@ func migrations() []db.Migration {
 					t.String("id").Primary()
 					t.String("name")
 				}),
+				schema.Create(ctx, "tickets", func(t *schema.Blueprint) {
+					t.String("id").Primary()
+					t.Timestamps()
+				}),
 				schema.Create(ctx, "parts", func(t *schema.Blueprint) {
 					t.ID()
 					t.ForeignID("category_id").Constrained()

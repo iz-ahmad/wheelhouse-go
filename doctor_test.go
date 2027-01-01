@@ -107,3 +107,23 @@ func TestTheDoctorLooksAtTheQueue(t *testing.T) {
 	res := serve(t, managing(resource.Of[testapp.Tag]()), laraveltest.Queue("discard")).Command("wheelhouse:doctor")
 	res.AssertSuccessful().AssertOutputMissing("queue").AssertErrorOutputMissing("queue")
 }
+
+func TestTheDoctorLooksAtTheQueueForActions(t *testing.T) {
+	t.Parallel()
+
+	tags := managing(resource.Of[testapp.Tag]())
+	serve(t, tags, laraveltest.Queue("database")).Command("wheelhouse:doctor").AssertSuccessful().
+		AssertOutputContains("Config.Actions.Queue: there is no table \"jobs\" for the queue")
+	off := func(cfg *settings) {
+		tags(cfg)
+		cfg.Actions.Queue = false
+	}
+	serve(t, off, laraveltest.Queue("database")).Command("wheelhouse:doctor").AssertSuccessful().AssertOutputMissing("queue")
+
+	// Actions stay in the page by themselves, which is nothing to fix.
+	for _, connection := range []string{"sync", "discard"} {
+		serve(t, tags, laraveltest.Queue(connection)).Command("wheelhouse:doctor").AssertSuccessful().AssertOutputMissing("queue").AssertErrorOutputMissing("queue")
+		serve(t, tags, laraveltest.Queue(connection)).Command("wheelhouse:doctor -v").AssertSuccessful().
+			AssertErrorOutputContains("actions over 10,000 records aren't queued")
+	}
+}

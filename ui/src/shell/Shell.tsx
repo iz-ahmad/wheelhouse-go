@@ -152,7 +152,7 @@ export function Shell({ config, meta, retried }: Props) {
                 onTheme={(theme) => choose({ theme })}
                 notSaved={save.isError}
                 signOutTo={config.signOut}
-                exports={meta.exports}
+                exports={meta.tasks}
                 onShortcuts={list}
               />
             </TopBar>
@@ -165,7 +165,7 @@ export function Shell({ config, meta, retried }: Props) {
                       <Home items={meta.navigation} />
                     </Route>
                     <Route path="/exports">
-                      {meta.exports ? <ExportsPage apiBase={config.apiBase} locale={meta.locale} /> : <NotFound />}
+                      {meta.tasks ? <ExportsPage apiBase={config.apiBase} locale={meta.locale} /> : <NotFound />}
                     </Route>
                     <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} locale={meta.locale} />}</Route>
                     <Route path="/:resource/new">{({ resource }) => <CreatePage key={resource} slug={resource} locale={meta.locale} />}</Route>

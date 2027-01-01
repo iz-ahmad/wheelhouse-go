@@ -59,7 +59,7 @@ func (p *Panel[U]) meta(r *web.Request) *web.Response {
 		User:        signedIn(auth.User[U](r)),
 		Navigation:  navigation,
 		Preferences: readPreferences(r),
-		Exports:     p.hasExports(r),
+		Tasks:       p.hasTasks(r),
 	})
 }
 
@@ -103,6 +103,10 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	out.Actions, out.CanDelete = recordActions(r, s), s.Policy == nil || s.Policy.Has("delete")
+	for i := range out.Actions {
+		out.Actions[i].Queue = p.queued && s.Queueable(out.Actions[i].Name)
+	}
+	out.MostMatching = p.mostMatching()
 	out.BulkDelete = out.CanDelete && !s.NoBulkDelete
 	if out.CanExport, err = may(s.MayExport(r)); err != nil {
 		return web.Fail(err)
@@ -232,7 +236,7 @@ func (p *Panel[U]) matching(r *web.Request) *web.Response {
 		return invalid
 	}
 
-	counted, err := s.Matching(r, request)
+	counted, err := s.Matching(r, request, p.mostMatching())
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -6,6 +6,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
+- Actions and deletes over up to 100,000 records, in your queue worker, when there are more than 10,000 and the queue runs jobs later: `Config.Actions.Queue`, on by default, and `NoQueue` on an action turns it off. It needs a migration of the panel's (`laravel migrate`). `tasks` is now a reserved resource name. See `docs/actions.md`.
 - Lists, and records picked from them, as Excel or CSV files, for those a policy's new `Export` ability allows, up to `Config.Exports.Direct` records (10,000). `wheelhousetest` has `Export` and `AssertRows`. See `docs/exports.md`.
 - Queued exports, with `Config.Exports.Queue`: a list over the limit is written by your queue worker, up to 1,000,000 records, and downloaded from an Exports page for a day. It needs a migration of the panel's (`laravel migrate`). See `docs/exports.md`.
 - Keyboard shortcuts: `?` lists them, `/` goes to the list's search, `n` creates, `e` edits, and `Ctrl+S` or `⌘S` saves the form. Each person can turn the single keys off. See `docs/resources.md`.
