@@ -389,10 +389,10 @@ func (s *Screen) Offered(ctx context.Context) ([]Filter, error) {
 func (s *Screen) FilterOptions(ctx context.Context, name, search string) ([]Option, bool, error) {
 	picks := func(f Filter) bool { return f.Name == name && f.Relation != nil }
 	if at := slices.IndexFunc(s.Filters, picks); at >= 0 {
-		return offer(ctx, s.Filters[at].Related, s.Filters[at].Relation, search)
+		return offer(ctx, s.Filters[at].Related, s.Filters[at].Relation, search, nil)
 	}
 	if at := slices.IndexFunc(s.Conditions, func(c Condition) bool { return picks(c.Filter) }); at >= 0 {
-		return offer(ctx, s.Conditions[at].Related, s.Conditions[at].Relation, search)
+		return offer(ctx, s.Conditions[at].Related, s.Conditions[at].Relation, search, nil)
 	}
 
 	return nil, false, web.Errorf(http.StatusNotFound, "Not Found")

@@ -2,14 +2,12 @@ package screens
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
 	"regexp"
 	"slices"
-	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -450,7 +448,7 @@ func (s *Screen) fill(record any, values db.Values) (db.Values, error) {
 		if !ok || value == nil {
 			continue
 		}
-		if err := set(fieldAt(into, column), reflect.ValueOf(value)); err != nil {
+		if err := meta.Set(meta.FieldAt(into, column), reflect.ValueOf(value)); err != nil {
 			return nil, fmt.Errorf("wheelhouse: setting %s.%s: %w", s.Model.Type, column.Field, err)
 		}
 		if column.HasDefault && reflect.ValueOf(value).IsZero() {
@@ -459,50 +457,6 @@ func (s *Screen) fill(record any, values db.Values) (db.Values, error) {
 	}
 
 	return zeros, nil
-}
-
-// The column's field, making the embedded structs on the way to it.
-func fieldAt(record reflect.Value, column meta.Column) reflect.Value {
-	v := record
-	for i, n := range column.Index {
-		if i > 0 && v.Kind() == reflect.Pointer {
-			if v.IsNil() {
-				v.Set(reflect.New(v.Type().Elem()))
-			}
-			v = v.Elem()
-		}
-		v = v.Field(n)
-	}
-
-	return v
-}
-
-func set(target, value reflect.Value) error {
-	if target.Kind() == reflect.Pointer {
-		target.Set(reflect.New(target.Type().Elem()))
-		target = target.Elem()
-	}
-	t := target.Type()
-	switch {
-	case value.Type().AssignableTo(t):
-		target.Set(value)
-	case t.PkgPath() == "database/sql" && strings.HasPrefix(t.Name(), "Null"):
-		target.FieldByName("Valid").SetBool(true)
-
-		return set(target.Field(0), value)
-	// Go converts a number to text as the character with that code.
-	case value.Type().ConvertibleTo(t) && (t.Kind() != reflect.String || value.Kind() == reflect.String):
-		target.Set(value.Convert(t))
-	default:
-		scanner, ok := target.Addr().Interface().(sql.Scanner)
-		if !ok {
-			return fmt.Errorf("a %s can't hold a %s", t, value.Type())
-		}
-
-		return scanner.Scan(value.Interface())
-	}
-
-	return nil
 }
 
 // keyed offers the one record whose key was typed, for a model with no text to
@@ -545,11 +499,12 @@ func picks(ctx context.Context, form *Form, name, search string) ([]Option, bool
 	}
 	f := form.Fields[at]
 
-	return offer(ctx, f.Related, f.Relation, search)
+	return offer(ctx, f.Related, f.Relation, search, nil)
 }
 
 // offer is a page of a resource's records for a picker, by their title.
-func offer(ctx context.Context, related *Screen, relation *meta.Relation, search string) ([]Option, bool, error) {
+// without, when set, leaves out what a parent already links.
+func offer(ctx context.Context, related *Screen, relation *meta.Relation, search string, without *records.Via) ([]Option, bool, error) {
 	if err := related.MayViewAny(ctx); err != nil {
 		return nil, false, err
 	}
@@ -561,6 +516,7 @@ func offer(ctx context.Context, related *Screen, relation *meta.Relation, search
 	}
 	query := records.Query{
 		Scope:   related.Visible(ctx),
+		Without: without,
 		Columns: []string{owner.Name, title.Name},
 		Search:  CleanSearch(search),
 		Sort:    title.Name,
