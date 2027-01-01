@@ -68,11 +68,8 @@ func (b builder) advanced(s *Screen, built []*Screen) {
 			s.Conditions = append(s.Conditions, c)
 		}
 	}
-	_, written := b.resource.(filtering)
 	for _, f := range s.Filters {
-		if written || !masked(s.Columns, f.Name) {
-			add(b.filterCondition(f))
-		}
+		add(b.filterCondition(f))
 	}
 	for _, c := range s.Columns {
 		if condition, ok := b.columnCondition(c, built); ok {
