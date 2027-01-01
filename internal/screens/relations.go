@@ -1,12 +1,21 @@
 package screens
 
 import (
+	"context"
 	"fmt"
+	"maps"
+	"net/http"
+	"reflect"
 	"slices"
+	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
+	"go.laravel.com/lang"
+	"go.laravel.com/web"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
+	"github.com/iz-ahmad/wheelhouse-go/internal/records"
 	"github.com/iz-ahmad/wheelhouse-go/internal/spec"
 	"github.com/iz-ahmad/wheelhouse-go/relation"
 )
@@ -34,6 +43,148 @@ func (s *Screen) Table(name string) (Table, bool) {
 	}
 
 	return s.Tables[i], true
+}
+
+// One says the relationship reaches one record at most.
+func (t Table) One() bool {
+	return t.Link.Kind == meta.HasOne || t.Link.Kind == meta.MorphOne || t.Link.Kind == meta.HasOneThrough
+}
+
+// MayCreateUnder says whether the user may make a record through the table of
+// one of this screen's parents.
+func (s *Screen) MayCreateUnder(ctx context.Context, table Table) error {
+	return s.mayCreateUnder(ctx, table)
+}
+
+// The resource's own CreateOff doesn't count: the table fills the parent in.
+func (s *Screen) mayCreateUnder(ctx context.Context, table Table) error {
+	switch {
+	case !table.Creates:
+		return auth.Deny("Records can't be created here.")
+	case s.Policy != nil:
+		return s.Policy.MayCreate(ctx)
+	default:
+		return s.open()
+	}
+}
+
+// reached is a parent's table, as a request names it.
+type reached struct {
+	table Table
+	via   records.Via
+}
+
+// filled is what a new record under the parent holds.
+func (r reached) filled() db.Values {
+	link := r.table.Link
+	if link.Join != nil || link.Through != nil {
+		return nil
+	}
+	values := db.Values{link.Remote: r.via.Value}
+	if link.Morph != nil {
+		values[link.Morph.Column] = link.Morph.Value
+	}
+
+	return values
+}
+
+// reach reads "<parent slug>/<relationship>/<parent key>", none of which is
+// trusted: the parent has to be one the user may view, and the relationship's
+// records this resource's.
+func (s *Screen) reach(ctx context.Context, text string, lock bool) (reached, error) {
+	none := web.Errorf(http.StatusNotFound, "Not Found")
+	// The key comes last, so it may hold anything.
+	parts := strings.SplitN(text, "/", 3)
+	if len(parts) != 3 || parts[2] == "" {
+		return reached{}, none
+	}
+	at := slices.IndexFunc(s.all, func(other *Screen) bool { return other.Slug == parts[0] })
+	if at < 0 {
+		return reached{}, none
+	}
+	parent := s.all[at]
+	if err := parent.MayViewAny(ctx); err != nil {
+		return reached{}, err
+	}
+	table, ok := parent.Table(parts[1])
+	if !ok || table.Of != s {
+		return reached{}, none
+	}
+	record, err := parent.Source.Find(ctx, parent.Visible(ctx), parts[2], lock)
+	if err != nil {
+		return reached{}, err
+	}
+	if err := parent.MayView(ctx, record); err != nil {
+		return reached{}, err
+	}
+	column, ok := parent.Model.Column(table.Link.Local)
+	if !ok {
+		return reached{}, fmt.Errorf("wheelhouse: %s has no column %q", parent.Model.Type, table.Link.Local)
+	}
+	out := reached{table: table, via: records.Via{Link: table.Link}}
+	if value, ok := plain(fieldOf(reflect.ValueOf(record).Elem(), column.Index)); ok {
+		out.via.Value = value.Interface()
+	}
+
+	return out, nil
+}
+
+// Via is the condition that keeps a list to one parent's records.
+func (s *Screen) Via(ctx context.Context, text string) (records.Via, Table, error) {
+	found, err := s.reach(ctx, text, false)
+
+	return found.via, found.table, err
+}
+
+// under is reach for a record that has to be among the parent's already.
+func (s *Screen) under(ctx context.Context, via string, record any) (reached, error) {
+	found, err := s.reach(ctx, via, false)
+	if err != nil {
+		return reached{}, err
+	}
+	key := fieldOf(reflect.ValueOf(record).Elem(), s.Model.Key.Index).Interface()
+	held, err := s.Source.Matching(ctx, records.Query{
+		Scope: s.Visible(ctx), Via: &found.via, Key: s.Model.Key.Name,
+		Matches: []records.Match{{Column: s.Model.Key.Name, In: []any{key}}},
+	})
+	if err != nil {
+		return reached{}, err
+	}
+	if held.N == 0 {
+		return reached{}, web.Errorf(http.StatusNotFound, "Not Found")
+	}
+
+	return found, nil
+}
+
+// claim is the last look at the parent before a record is made under it. The
+// parent's row is locked, so that two requests can't both make its one record.
+func (s *Screen) claim(ctx context.Context, via string, values db.Values) error {
+	found, err := s.reach(ctx, via, true)
+	if err != nil {
+		return err
+	}
+	if err := s.mayCreateUnder(ctx, found.table); err != nil {
+		return err
+	}
+	filled := found.filled()
+	if found.via.Value == nil {
+		return &Refused{Message: lang.Get(ctx, "This record has no value for its related records to hold.")}
+	}
+	maps.Copy(values, filled)
+	if !found.table.One() {
+		return nil
+	}
+	// Whoever may see it: a second one would break the relationship.
+	held, err := s.Source.Matching(ctx, records.Query{Scope: records.Everything, Via: &found.via, Key: s.Model.Key.Name})
+	if err != nil {
+		return err
+	}
+	if held.N > 0 {
+		return &Refused{Message: lang.Get(ctx, "This already has one.")}
+	}
+
+	return nil
 }
 
 type relating interface {

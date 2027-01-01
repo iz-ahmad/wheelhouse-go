@@ -56,8 +56,9 @@ type Screen struct {
 	Actions []Action
 	// Tables are the related records on a record's page.
 	Tables []Table
-	// pages are every resource's slug.
+	// pages are every resource's slug, and all their screens.
 	pages []string
+	all   []*Screen
 	// CreateOff is why nothing can be created, or empty.
 	CreateOff string
 	// Written says which screens the resource wrote, rather than leaving them
@@ -222,7 +223,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		pages[i] = s.Slug
 	}
 	for _, s := range built {
-		s.pages = pages
+		s.pages, s.all = pages, built
 	}
 
 	return built
