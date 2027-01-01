@@ -5,7 +5,7 @@ import { useHistoryState, useSearch } from 'wouter/use-browser-location'
 import { ActionButtons } from '../actions/ActionButtons'
 import { RowActions } from '../actions/RowActions'
 import type { ApiMatching, Sum } from '../actions/bulk'
-import { count, none as nothingPicked, type Row, type Selection, toggle, togglePage } from '../actions/selection'
+import { count, mostInPage, none as nothingPicked, type Row, type Selection, toggle, togglePage } from '../actions/selection'
 import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
 import { useBringBack } from '../actions/useTrash'
@@ -328,7 +328,10 @@ export default function List({ slug, items, locale }: Props) {
       : undefined
 
   // In the trash a selection is only restored, or deleted for good.
-  const restoring: ApiAction = { name: 'restore', label: m('restore'), icon: '', confirm: '', danger: false, form: false, bulk: true, queue: false }
+  // What a run over all that match may hold, and whether more than a page's worth is queued.
+  const most = resource.data?.most_matching ?? mostInPage
+  const queues = most > mostInPage
+  const restoring: ApiAction = { name: 'restore', label: m('restore'), icon: '', confirm: '', danger: false, form: false, bulk: true, queue: queues }
   const bulk = inTrash ? (canRestore ? [restoring] : []) : (resource.data?.actions.filter((action) => action.bulk) ?? [])
   const canDelete = (inTrash ? resource.data?.bulk_force_delete : resource.data?.bulk_delete) ?? false
   const canExport = resource.data?.can_export ?? false
@@ -348,6 +351,8 @@ export default function List({ slug, items, locale }: Props) {
   const ticked =
     !selection.all && page && !waiting && !records.isPlaceholderData && !page.search_fallback && page.data.length > 0 && page.data.every((record) => selection.keys.has(record.key))
   const elsewhere = page !== undefined && (page.has_more || page.previous_cursor !== null || page.page > 1)
+  // More than a capped total counts may still be within what the queue takes.
+  const tooManyOrUnknown = queues ? 'uncounted' : 'over'
   const matches = !ticked
     ? undefined
     : total === null
@@ -355,7 +360,7 @@ export default function List({ slug, items, locale }: Props) {
         ? 'uncounted'
         : undefined
       : total.more
-        ? 'over'
+        ? tooManyOrUnknown
         : total.count > page.data.length
           ? total.count
           : undefined
@@ -400,7 +405,7 @@ export default function List({ slug, items, locale }: Props) {
     danger: true,
     form: false,
     bulk: true,
-    queue: false,
+    queue: queues,
   }
   // What a run left undone or was refused stays selected, to be put right.
   const ran = (sum: Sum) => {
@@ -580,6 +585,7 @@ export default function List({ slug, items, locale }: Props) {
         <Bar
           selection={selection}
           matches={matches}
+          most={most}
           actions={bulk}
           canDelete={canDelete}
           deleteLabel={m(inTrash ? 'forceDelete' : 'delete')}

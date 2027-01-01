@@ -158,6 +158,8 @@ Deleting a selection is built in where the policy lets people delete. `Meta.NoBu
 
 With a queue that runs jobs later, a run over all that match may take up to 100,000 records, and one over 10,000 is done by your queue worker. It goes on with the page closed. This covers `Each` actions without `Single`, and deleting, restoring and deleting for good.
 
+The person is told when it ends, on whatever page of the panel they are. The **Background tasks** page shows each run's progress, what it did and the first 50 refusals with their reasons, and stops or removes it. It also says when a run hasn't started or has stopped moving, which usually means no worker is running. An action that isn't queued can't be chosen while more than 10,000 are selected.
+
 It needs `QUEUE_CONNECTION` set to `database`, with `queue.CreateTables` in a migration, or `redis`, a worker that is kept running (`go run . queue:work` or `./app queue:work`), and the panel's migration (`laravel migrate`). With `sync` or `discard` runs stay in the page, at most 10,000. `wheelhouse:doctor` warns of a missing `jobs` table.
 
 It is on by default. `cfg.Actions.Queue = false` turns it off, and `NoQueue` keeps one action in the page:

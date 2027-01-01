@@ -15,9 +15,11 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
 	"github.com/iz-ahmad/wheelhouse-go/action"
@@ -807,4 +809,127 @@ func TestAssertingWhatARecordShows(t *testing.T) {
 	} {
 		fails(t, a, a.admin, check, says)
 	}
+}
+
+// More than the page runs.
+const overAPage = 10_001
+
+// owned are products where those noted as theirs are another user's.
+type owned struct{ Products }
+
+func (owned) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Product]{
+		ViewAny: staff,
+		View:    func(*testapp.Product) auth.Ability[testapp.User] { return staff() },
+		Update:  func(*testapp.Product) auth.Ability[testapp.User] { return staff() },
+		Scope: func(_ context.Context, q *model.Builder[testapp.Product]) *model.Builder[testapp.Product] {
+			return q.Where("cost_note", "!=", "theirs")
+		},
+	}
+}
+
+func (owned) Actions() []action.Action {
+	may := func(*testapp.Product) auth.Ability[testapp.User] { return staff() }
+
+	return []action.Action{
+		action.Each("publish", func(ctx context.Context, p *testapp.Product, _ action.Input) (action.Result, error) {
+			switch p.Name {
+			case "held":
+				return action.Result{}, action.Refuse("It is held back.")
+			case "broken":
+				return action.Result{}, errors.New("the mail server is gone")
+			}
+
+			return action.Result{}, model.Update(ctx, p, db.Values{"status": testapp.Live})
+		}).When(func(p *testapp.Product) bool { return p.Status == testapp.Draft }).Can(may),
+		action.Each("keep", func(context.Context, *testapp.Product, action.Input) (action.Result, error) {
+			return action.Result{}, nil
+		}).NoQueue().Can(may),
+	}
+}
+
+func many(t *testing.T, with ...laraveltest.Option) app {
+	t.Helper()
+
+	client := testapp.New(t, wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
+		cfg.CanAccess = func(context.Context, *testapp.User) error { return nil }
+		cfg.Resources = []resource.Resource{owned{}}
+		cfg.AllowAll = true
+	}), append(with, laraveltest.Env(map[string]string{"DATABASE_URL": testapp.DatabaseURL()}))...)
+	a := app{client: client, admin: &testapp.User{Name: "Admin", Email: "admin@example.com", IsAdmin: true}}
+	ctx := client.Context()
+	if err := model.Create(ctx, a.admin); err != nil {
+		t.Fatal(err)
+	}
+	for from := 0; from < overAPage; from += 500 {
+		rows := make([]db.Values, 0, 500)
+		for range min(500, overAPage-from) {
+			rows = append(rows, db.Values{
+				"name": "p", "status": testapp.Draft, "price_amount": 1, "price_currency": "EUR",
+				"stock": 1, "active": true, "cost_note": "", "created_at": date.Now(ctx), "updated_at": date.Now(ctx),
+			})
+		}
+		if err := db.Table("products").Insert(ctx, rows...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return a
+}
+
+// noted adds a draft with a note, which says whose it is.
+func (a app) noted(t *testing.T, name, note string) int64 {
+	t.Helper()
+
+	id := a.product(t, name, testapp.Draft)
+	if _, err := db.Table("products").WhereEq("id", id).Update(a.client.Context(), db.Values{"cost_note": note}); err != nil {
+		t.Fatal(err)
+	}
+
+	return id
+}
+
+func TestActOnAllGoesThroughTheQueue(t *testing.T) {
+	t.Parallel()
+
+	a := many(t, laraveltest.Queue("database"))
+	queuetest.New(a.client)
+	held, theirs := a.product(t, "held", testapp.Draft), a.noted(t, "p", "theirs")
+
+	wheelhousetest.As(t, a.client, a.admin).Resource("products").ActOnAll("publish", nil).
+		AssertDone(overAPage).AssertSkipped(0).AssertRefused(held)
+
+	if a.read(t, theirs).Status != testapp.Draft {
+		t.Error("another user's record was published")
+	}
+	// As a run in the page leaves nothing behind.
+	a.client.AssertDatabaseCount("wheelhouse_runs", 0)
+
+	var last int64
+	for range 50 {
+		last = a.product(t, "held", testapp.Draft)
+	}
+	// A queued run lists the first 50 refusals, so the test says as much.
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").ActOnAll("publish", nil).AssertRefused(last)
+	}, "first 50")
+
+	a.product(t, "broken", testapp.Draft)
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").ActOnAll("publish", nil)
+	}, "1 failed on an unexpected error")
+}
+
+func TestActOnAllSaysWhyItCantTakeSoMany(t *testing.T) {
+	t.Parallel()
+
+	without := many(t)
+	fails(t, without, without.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").ActOnAll("publish", nil)
+	}, "more than 10000", `laraveltest.Queue("database")`)
+
+	with := many(t, laraveltest.Queue("database"))
+	fails(t, with, with.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").ActOnAll("keep", nil)
+	}, `"keep"`, "at most 10000", "10001 match")
 }

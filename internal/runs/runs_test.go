@@ -202,6 +202,16 @@ type asking struct {
 func start(t *testing.T, with ...laraveltest.Option) shop {
 	t.Helper()
 
+	return launch(t, func(*laraveltest.Client) {}, append([]laraveltest.Option{
+		laraveltest.Env(map[string]string{"DATABASE_URL": testapp.DatabaseURL()}), laraveltest.RefreshDatabase,
+	}, with...)...)
+}
+
+// launch is start on whatever database the options give it, which prepare
+// makes ready.
+func launch(t *testing.T, prepare func(*laraveltest.Client), with ...laraveltest.Option) shop {
+	t.Helper()
+
 	w := &world{calls: map[string]int{}, mailed: map[string]int{}}
 	resources := []resource.Resource{products{w: w}, notes{}, categories{w: w}}
 	panel := wheelhouse.New(func(cfg *wheelhouse.Config[testapp.User]) {
@@ -229,7 +239,6 @@ func start(t *testing.T, with ...laraveltest.Option) shop {
 		w.reports = append(w.reports, err.Error())
 	}}
 	with = append([]laraveltest.Option{
-		laraveltest.Env(map[string]string{"DATABASE_URL": testapp.DatabaseURL()}), laraveltest.RefreshDatabase,
 		laraveltest.OptionFunc(func(_ testing.TB, o *laravel.Options) {
 			o.Routes.Bare = func(route *routing.Router, _ *config.Config) {
 				route.JSON().Post("/ask", func(r *web.Request) *web.Response {
@@ -254,6 +263,7 @@ func start(t *testing.T, with ...laraveltest.Option) shop {
 		}),
 	}, with...)
 	sh.client = laraveltest.New(t, app, with...)
+	prepare(sh.client)
 
 	user = testapp.User{Name: "Ana", Email: "ana@example.com"}
 	if err := model.Create(sh.client.Context(), &user); err != nil {

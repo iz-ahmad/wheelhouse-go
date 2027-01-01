@@ -46,10 +46,10 @@ export function TopBar({ items, collapsed, crumb, onCollapse, menu, children }: 
         <Toggle aria-hidden="true" className="size-4 rtl:-scale-x-100" />
       </Button>
       <nav aria-label={m('breadcrumb')} className="min-w-0 grow">
-        {samePath(location, '/exports') && (
+        {samePath(location, '/tasks') && (
           <ol className="flex items-center gap-1.5">
             <li aria-current="page" className="truncate font-medium">
-              {m('exportList')}
+              {m('taskList')}
             </li>
           </ol>
         )}

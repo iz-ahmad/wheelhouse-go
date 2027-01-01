@@ -38,8 +38,8 @@ type Answered<T, Status extends number> = T extends { responses: infer Responses
   : never
 // A route with nothing to say answers 204.
 type Saved<T> = [Answered<T, 200>] extends [never] ? void : Answered<T, 200>
-// A new record answers 201, and an action 200.
-type Posted<T> = Answered<T, 200> | Answered<T, 201>
+// A new record answers 201, an action 200 and a run for later 202.
+type Posted<T> = Answered<T, 200> | Answered<T, 201> | Answered<T, 202>
 type BodyOf<T> = T extends { requestBody?: infer Body } ? Json<NonNullable<Body>> : never
 // A route that takes no body is sent none.
 type Sent<T> = [BodyOf<T>] extends [never] ? undefined : BodyOf<T>
