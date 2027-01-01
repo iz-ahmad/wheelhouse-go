@@ -977,6 +977,8 @@ export interface components {
             slug: string;
             /** @description The default order: a column, with - in front for descending. */
             sort: string;
+            /** @description The related records on a record's page, of resources the user may open. */
+            tables: components["schemas"]["ApiTable"][];
             /** @description A list opens on the first. */
             tabs: components["schemas"]["ApiTab"][];
             /** @description Whether deleting moves a record to the trash, the last tab. */
@@ -1051,6 +1053,25 @@ export interface components {
             counts: {
                 [key: string]: components["schemas"]["ApiCounted"];
             };
+        };
+        ApiTable: {
+            /** @description Whether a record can be created under the parent. */
+            creates: boolean;
+            /** @description Form fields the panel fills in itself. */
+            fixed: string[];
+            /** @description Columns that only name the parent. */
+            hidden: string[];
+            label: string;
+            /** @description Whether existing records can be attached and detached. */
+            links: boolean;
+            /** @description The relationship's. */
+            name: string;
+            /** @description Whether it holds one record at most. */
+            one: boolean;
+            /** @description What one related record is called. */
+            singular: string;
+            /** @description The related resource's. */
+            slug: string;
         };
         ApiTotal: {
             /**
@@ -2320,6 +2341,8 @@ export interface operations {
                 filter?: string[];
                 /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
                 where?: string;
+                /** @description A parent's relationship, as {slug}/{name}/{key}: only its records. The tab the list opens on doesn't apply. */
+                via?: string;
             };
             header?: never;
             path: {
@@ -2388,7 +2411,10 @@ export interface operations {
     };
     create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A parent's relationship, as {slug}/{name}/{key}: the record is created under it. */
+                via?: string;
+            };
             header?: never;
             path: {
                 /** @description A resource's slug. */
@@ -2512,7 +2538,10 @@ export interface operations {
     };
     update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A parent's relationship, as {slug}/{name}/{key}: the record has to be one of its. */
+                via?: string;
+            };
             header?: never;
             path: {
                 /** @description A resource's slug. */
