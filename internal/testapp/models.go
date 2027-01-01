@@ -350,6 +350,10 @@ type Video struct {
 
 func (v Video) AttachableTitle() string { return v.Title }
 
+func (p Post) AttachableTitle() string { return p.Title }
+
+func (d Deployment) AttachableTitle() string { return d.Name }
+
 type Label struct {
 	model.Model
 	ID     int64
