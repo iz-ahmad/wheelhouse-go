@@ -3,7 +3,6 @@ package wheelhousetest
 import (
 	"maps"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -108,10 +107,7 @@ func (r *Resource) ActOnAll(name string, values Values) *Outcome {
 	p.t.Helper()
 	out, inputs := r.selecting(name, values)
 
-	query := url.Values{"filter": r.filters}
-	if r.tab != "" {
-		query.Set("tab", r.tab)
-	}
+	query := r.query()
 	r.check(decode[listing](p, r.listed(r.url("records")+"?"+query.Encode())))
 	// Not the list's own total, which may be capped, cached or missing.
 	found := decode[struct {
@@ -126,7 +122,7 @@ func (r *Resource) ActOnAll(name string, values Values) *Outcome {
 		p.t.Fatalf("%s: more than %d of %s match, too many to select all at once%s", p.who, found.Count, r.slug, hint)
 	}
 	left := found.Count
-	matching := map[string]any{"tab": r.tab, "filter": r.filters, "count": left}
+	matching := map[string]any{"tab": r.tab, "filter": r.filters, "where": r.where, "count": left}
 	if left > records.MostCounted {
 		matching["left"] = left
 		inputs["_matching"] = matching

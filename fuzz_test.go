@@ -140,15 +140,22 @@ func FuzzListParameters(f *testing.F) {
 		"weight:1.6..99999999999999999999999999999999999999.9", "price:10.001..19.999", "price:-99999999999999999..99999999999999999",
 		"password:x", "stock:..\x00", "status:\xff", "stock:%27%20or%201=1..",
 	} {
-		f.Add("", "", "", value, "stock:..100", "1", "25")
+		f.Add("", "", "", value, "stock:..100", "1", "25", "")
 	}
-	f.Add("p%_", "-price", "any", "nope:1", "status:out_of_stock", "99999999999999999999", "7")
-	f.Add("\x00\xff", "password", "nope", strings.Repeat("a", 500), "..", "-1", "1000000")
+	f.Add("p%_", "-price", "any", "nope:1", "status:out_of_stock", "99999999999999999999", "7", "")
+	f.Add("\x00\xff", "password", "nope", strings.Repeat("a", 500), "..", "-1", "1000000", "[")
+	for _, where := range []string{
+		`{"all":[["stock","between","..100"]]}`, `{"any":[["stock","between","100.."],{"all":[["name","contains","p"]]}]}`,
+		`{"any":[["category","none_of","999999"]]}`, `{"all":[["password","is","x"]]}`, `{"all":[]}`,
+	} {
+		f.Add("", "", "", "", "", "1", "25", where)
+	}
 
-	f.Fuzz(func(t *testing.T, search, sort, chosen, one, two, page, perPage string) {
+	f.Fuzz(func(t *testing.T, search, sort, chosen, one, two, page, perPage, where string) {
 		now.TB = t
 		query := url.Values{
 			"search": {search}, "sort": {sort}, "tab": {chosen}, "filter": {one, two}, "page": {page}, "per_page": {perPage},
+			"where": {where},
 		}
 
 		for _, slug := range []string{"products", "indexed"} {

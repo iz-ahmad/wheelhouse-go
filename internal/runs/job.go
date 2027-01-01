@@ -152,7 +152,7 @@ func (w *work) changed(as context.Context, why string) error {
 	if w.run.Handled > 0 {
 		why = lang.Get(as, "The list changed while this was running, so it stopped. What was done stays done.")
 	} else {
-		laravel.Report(as, fmt.Errorf("wheelhouse: run %d of %s stopped: the job's query differs from the request's, so the policy's Scope or the tab reads a value a job doesn't have, or one that changes: see docs/exports.md", w.run.ID, w.run.Resource))
+		laravel.Report(as, fmt.Errorf("wheelhouse: run %d of %s stopped before its first record: the job can't read the list as the request did. The policy's Scope or the tab may read a value a job doesn't have, or one that changes: see docs/exports.md", w.run.ID, w.run.Resource))
 	}
 
 	return end(as, w.run.ID, saved.RunStopped, why)

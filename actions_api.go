@@ -219,11 +219,13 @@ func selection(r *web.Request) (screens.Selection, *web.Response) {
 		return screens.Selection{}, web.Invalid("search", lang.Get(r, "Search for :max characters or fewer.", "max", longestSearch))
 	case len(m.Filter) > screens.MostFilterValues:
 		return screens.Selection{}, web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
+	case tooLong(r, m.Where) != nil:
+		return screens.Selection{}, tooLong(r, m.Where)
 	case long(m.After):
 		return screens.Selection{}, web.Invalid("after", lang.Get(r, "Reload the page and try again."))
 	}
 	sel.Matching = &screens.Matching{
-		Request: screens.Request{Tab: m.Tab, Search: m.Search, Filters: m.Filter},
+		Request: screens.Request{Tab: m.Tab, Search: m.Search, Filters: m.Filter, Where: m.Where},
 		Count:   m.Count, Left: m.Left, After: m.After,
 	}
 

@@ -1104,3 +1104,51 @@ func TestClearingRunsIsScheduledOnlyWhenRunsAreQueued(t *testing.T) {
 		})
 	}
 }
+
+func TestARunKeepsToItsExpression(t *testing.T) {
+	t.Parallel()
+
+	sh := start(t)
+	sh.products(t, "chair", "chest", "desk")
+	run, queued := sh.queue(t, "products", "raise", screens.Request{Where: `{"all":[["name","starts","ch"]]}`}, 2)
+
+	sh.client.Attempt(job(t, queued)).AssertSucceeded()
+
+	if got := sh.row(t, run.ID); got.State != saved.RunDone || got.Done != 2 {
+		t.Errorf("got %+v", got)
+	}
+	if got := sh.stocks(t); got["chair"] != 2 || got["chest"] != 2 || got["desk"] != 1 {
+		t.Errorf("got %v", got)
+	}
+}
+
+// What the expression names may be gone by the time the job runs.
+func TestARunStopsWhenItsExpressionNoLongerReads(t *testing.T) {
+	t.Parallel()
+
+	sh := start(t)
+	ctx := sh.client.Context()
+	category := testapp.Category{TeamID: 1, Name: "Seats"}
+	if err := model.Create(ctx, &category); err != nil {
+		t.Fatal(err)
+	}
+	sh.productsLike(t, testapp.Product{Stock: 1, CategoryID: &category.ID}, "chair", "stool")
+	where := `{"all":[["category","any_of","` + strconv.FormatInt(category.ID, 10) + `"]]}`
+	run, queued := sh.queue(t, "products", "raise", screens.Request{Where: where}, 2)
+	if _, err := db.Table("products").Update(ctx, db.Values{"category_id": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("categories").WhereEq("id", category.ID).Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	sh.client.Attempt(job(t, queued)).AssertSucceeded()
+
+	got := sh.row(t, run.ID)
+	if got.State != saved.RunStopped || got.Problem != "This advanced filter can't be applied. Change it or clear it." || got.Handled != 0 {
+		t.Errorf("got %+v", got)
+	}
+	if got := sh.stocks(t)["chair"]; got != 1 {
+		t.Errorf("stock %d", got)
+	}
+}

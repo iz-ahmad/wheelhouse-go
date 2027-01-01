@@ -583,6 +583,10 @@ export interface components {
             choices: components["schemas"]["ApiChoice"][];
             name: string;
         };
+        ApiAppliedWhere: {
+            choices: components["schemas"]["ApiChoice"][];
+            field: string;
+        };
         ApiBulkFailure: {
             key: string;
             message: string;
@@ -642,6 +646,20 @@ export interface components {
             columns: {
                 [key: string]: boolean;
             };
+        };
+        ApiCondition: {
+            /** @description What a number range's amounts are in. */
+            currency?: string;
+            /** @enum {string} */
+            kind: "text" | "select" | "boolean" | "belongs_to" | "date_range" | "number_range" | "related";
+            label: string;
+            /** @description A date range takes times, not days. */
+            moment?: boolean;
+            name: string;
+            /** @description contains, lacks, starts, ends, is, is_not, any_of, none_of, between, outside, count, empty or filled. */
+            operators: string[];
+            /** @description A select's. */
+            options?: components["schemas"]["ApiChoice"][];
         };
         ApiConflict: {
             current: components["schemas"]["ApiRecordDetail"];
@@ -816,6 +834,8 @@ export interface components {
             left: number;
             search?: string;
             tab?: string;
+            /** @description The advanced filter as JSON. */
+            where?: string;
         };
         ApiMeta: {
             /** @description What the panel calls itself. */
@@ -912,6 +932,8 @@ export interface components {
             total: null | number;
             /** @description Whether there are more than total. */
             total_capped: boolean;
+            /** @description The records the advanced filter's pickers matched. */
+            where: components["schemas"]["ApiAppliedWhere"][];
         };
         ApiResource: {
             /** @description What may be done to a record; the record says which apply. */
@@ -932,6 +954,8 @@ export interface components {
             /** @description Whether a title may link to its record. */
             can_view: boolean;
             columns: components["schemas"]["ApiColumn"][];
+            /** @description The fields of the advanced filter that the user may use. None means the list has no advanced filter. */
+            conditions: components["schemas"]["ApiCondition"][];
             /** @description Whether a record has a page to read it on. */
             detail: boolean;
             /** @description Those the user may use. */
@@ -1909,6 +1933,8 @@ export interface operations {
                 filter?: string[];
                 /** @description A column, with - in front for descending. */
                 sort?: string;
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {
@@ -2007,7 +2033,7 @@ export interface operations {
             path: {
                 /** @description A resource's slug. */
                 resource: string;
-                /** @description A relationship filter's name. */
+                /** @description The name of a relationship filter, or of a relationship condition. */
                 filter: string;
             };
             cookie?: never;
@@ -2128,6 +2154,8 @@ export interface operations {
                 tab?: string;
                 /** @description Each name:value, repeated. A range is name:from..to. */
                 filter?: string[];
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {
@@ -2290,6 +2318,8 @@ export interface operations {
                 tab?: string;
                 /** @description Each name:value, repeated. A range is name:from..to. */
                 filter?: string[];
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {
@@ -2848,6 +2878,8 @@ export interface operations {
                 tab?: string;
                 /** @description Each name:value, repeated. A range is name:from..to. */
                 filter?: string[];
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {

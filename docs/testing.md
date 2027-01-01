@@ -55,7 +55,13 @@ Money is written with its currency, several currencies in the order shown, as in
 products.Tab("live").Filter("stock", "..5").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
 ```
 
-Listing fails the test if the panel doesn't have the tab, or leaves a value out.
+`Where` narrows it by an [advanced filter](resources.md#advanced-filter):
+
+```go
+products.Where(`{"any": [["stock", "between", "..5"], ["name", "starts", "Desk"]]}`).AssertSees(mine.ID)
+```
+
+Listing fails the test if the panel doesn't have the tab, leaves a filter value out, or refuses the advanced filter.
 
 - `AssertSees` reads every page of the list.
 - `AssertDoesNotSee` also checks that the record isn't found when it's read, saved or deleted. If a policy is wrong, it can change or delete that record, which a test database can take. On a tab or with filters it looks at the list alone.
@@ -83,7 +89,7 @@ products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(0)
 
 - `Act` runs an [action](actions.md) on a record and `Start` one that runs on no record. Both return the framework's response.
 - `AssertActions` wants exactly the actions the user may run on the record now.
-- `ActOn` runs one on records as selecting them does, and `ActOnAll` on every record of the list, as its `Tab` and `Filter` leave it. Both take `"delete"` too, and send every part of a long run. `ActOn` fails the test when given no records, so that "done on none" can't pass without asking the server.
+- `ActOn` runs one on records as selecting them does, and `ActOnAll` on every record of the list, as its `Tab`, `Filter` and `Where` leave it. Both take `"delete"` too, and send every part of a long run. `ActOn` fails the test when given no records, so that "done on none" can't pass without asking the server.
 - Over 10,000 records `ActOnAll` queues the run, as the panel does, and runs the worker's job in the test. It needs a queue that runs jobs later, such as `laraveltest.Queue("database")`, because a test's default is `sync`. A queued run lists its first 50 refusals, which is all `AssertRefused` sees.
 - The result has `AssertDone`, `AssertSkipped`, for records the action didn't apply to or didn't find, and `AssertRefused`, for one that refused.
 
@@ -105,7 +111,7 @@ products.AssertSees(mine.ID)
 
 ## Exports
 
-`Export` takes the list away as the file would hold it, on the tab and with the filters asked for, and fails the test if the panel refuses. `AssertRows` wants these rows below the headings, in this order:
+`Export` takes the list away as the file would hold it, on the tab and with the filters and advanced filter asked for, and fails the test if the panel refuses. `AssertRows` wants these rows below the headings, in this order:
 
 ```go
 products.Filter("status", "live").Export().

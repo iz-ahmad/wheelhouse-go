@@ -62,7 +62,7 @@ func (s *Screen) Totals(ctx context.Context, req Request) (totals map[string][]T
 		return totals, false, nil
 	}
 
-	query, _, _, err := s.matches(ctx, req)
+	query, _, _, _, err := s.matches(ctx, req)
 	if err != nil {
 		return nil, false, err
 	}

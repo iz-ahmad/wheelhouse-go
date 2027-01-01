@@ -251,7 +251,7 @@ func (s *Screen) confirmed(ctx context.Context, m Matching, trashed bool, most i
 	case m.Count < 1, !s.hasTab(m.Tab):
 		return records.Query{}, reload(ctx)
 	}
-	query, _, applied, err := s.matches(ctx, m.Request)
+	query, _, applied, _, err := s.matches(ctx, m.Request)
 	if err != nil {
 		return records.Query{}, err
 	}

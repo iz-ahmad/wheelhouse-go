@@ -77,7 +77,7 @@ func (s *Screen) Exported(ctx context.Context, e Export, most int) (keys []any, 
 		}
 		query.Matches = []records.Match{{Column: s.Model.Key.Name, In: chosen}}
 	} else {
-		if query, _, _, err = s.matches(ctx, e.Request); err != nil {
+		if query, _, _, _, err = s.matches(ctx, e.Request); err != nil {
 			return nil, false, err
 		}
 	}
@@ -95,26 +95,35 @@ func (s *Screen) Exported(ctx context.Context, e Export, most int) (keys []any, 
 	return keys[:min(len(keys), most)], len(keys) > most, nil
 }
 
-// Narrowing is what narrows the list for the user in ctx: the tab shown and
-// each filter value that applies, in a fixed order.
+// Narrowing is what narrows the list for the user in ctx: the tab shown, each
+// filter value that applies and the advanced filter, in a fixed order.
 func (s *Screen) Narrowing(ctx context.Context, req Request) ([]string, error) {
-	_, shown, applied, err := s.matches(ctx, req)
+	_, shown, applied, named, err := s.matches(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.narrowing(req.Tab, shown, applied), nil
+	return s.narrowing(req, shown, applied, named), nil
 }
 
-func (s *Screen) narrowing(name string, shown tab.Tab, applied []Applied) []string {
+func (s *Screen) narrowing(req Request, shown tab.Tab, applied []Applied, named []AppliedWhere) []string {
 	var out []string
 	for _, f := range applied {
 		for _, c := range f.Choices {
 			out = append(out, f.Name+":"+c.Value)
 		}
 	}
+	// The records a picker matched can differ for the same text.
+	if req.Where != "" {
+		out = append(out, "where:"+req.Where)
+		for _, w := range named {
+			for _, c := range w.Choices {
+				out = append(out, "where:"+w.Field+":"+c.Value)
+			}
+		}
+	}
 	slices.Sort(out)
-	if s.inTrash(name) {
+	if s.inTrash(req.Tab) {
 		return append(out, "trash")
 	}
 
@@ -124,7 +133,7 @@ func (s *Screen) narrowing(name string, shown tab.Tab, applied []Applied) []stri
 // Shape is a digest of what the policy's Scope and the tab make of the query
 // for the user in ctx. Where a job's differs, it would read other records.
 func (s *Screen) Shape(ctx context.Context, req Request) (string, error) {
-	query, _, _, err := s.matches(ctx, req)
+	query, _, _, _, err := s.matches(ctx, req)
 	if err != nil {
 		return "", err
 	}

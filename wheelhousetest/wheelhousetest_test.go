@@ -531,12 +531,19 @@ func TestAFilteredListAndATab(t *testing.T) {
 	// A copy is narrowed, never the resource it came from.
 	products.AssertSees(made[0], made[1])
 
+	stocked := products.Where(`{"all":[["stock","between","1.."]]}`)
+	stocked.AssertSees(some.ID).AssertDoesNotSee(none.ID)
+	products.AssertSees(none.ID)
+
 	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
 		p.Resource("products").Filter("nope", "1").Keys()
 	}, "left out the filter nope:1")
 	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
 		p.Resource("products").Filter("status", "live", "gone").AssertSees(some.ID)
 	}, "left out the filter status:gone")
+	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
+		p.Resource("products").Where(`{"all":[["nope","is","x"]]}`).Keys()
+	}, "can't be listed: status 422")
 	fails(t, a, a.admin, func(p *wheelhousetest.Panel) {
 		p.Resource("products").Tab("nope").Keys()
 	}, `has no tab "nope"`)
@@ -617,7 +624,8 @@ func TestRunningOnMany(t *testing.T) {
 
 	again := a.product(t, "d2", testapp.Draft)
 	a.product(t, "d3", testapp.Draft)
-	products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(2).AssertSkipped(0).AssertRefused(held)
+	products.Filter("status", "draft").Where(`{"all":[["name","starts","d"]]}`).ActOnAll("publish", nil).AssertDone(2).AssertSkipped(0)
+	products.Filter("status", "draft").ActOnAll("publish", nil).AssertDone(0).AssertRefused(held)
 	if a.read(t, again).Status != testapp.Live {
 		t.Error("it wasn't published")
 	}
@@ -763,6 +771,7 @@ func TestAssertingTotals(t *testing.T) {
 		AssertTotal("released_on", "min", "")
 	products.Tab("stocked").AssertTotal("price", "sum", "10.00 EUR")
 	products.Filter("status", "draft").AssertTotal("stock", "sum", "3")
+	products.Where(`{"all":[["stock","between","3.."]]}`).AssertTotal("stock", "sum", "3")
 
 	for says, check := range map[string]func(*wheelhousetest.Resource){
 		`the sum of stock on products is "5", not "6"`: func(r *wheelhousetest.Resource) { r.AssertTotal("stock", "sum", "6") },

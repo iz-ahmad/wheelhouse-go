@@ -61,7 +61,9 @@ type Resource struct {
 	Paging     string   `json:"paging" required:"true" enum:"numbered,cursor" description:"Cursor pages have no numbers, only a next and a previous one."`
 	Columns    []Column `json:"columns" required:"true" nullable:"false"`
 	Filters    []Filter `json:"filters" required:"true" nullable:"false" description:"Those the user may use."`
-	Tabs       []Tab    `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
+	// Conditions are the fields of the advanced filter.
+	Conditions []Condition `json:"conditions" required:"true" nullable:"false" description:"The fields of the advanced filter that the user may use. None means the list has no advanced filter."`
+	Tabs       []Tab       `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
 
 	Actions     []Action `json:"actions" required:"true" nullable:"false" description:"What may be done to a record; the record says which apply."`
 	PageActions []Action `json:"page_actions" required:"true" nullable:"false" description:"Those the user may run, on no record."`
@@ -84,6 +86,23 @@ type Filter struct {
 	Moment   bool     `json:"moment,omitempty" description:"A date range takes times, not days."`
 	Options  []Choice `json:"options,omitempty" description:"A select's."`
 	Currency string   `json:"currency,omitempty" description:"What a number range's amounts are in."`
+}
+
+// Condition is a field of the advanced filter.
+type Condition struct {
+	Name      string   `json:"name" required:"true"`
+	Label     string   `json:"label" required:"true"`
+	Kind      string   `json:"kind" required:"true" enum:"text,select,boolean,belongs_to,date_range,number_range,related"`
+	Operators []string `json:"operators" required:"true" nullable:"false" description:"contains, lacks, starts, ends, is, is_not, any_of, none_of, between, outside, count, empty or filled."`
+	Moment    bool     `json:"moment,omitempty" description:"A date range takes times, not days."`
+	Options   []Choice `json:"options,omitempty" description:"A select's."`
+	Currency  string   `json:"currency,omitempty" description:"What a number range's amounts are in."`
+}
+
+// AppliedWhere names the records a picker's condition matched.
+type AppliedWhere struct {
+	Field   string   `json:"field" required:"true"`
+	Choices []Choice `json:"choices" required:"true" nullable:"false"`
 }
 
 type Tab struct {
@@ -154,6 +173,7 @@ type Records struct {
 	Sort        string          `json:"sort" required:"true" description:"The order used, or empty for a search's best match first."`
 	Tab         string          `json:"tab" required:"true" description:"The tab used, or empty."`
 	Filters     []AppliedFilter `json:"filters" required:"true" nullable:"false" description:"What narrowed the list. What it didn't know is left out."`
+	Where       []AppliedWhere  `json:"where" required:"true" nullable:"false" description:"The records the advanced filter's pickers matched."`
 
 	SearchFallback bool `json:"search_fallback" required:"true" description:"The search engine didn't answer, so these are plain text matches."`
 }
@@ -318,7 +338,7 @@ type OptionsRequest struct {
 
 type FilterOptionsRequest struct {
 	Resource string `path:"resource" required:"true" description:"A resource's slug."`
-	Filter   string `path:"filter" required:"true" description:"A relationship filter's name."`
+	Filter   string `path:"filter" required:"true" description:"The name of a relationship filter, or of a relationship condition."`
 	Search   string `query:"search" maxLength:"100"`
 }
 
@@ -336,6 +356,7 @@ type RecordsRequest struct {
 	Tab      string `query:"tab" description:"A tab's name."`
 	// Each is a filter's name, a colon and a value.
 	Filter []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
+	Where  string   `query:"where" maxLength:"2000" description:"The advanced filter as JSON. One that can't be applied whole is refused."`
 }
 
 type TotalsRequest struct {
@@ -343,6 +364,7 @@ type TotalsRequest struct {
 	Search   string   `query:"search" maxLength:"100"`
 	Tab      string   `query:"tab" description:"A tab's name."`
 	Filter   []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
+	Where    string   `query:"where" maxLength:"2000" description:"The advanced filter as JSON. One that can't be applied whole is refused."`
 }
 
 type ExportRequest struct {
@@ -351,6 +373,7 @@ type ExportRequest struct {
 	Tab      string   `query:"tab" description:"A tab's name."`
 	Filter   []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
 	Sort     string   `query:"sort" description:"A column, with - in front for descending."`
+	Where    string   `query:"where" maxLength:"2000" description:"The advanced filter as JSON. One that can't be applied whole is refused."`
 }
 
 // ExportInput is what to write of the list the query names.
@@ -439,6 +462,7 @@ type Matching struct {
 	Tab    string   `json:"tab,omitempty"`
 	Search string   `json:"search,omitempty" maxLength:"100"`
 	Filter []string `json:"filter,omitempty" maxItems:"100"`
+	Where  string   `json:"where,omitempty" maxLength:"2000" description:"The advanced filter as JSON."`
 	Count  int      `json:"count" required:"true" maximum:"100000" description:"How many there were when the person confirmed. Only a queued run takes more than 10,000."`
 	Left   int      `json:"left" required:"true" description:"How many of them are still to do."`
 	After  string   `json:"after,omitempty" maxLength:"255" description:"The next of the last answer."`
