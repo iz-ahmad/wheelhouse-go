@@ -24,7 +24,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - A command palette, opened with `Ctrl+K`, `⌘K` or the top bar's Search button, which finds pages and the records of every resource the user may open. `Meta.NoGlobalSearch` leaves a resource out. See `docs/search.md`.
 - `Search` on `wheelhousetest`, which checks what a user finds in the palette.
 - Saved views: a list's tab, filters, search, order and page size, kept under a name for one person. A Columns button shows and hides columns, and `HiddenByDefault` starts one hidden. See `docs/resources.md`.
-- Filters and tabs for lists: filters derived from a table's columns or written with `filter`, tabs with `Tabs`, a count for each tab and a search for relationship filters. The panel shows a Filters button, chips for what is applied and the tabs, and keeps them in the list's address. See `docs/resources.md`.
+- Filters and tabs for lists: filters derived from a table's columns (none for a column with `Display`) or written with `filter`, tabs with `Tabs`, a count for each tab and a search for relationship filters. The panel shows a Filters button, chips for what is applied and the tabs, and keeps them in the list's address. See `docs/resources.md`.
 - `Tab` and `Filter` on `wheelhousetest`'s resources. The kit also fails a test that sends a value the form would ignore, or names a resource the panel doesn't have.
 - An installable package: `wheelhouse.New[U]()`.
 - An installer, `go run github.com/iz-ahmad/wheelhouse-go/cmd/install`, which adds the panel to an application with an `is_admin` column, a `panel/panel.go` and a skill file for coding agents. See `docs/installation.md`.
