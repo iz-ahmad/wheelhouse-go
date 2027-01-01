@@ -78,7 +78,7 @@ test('a note can’t be saved about nothing', async ({ page, ownServer, problems
 
 test('a note made from a customer’s page is about that customer', async ({ page, ownServer }) => {
   await open(page, ownServer, '/admin/customers/1/edit')
-  await expect(notes(page)).toContainText('Asks for gift wrapping on every order.')
+  await expect(notes(page)).toContainText('Wants gift wrap')
 
   await button(page, 'New note').click()
   const made = page.getByRole('alertdialog', { name: 'New note' })

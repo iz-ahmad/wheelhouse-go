@@ -170,9 +170,10 @@ func notes(ctx context.Context) error {
 		title, about string
 		id           int
 	}{
-		{"Season it before the first use.", "product", 1},
-		{"Asks for gift wrapping on every order.", "customer", 1},
-		{"The blade steel changed with the last delivery.", "product", 2},
+		{"Season before first use", "product", 1},
+		{"Wants gift wrap", "customer", 1},
+		{"New blade steel", "product", 2},
+		{"Pays by invoice", "customer", 1},
 	} {
 		rows = append(rows, stamp(ctx, db.Values{
 			"id": i + 1, "title": note.title, "subject_type": note.about, "subject_id": note.id,

@@ -22,6 +22,7 @@ func (Customers) Table() []column.Column {
 		column.Text("email").Searchable(),
 		column.Badge("region").Labels(map[any]string{"eu": "Europe", "us": "United States", "apac": "Asia Pacific"}),
 		column.Number("orders").Sortable(),
+		column.Text("notes.title").Label("Notes").HiddenByDefault(),
 		column.Date("joined_on").Label("Joined").Sortable(),
 		column.DateTime("created_at").Label("Added").Sortable().HiddenByDefault(),
 	}
