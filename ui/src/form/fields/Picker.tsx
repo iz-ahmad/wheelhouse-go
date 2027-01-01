@@ -123,6 +123,9 @@ export default function Picker(props: Props) {
     </Combobox.Trigger>
   )
   const shared = {
+    // No form's: a value is sent from the form's state, and WebKit crashes on
+    // Enter in a form that holds a multiple picker's hidden input.
+    form: 'no-form',
     open: arrived && open,
     onOpenChange: openTo,
     items: found,
