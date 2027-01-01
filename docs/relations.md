@@ -44,7 +44,7 @@ A derived form has a picker for each many-to-many relationship whose join row ho
 field.BelongsToMany("tags")
 ```
 
-Saving attaches what was added and detaches what was removed. A record the user may not see is never named, and stays linked. A picker holds up to 100 records the user can see; with more it is read only, so give the relationship a table with `relation.Of("tags")`.
+Saving attaches what was added and detaches what was removed. A record the user may not see is never named, and stays linked. A picker holds up to 100 records the user can see; with more it is read only, so give the relationship a table with `relation.Of("tags")` in `Relations`. The method replaces the derived tables, so name the others you want to keep.
 
 ### Join rows with columns of their own
 
@@ -56,6 +56,8 @@ relation.Of("products").Pivot(
 	field.Text("note").Max(200),
 )
 ```
+
+A join column that has no default and can't be null has to be among the inputs, or the panel doesn't start; a `ReadOnly` table needs none. Attaching a record that is linked already leaves its join row as it is, and saving the dialog writes only the values you changed.
 
 Attaching, detaching, changing a join row and making a record that gets linked change the parent's links, so they need the parent's `Update`. Only records the related resource shows the user, outside the trash, can be attached.
 
