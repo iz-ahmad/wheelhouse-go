@@ -127,6 +127,10 @@ jobs:
           WHEELHOUSE_TEST_DIALECT=postgres \
           WHEELHOUSE_TEST_DATABASE_URL="postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable" \
             go test -count=1 -v -run TestAPageOfAMillionRowsIsFast ./internal/records
+          WHEELHOUSE_TEST_DIALECT=sqlite go test -count=1 -v -run TestARunOver100000Records ./internal/runs
+          WHEELHOUSE_TEST_DIALECT=postgres \
+          WHEELHOUSE_TEST_DATABASE_URL="postgres://postgres:secret@127.0.0.1:5432/wheelhouse?sslmode=disable" \
+            go test -count=1 -v -run TestARunOver100000Records ./internal/runs
 
   fuzz:
     name: fuzz the list's parameters

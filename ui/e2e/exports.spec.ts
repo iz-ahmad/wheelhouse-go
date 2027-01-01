@@ -31,7 +31,7 @@ const test = base.extend<{ queued: { url: string; work: () => void } }>({
 })
 
 const main = (page: Page) => page.getByRole('main')
-const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Exports' })
+const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Background tasks' })
 const said = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
 
 async function open(page: Page, server: string, path: string) {
@@ -93,7 +93,7 @@ async function holding(page: Page, ...held: Export[]) {
 test('a large list is prepared, and downloads', async ({ page, queued }) => {
   const total = await queueProducts(page, queued.url)
   await shot(page, 'exports', 'queued')
-  await said(page, 'Preparing').getByRole('link', { name: 'Exports' }).click()
+  await said(page, 'Preparing').getByRole('link', { name: 'Background tasks' }).click()
   await expect(heading(page)).toBeFocused()
   await expect(main(page)).toContainText('Waiting to start')
   await shot(page, 'exports', 'waiting')
@@ -114,7 +114,7 @@ test('a large list is prepared, and downloads', async ({ page, queued }) => {
   expect(got.lines).toHaveLength(total + 1)
 
   await page.getByRole('button', { name: /^Remove Products/ }).click()
-  await expect(main(page)).toContainText('No exports yet')
+  await expect(main(page)).toContainText('Nothing here yet')
   await expect(heading(page)).toBeFocused()
 })
 
@@ -142,7 +142,7 @@ test('it says when it is ready on another page', async ({ page, queued, isMobile
 
 test('one that doesn’t start says so', async ({ page, queued }) => {
   await holding(page, an({ slow: true }))
-  await open(page, queued.url, '/exports')
+  await open(page, queued.url, '/tasks')
   await expect(main(page)).toContainText('It hasn’t started yet. If this stays, tell whoever runs this site that the queue may not be running.')
   await expectAccessible(page)
   await shot(page, 'exports', 'slow')
@@ -150,7 +150,7 @@ test('one that doesn’t start says so', async ({ page, queued }) => {
 
 test('one that runs shows how far it is, and can be stopped', async ({ page, queued }) => {
   await holding(page, an({ state: 'running', done: 12_000, total: 48_210 }))
-  await open(page, queued.url, '/exports')
+  await open(page, queued.url, '/tasks')
   await expect(page.getByRole('progressbar', { name: /^Progress of Products/ })).toHaveAttribute('value', '12000')
   await expect(main(page)).toContainText('12,000 of 48,210')
   await expectAccessible(page)
@@ -158,12 +158,12 @@ test('one that runs shows how far it is, and can be stopped', async ({ page, que
 
   await page.getByRole('button', { name: /^Stop Products/ }).click()
 
-  await expect(main(page)).toContainText('No exports yet')
+  await expect(main(page)).toContainText('Nothing here yet')
 })
 
 test('two formats of one list are told apart by name', async ({ page, queued }) => {
   await holding(page, an({ id: 2, state: 'ready', format: 'xlsx', size: 10 }), an({ state: 'ready', size: 10 }))
-  await open(page, queued.url, '/exports')
+  await open(page, queued.url, '/tasks')
 
   for (const format of ['CSV', 'Excel']) {
     await expect(page.getByRole('link', { name: new RegExp(`^Download Products, ${format}`) })).toHaveCount(1)
@@ -178,7 +178,7 @@ test('a failed one says why and can be removed', async ({ page, queued }) => {
     an({ id: 2, state: 'failed', problem }),
     an({ state: 'ready', size: 4_200_000, label: 'A resource with quite a long name that has to wrap' }),
   )
-  await open(page, queued.url, '/exports')
+  await open(page, queued.url, '/tasks')
   await expect(main(page)).toContainText(problem)
   await expect(main(page)).toContainText('4.2 MB')
   await expectAccessible(page)
@@ -199,7 +199,7 @@ test('the page is in the user menu, and says when there is nothing', async ({ pa
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menu')).toBeVisible()
   // The menu may open before it has focus, when its script arrives late.
-  const item = page.getByRole('menuitem', { name: 'Exports' })
+  const item = page.getByRole('menuitem', { name: 'Background tasks' })
   await expect(async () => {
     await page.keyboard.press('Home')
     await expect(item).toBeFocused({ timeout: 500 })
@@ -209,7 +209,7 @@ test('the page is in the user menu, and says when there is nothing', async ({ pa
 
   await expect(heading(page)).toBeFocused()
   await expect(page.getByRole('menu')).toBeHidden()
-  await expect(main(page)).toContainText('No exports yet')
+  await expect(main(page)).toContainText('Nothing here yet')
   await expectAccessible(page)
   await shot(page, 'exports', 'empty')
 
@@ -217,4 +217,11 @@ test('the page is in the user menu, and says when there is nothing', async ({ pa
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('Server Error')
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+})
+
+test('the old address leads to the page', async ({ page, queued }) => {
+  await open(page, queued.url, '/exports')
+
+  await expect(page).toHaveURL(/\/admin\/tasks$/)
+  await expect(heading(page)).toBeVisible()
 })

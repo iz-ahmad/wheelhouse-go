@@ -8,6 +8,8 @@ export interface MenuEntry {
   danger?: boolean
   /** None shows the entry as something that can't be chosen. from is the menu's button. */
   pick?: (from: HTMLElement | null) => void
+  /** Why it can't be chosen. */
+  reason?: string
 }
 
 export interface ActionMenuProps {
@@ -65,7 +67,10 @@ export default function ActionMenu({ entries, note, from, trigger, face, trigger
                 onClick={() => entry.pick?.(from())}
               >
                 {entry.icon}
-                <span className="wrap-anywhere">{entry.label}</span>
+                <span className="wrap-anywhere">
+                  {entry.label}
+                  {entry.reason !== undefined && <span className="block py-0.5 text-xs">{entry.reason}</span>}
+                </span>
               </Menu.Item>
             ))}
             {note !== undefined && (

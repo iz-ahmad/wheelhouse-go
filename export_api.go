@@ -107,7 +107,7 @@ func (p *Panel[U]) queue(r *web.Request, s *screens.Screen, e screens.Export) *w
 	kept, err := p.runner.Start(r, userID[U](r), s, e)
 	switch {
 	case errors.Is(err, saved.ErrTooMany):
-		return web.Invalid("export", lang.Get(r, "You have too many exports. Wait for one to finish, or delete one on the Exports page."))
+		return web.Invalid("export", lang.Get(r, "You have too many exports. Wait for one to finish, or delete one on the Background tasks page."))
 	case err != nil:
 		return web.Fail(err)
 	}

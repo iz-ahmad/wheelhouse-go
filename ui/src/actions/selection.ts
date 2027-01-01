@@ -7,6 +7,8 @@ export interface Row {
 export type Selection = { all: false; keys: ReadonlyMap<string, string> } | { all: true; count: number }
 
 export const mostSelected = 1000
+/** The most that runs while the page waits. More than this is queued. */
+export const mostInPage = 10_000
 
 export const none: Selection = { all: false, keys: new Map() }
 

@@ -6,9 +6,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 
 ### Added
 
-- Actions and deletes over up to 100,000 records, in your queue worker, when there are more than 10,000 and the queue runs jobs later: `Config.Actions.Queue`, on by default, and `NoQueue` on an action turns it off. It needs a migration of the panel's (`laravel migrate`). `tasks` is now a reserved resource name. See `docs/actions.md`.
+- Actions and deletes over up to 100,000 records, in your queue worker, when there are more than 10,000 and the queue runs jobs later: `Config.Actions.Queue`, on by default, and `NoQueue` on an action turns it off. A Background tasks page shows each run with its progress and refusals, and stops or removes it; `wheelhousetest`'s `ActOnAll` queues the same way. It needs a migration of the panel's (`laravel migrate`). `tasks` is now a reserved resource name. See `docs/actions.md`.
 - Lists, and records picked from them, as Excel or CSV files, for those a policy's new `Export` ability allows, up to `Config.Exports.Direct` records (10,000). `wheelhousetest` has `Export` and `AssertRows`. See `docs/exports.md`.
-- Queued exports, with `Config.Exports.Queue`: a list over the limit is written by your queue worker, up to 1,000,000 records, and downloaded from an Exports page for a day. It needs a migration of the panel's (`laravel migrate`). See `docs/exports.md`.
+- Queued exports, with `Config.Exports.Queue`: a list over the limit is written by your queue worker, up to 1,000,000 records, and downloaded from the Background tasks page for a day. It needs a migration of the panel's (`laravel migrate`). See `docs/exports.md`.
 - Keyboard shortcuts: `?` lists them, `/` goes to the list's search, `n` creates, `e` edits, and `Ctrl+S` or `⌘S` saves the form. Each person can turn the single keys off. See `docs/resources.md`.
 - Limits for each person: 10 exports a minute and 100 a day, 240 searches and 300 changes a minute. A run over many records waits out the limit and goes on.
 - `wheelhouse:doctor` warns when a table of over 10,000 rows has no index for a sort, a filter or the trash its list uses, and with `APP_DEBUG` the log says so as lists are sorted and filtered. See `docs/large-tables.md`.

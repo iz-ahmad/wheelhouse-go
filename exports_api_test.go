@@ -84,7 +84,7 @@ func TestAPersonCanHaveThreeExportsWaiting(t *testing.T) {
 	}
 
 	client.PostJSON(exportPath, asCSV).AssertStatus(http.StatusUnprocessableEntity).
-		AssertJSONPath("message", "You have too many exports. Wait for one to finish, or delete one on the Exports page.")
+		AssertJSONPath("message", "You have too many exports. Wait for one to finish, or delete one on the Background tasks page.")
 	if jobs := queued.Pushed[exports.Run](); len(jobs) != 3 {
 		t.Errorf("%d queued", len(jobs))
 	}
@@ -244,7 +244,7 @@ func TestWithoutAQueueThereAreNoExportsToList(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	if !get[api.Meta](t, client, "/meta").Tasks {
-		t.Error("the menu offers no Exports page")
+		t.Error("the menu offers no Background tasks page")
 	}
 }
 

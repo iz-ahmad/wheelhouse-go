@@ -59,7 +59,7 @@ type Exports struct {
 	// up to 100,000. Zero means 10,000.
 	Direct int
 	// Queue writes lists over Direct on the queue, to be downloaded from the
-	// panel's Exports page. It needs a queue worker.
+	// panel's Background tasks page. It needs a queue worker.
 	Queue bool
 	// Disk keeps the queued files until they are downloaded. Empty is the
 	// default disk, and it can't be a public one.

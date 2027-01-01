@@ -62,7 +62,7 @@ With a search service, an export is refused while the service is down, rather th
 
 ## Large lists
 
-With a queue worker, a list over the limit is written in the background instead, and downloaded from the panel's **Exports** page:
+With a queue worker, a list over the limit is written in the background instead, and downloaded from the panel's **Background tasks** page:
 
 ```go
 wheelhouse.New(func(cfg *wheelhouse.Config[models.User]) {

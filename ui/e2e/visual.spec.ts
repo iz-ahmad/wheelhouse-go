@@ -122,7 +122,7 @@ const exportsHeld = [
 
 test.describe(() => {
   test.beforeEach(async ({ page }) => page.route('**/api/v1/exports', (route) => route.fulfill({ json: { exports: exportsHeld } })))
-  looks('exports', '/exports', async (page) => expect(page.getByRole('link', { name: /^Download/ })).toBeVisible())
+  looks('exports', '/tasks', async (page) => expect(page.getByRole('link', { name: /^Download/ })).toBeVisible())
 })
 
 function looks(name: string, path: string, ready: (page: Page) => Promise<void>) {
