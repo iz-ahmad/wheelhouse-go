@@ -159,7 +159,7 @@ func TestTheProductFormHasItsParts(t *testing.T) {
 	}
 	want := []string{
 		"name:text", "category:belongs_to", "price:money", "weight:decimal", "description:textarea",
-		"stock:number", "restocked_at:datetime", "status:select", "available_on:date",
+		"stock:number", "restocked_at:datetime", "status:select", "available_on:date", "tags:belongs_to_many",
 	}
 	if !slices.Equal(fields, want) {
 		t.Errorf("got fields %v", fields)
