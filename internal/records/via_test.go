@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
@@ -215,7 +215,9 @@ func TestARelationStaysInsideTheScope(t *testing.T) {
 		t.Errorf("listed %v, want only %d", got, shown.ID)
 	}
 	// An alternative in the scope can't reach past the relationship.
-	widening := func(q any) any { return q.(*model.Builder[testapp.Tag]).Where("name", "=", "shown").OrWhere("name", "=", "other") }
+	widening := func(q any) any {
+		return q.(*model.Builder[testapp.Tag]).Where("name", "=", "shown").OrWhere("name", "=", "other")
+	}
 	if got := reached(t, ctx, records.Of[testapp.Tag](), widening, via(t, &post, "tags")); !slices.Equal(got, []int64{shown.ID}) {
 		t.Errorf("listed %v, want only %d", got, shown.ID)
 	}
@@ -228,11 +230,11 @@ func TestARelationLeavesOutTheTrash(t *testing.T) {
 	project := testapp.Project{Name: "project"}
 	made(t, ctx, &project)
 	live := testapp.Environment{ProjectID: project.ID, Name: "live"}
-	gone := testapp.Environment{ProjectID: project.ID, Name: "gone", DeletedAt: new(time.Now())}
+	gone := testapp.Environment{ProjectID: project.ID, Name: "gone", DeletedAt: new(date.Now(ctx))}
 	made(t, ctx, &live, &gone)
 	kept := testapp.Deployment{EnvironmentID: live.ID, Name: "kept"}
 	made(t, ctx, &kept,
-		&testapp.Deployment{EnvironmentID: live.ID, Name: "trashed", DeletedAt: new(time.Now())},
+		&testapp.Deployment{EnvironmentID: live.ID, Name: "trashed", DeletedAt: new(date.Now(ctx))},
 		&testapp.Deployment{EnvironmentID: gone.ID, Name: "in a trashed environment"})
 
 	source := records.Of[testapp.Deployment]().Kept("deleted_at")
