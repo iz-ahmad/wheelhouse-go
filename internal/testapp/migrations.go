@@ -270,5 +270,17 @@ func migrations() []db.Migration {
 				}),
 			)
 		},
+	}, {
+		Name: "2027_01_01_000000_create_member_grants_table",
+		Run: func(ctx context.Context) error {
+			// No unique index, so a role can be granted twice.
+			return schema.Create(ctx, "member_grants", func(t *schema.Blueprint) {
+				t.BigInteger("member_id")
+				t.BigInteger("role_id")
+				t.String("level").Default("member")
+				t.Timestamp("created_at").Nullable()
+				t.Timestamp("updated_at").Nullable()
+			})
+		},
 	}}
 }
