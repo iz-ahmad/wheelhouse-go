@@ -8,10 +8,14 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -278,6 +282,57 @@ func TestAHasOneHoldsOne(t *testing.T) {
 	r.client.PostJSON(path, map[string]any{"bio": "two"}).AssertStatus(http.StatusUnprocessableEntity)
 	if n, err := model.Query[testapp.Profile]().Count(r.client.Context()); err != nil || n != 1 {
 		t.Errorf("%d profiles: %v", n, err)
+	}
+}
+
+type nosyUsers struct{ resource.Base[testapp.User] }
+
+// A policy that reads the database, as one that looks up the user's team does.
+func (nosyUsers) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.User]{
+		ViewAny: func() auth.Ability[testapp.User] {
+			return func(ctx context.Context, _ *testapp.User) error {
+				_, err := model.Query[testapp.Project]().Count(ctx)
+
+				return err
+			}
+		},
+		View:       func(*testapp.User) auth.Ability[testapp.User] { return everyone() },
+		AllRecords: true,
+	}
+}
+
+// MySQL fixes what a transaction sees at its first read without a lock, so a
+// count after such a read would miss a record another request has just made.
+func TestTheParentIsLockedBeforeAnythingElseIsRead(t *testing.T) {
+	t.Parallel()
+	if strings.HasPrefix(testapp.DatabaseURL(), "sqlite") {
+		t.Skip("SQLite has one writer at a time and no row locks")
+	}
+
+	var mu sync.Mutex
+	var queries []string
+	client := panelOf(t, []resource.Resource{nosyUsers{}, resource.Of[testapp.Profile]()},
+		laraveltest.OptionFunc(func(_ testing.TB, o *laravel.Options) {
+			o.QueryListener = func(_ context.Context, q db.ExecutedQuery) {
+				mu.Lock()
+				defer mu.Unlock()
+				queries = append(queries, strings.ToLower(q.SQL))
+			}
+		}))
+	me := signedInKey(t, client)
+	queries = nil
+
+	client.PostJSON("/admin/api/v1/resources/profiles/records?via="+url.QueryEscape("users/profile/"+me), map[string]any{"bio": "one"}).AssertStatus(http.StatusCreated)
+	locked := slices.IndexFunc(queries, func(q string) bool { return strings.Contains(q, "for update") })
+	asked := 0
+	for i, q := range queries {
+		if strings.Contains(q, "projects") {
+			asked = i
+		}
+	}
+	if locked < 0 || locked > asked {
+		t.Errorf("the parent was locked at %d, after the policy read at %d:\n%s", locked, asked, strings.Join(queries, "\n"))
 	}
 }
 
