@@ -232,7 +232,7 @@ func migrations() []db.Migration {
 					t.BigInteger("attachable_id")
 					t.String("name")
 				}),
-				schema.Create(ctx, "remarks", func(t *schema.Blueprint) {
+				schema.Create(ctx, "reminders", func(t *schema.Blueprint) {
 					t.ID()
 					t.String("body")
 					t.String("subject_type").Nullable()

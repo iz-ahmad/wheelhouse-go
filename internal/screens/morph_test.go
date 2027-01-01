@@ -336,14 +336,14 @@ func TestADetailPageNamesAMorphTarget(t *testing.T) {
 func TestAnOptionalMorphFieldCanBeLeftOrCleared(t *testing.T) {
 	t.Parallel()
 
-	w := serveWrites(t, []resource.Resource{resource.Of[testapp.Remark](), resource.Of[testapp.Video]()})
+	w := serveWrites(t, []resource.Resource{resource.Of[testapp.Reminder](), resource.Of[testapp.Video]()})
 	a := app{ctx: w.client.Context()}
 	clip := &testapp.Video{Title: "clip"}
 	create(t, a, clip)
 	picked := "videos:" + strconv.FormatInt(clip.ID, 10)
 	about := func(key string) (string, int64) {
 		t.Helper()
-		made := found[testapp.Remark](t, w, key)
+		made := found[testapp.Reminder](t, w, key)
 		if made.SubjectType == nil || made.SubjectID == nil {
 			if made.SubjectType != nil || made.SubjectID != nil {
 				t.Errorf("half set: %+v", made)

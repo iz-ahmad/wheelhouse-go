@@ -339,8 +339,8 @@ type Attachment struct {
 	Attachable     Attachable `model:"morph_to"`
 }
 
-// Remark may be about something, or about nothing.
-type Remark struct {
+// Reminder may be about something, or about nothing.
+type Reminder struct {
 	model.Model
 	ID          int64
 	Body        string
