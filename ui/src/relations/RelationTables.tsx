@@ -1,11 +1,25 @@
+import { useState } from 'react'
 import { useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
 import { useResource } from '../api/queries'
+import type { components } from '../api/schema'
 import { Tabs } from '../list/Tabs'
 import { m } from '../messages'
+import { useOnDemand } from '../shell/onDemand'
 import { useQueryOfAPart } from '../shell/unsaved'
 import { RelationTable } from './RelationTable'
 import { pickTable, tableSearch, tableState } from './tableState'
+
+const loadDialog = () => import('./RecordDialog')
+
+interface Dialog {
+  /** Tells one opening from the next. */
+  id: number
+  table: components['schemas']['ApiTable']
+  recordKey: string | undefined
+  open: boolean
+  returnTo: () => HTMLElement | null
+}
 
 interface Props {
   slug: string
@@ -20,6 +34,9 @@ export default function RelationTables({ slug, recordKey, locale }: Props) {
   const state = tableState(useSearch())
   const table = pickTable(tables, state.table)
   useQueryOfAPart()
+  // Held here, so that Back to another table doesn't take what was typed.
+  const [dialog, setDialog] = useState<Dialog>()
+  const [RecordDialog, , askDialog] = useOnDemand(loadDialog)
 
   if (!table) return null
 
@@ -44,7 +61,26 @@ export default function RelationTables({ slug, recordKey, locale }: Props) {
         state={state}
         tabbed={tables.length > 1}
         locale={locale}
+        onDialog={(key, returnTo) => {
+          setDialog((now) => ({ id: (now?.id ?? 0) + 1, table, recordKey: key, open: true, returnTo }))
+          void askDialog().then((arrived) => arrived || setDialog(undefined))
+        }}
       />
+      {dialog && RecordDialog && (
+        <RecordDialog
+          key={dialog.id}
+          slug={dialog.table.slug}
+          singular={dialog.table.singular}
+          recordKey={dialog.recordKey}
+          via={`${slug}/${dialog.table.name}/${recordKey}`}
+          fixed={dialog.table.fixed}
+          locale={locale}
+          open={dialog.open}
+          returnTo={dialog.returnTo}
+          onClose={() => setDialog((now) => now && { ...now, open: false })}
+          onClosed={() => setDialog(undefined)}
+        />
+      )}
     </div>
   )
 }

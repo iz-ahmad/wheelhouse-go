@@ -1,10 +1,11 @@
+import { PlusIcon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'wouter'
 import { RowActions } from '../actions/RowActions'
 import { useAction } from '../actions/useAction'
 import { useRowDelete } from '../actions/useRowDelete'
 import { ApiError } from '../api/client'
-import { useRecords, useResource } from '../api/queries'
+import { useFormSchema, useRecords, useResource } from '../api/queries'
 import type { components } from '../api/schema'
 import { inSentence } from '../form/words'
 import { shownColumn } from '../list/columns'
@@ -29,12 +30,17 @@ interface Props {
   /** Whether a tab already names the table on screen. */
   tabbed: boolean
   locale: string
+  /** Opens the dialog of a new record, or of the one called key. */
+  onDialog: (key: string | undefined, returnTo: () => HTMLElement | null) => void
 }
 
-export function RelationTable({ table, via, state, tabbed, locale }: Props) {
+export function RelationTable({ table, via, state, tabbed, locale, onDialog }: Props) {
   const { slug } = table
   const [path, navigate] = useLocation()
   const resource = useResource(slug)
+  // A resource without a form has nothing to edit.
+  const form = useFormSchema(slug)
+  const editable = (form.data?.fields.length ?? 0) > 0
   const records = useRecords(
     slug,
     { ...firstPage, perPage, page: state.page, sort: state.sort, search: state.q, cursor: state.cursor },
@@ -92,7 +98,7 @@ export function RelationTable({ table, via, state, tabbed, locale }: Props) {
   const address = (key: string) => `/${slug}/${encodeURIComponent(key)}`
   const opens = resource.data?.can_view === true
   const menu =
-    resource.data && opens && (resource.data.actions.length > 0 || resource.data.can_delete)
+    resource.data && opens && (editable || resource.data.actions.length > 0 || resource.data.can_delete)
       ? (key: string, name: string) => {
           // The row may have left by the time there is focus to give back.
           const back = (from: HTMLElement | null) => () => (from?.isConnected ? from : (list.current ?? heading.current))
@@ -105,19 +111,38 @@ export function RelationTable({ table, via, state, tabbed, locale }: Props) {
               actions={resource.data.actions}
               onPick={(action, of, from) => actions.start(action, { kind: 'record', key, title: of }, back(from))}
               onDelete={(of, from, restorable) => remove.ask(key, of, back(from), restorable)}
+              onEdit={editable ? (from) => onDialog(key, back(from)) : undefined}
               onLost={toTable}
             />
           )
         }
       : undefined
 
+  // One that holds a single record offers another only once it has none.
+  const creates = table.creates && (!table.one || (page?.data.length === 0 && state.q === ''))
+  const bare = tabbed && !resource.data?.searchable && !creates
+
   return (
     <div>
-      <div className={`flex flex-wrap items-center gap-2 ${tabbed && !resource.data?.searchable ? 'sr-only' : 'border-b border-line p-3'}`}>
+      <div className={bare ? 'sr-only' : 'flex flex-wrap items-center gap-2 border-b border-line p-3'}>
         <h2 ref={heading} tabIndex={-1} className={tabbed ? 'sr-only' : 'grow ps-1 text-base font-semibold'}>
           {table.label}
         </h2>
         {resource.data?.searchable && <SearchBox ref={search} shortcut={undefined} value={state.q} onSearch={(q) => go({ q, page: 1 }, true)} />}
+        {creates && (
+          <Button
+            variant="primary"
+            className="ms-auto"
+            onClick={(event) => {
+              const from = event.currentTarget
+              // A single record takes the button away with it.
+              onDialog(undefined, () => (from.isConnected && !table.one ? from : heading.current))
+            }}
+          >
+            <PlusIcon aria-hidden="true" className="size-4" />
+            {m('newOne', { name: noun.one })}
+          </Button>
+        )}
       </div>
       {kept && (
         <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line bg-sunken px-4 py-2">
