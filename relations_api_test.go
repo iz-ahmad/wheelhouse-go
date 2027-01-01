@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/laraveltest"
@@ -408,6 +409,61 @@ func TestAParentKeyIsWrittenAsTheChildColumnHoldsIt(t *testing.T) {
 		t.Fatalf("owner_id is %q, want %q: %v", memo.OwnerID, want, err)
 	}
 	if listed := get[api.Records](t, client, path); !slices.Equal(cellNames(listed), []string{"first"}) {
+		t.Errorf("listed %v", cellNames(listed))
+	}
+}
+
+type namedDeployment struct {
+	model.Model
+	ID            int64
+	EnvironmentID int64
+	Name          string
+	DeletedAt     *time.Time
+}
+
+func (namedDeployment) TableName() string { return "deployments" }
+
+// Live reads the table the relationship goes through, as the framework allows.
+func (namedDeployment) Live(q *model.Builder[namedDeployment]) *model.Builder[namedDeployment] {
+	return q.Where("environments.name", "=", "live")
+}
+
+type deployingEnvironment struct {
+	model.Model
+	ID          int64
+	ProjectID   int64
+	Name        string
+	DeletedAt   *time.Time
+	Deployments []namedDeployment `model:"has_many,foreign_key=environment_id"`
+}
+
+func (deployingEnvironment) TableName() string { return "environments" }
+
+type liveProject struct {
+	model.Model
+	ID           int64
+	TeamID       int64
+	Name         string
+	Environments []deployingEnvironment `model:"has_many,foreign_key=project_id"`
+	Deployments  []namedDeployment      `model:"has_many_through,through=environments.deployments,scope=Live"`
+}
+
+func (liveProject) TableName() string { return "projects" }
+
+func TestAThroughScopeMayReadTheTableItGoesThrough(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{resource.Of[liveProject](), resource.Of[namedDeployment]()})
+	project := testapp.Project{TeamID: 1, Name: "mine"}
+	seed(t, client, &project)
+	for _, name := range []string{"live", "staging"} {
+		env := testapp.Environment{ProjectID: project.ID, Name: name}
+		seed(t, client, &env)
+		seed(t, client, &testapp.Deployment{EnvironmentID: env.ID, Name: "to " + name})
+	}
+
+	listed := get[api.Records](t, client, "/resources/named-deployments/records"+through("live-projects", "deployments", project.ID))
+	if !slices.Equal(cellNames(listed), []string{"to live"}) {
 		t.Errorf("listed %v", cellNames(listed))
 	}
 }
