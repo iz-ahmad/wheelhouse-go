@@ -205,5 +205,70 @@ func migrations() []db.Migration {
 				t.Index("taken_at", "id")
 			})
 		},
+	}, {
+		Name: "2027_01_01_000000_create_relation_tables",
+		Run: func(ctx context.Context) error {
+			return errors.Join(
+				schema.Create(ctx, "projects", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("team_id")
+					t.String("name")
+				}),
+				schema.Create(ctx, "environments", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("project_id")
+					t.String("name")
+					t.Timestamp("deleted_at").Nullable()
+				}),
+				schema.Create(ctx, "deployments", func(t *schema.Blueprint) {
+					t.ID()
+					t.BigInteger("environment_id")
+					t.String("name")
+					t.Timestamp("deleted_at").Nullable()
+				}),
+				schema.Create(ctx, "attachments", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("attachable_type")
+					t.BigInteger("attachable_id")
+					t.String("name")
+				}),
+				schema.Create(ctx, "memos", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("owner_type")
+					t.String("owner_id")
+					t.String("name")
+				}),
+				schema.Create(ctx, "videos", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("title")
+				}),
+				schema.Create(ctx, "labels", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+				}),
+				schema.Create(ctx, "labelables", func(t *schema.Blueprint) {
+					t.BigInteger("label_id")
+					t.BigInteger("labelable_id")
+					t.String("labelable_type")
+					t.Unique("label_id", "labelable_id", "labelable_type")
+				}),
+				schema.Create(ctx, "roles", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+				}),
+				schema.Create(ctx, "members", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("name")
+				}),
+				schema.Create(ctx, "member_role", func(t *schema.Blueprint) {
+					t.BigInteger("member_id")
+					t.BigInteger("role_id")
+					t.String("level").Default("member")
+					t.Timestamp("created_at").Nullable()
+					t.Timestamp("updated_at").Nullable()
+					t.Unique("member_id", "role_id")
+				}),
+			)
+		},
 	}}
 }

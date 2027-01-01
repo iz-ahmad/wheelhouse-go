@@ -33,6 +33,9 @@ type Request struct {
 	Filters []string
 	// Where is the advanced filter, as JSON.
 	Where string
+	// Via keeps what a parent's relationship reaches: the parent resource's
+	// slug, the relationship and the parent's key, with a slash between.
+	Via string
 }
 
 // List is one page of a resource's records.
@@ -128,7 +131,9 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	if page.Ranked {
 		list.Sort = ""
 	}
-	list.Tab = shown.Name()
+	if query.Narrow != nil || req.Via == "" {
+		list.Tab = shown.Name()
+	}
 	if s.inTrash(req.Tab) {
 		list.Tab = TrashTab
 	}
@@ -152,8 +157,16 @@ func (s *Screen) matches(ctx context.Context, req Request) (records.Query, tab.T
 		Engine:   s.Engine,
 	}
 	shown, tabbed := s.tab(req.Tab)
-	if tabbed && !s.inTrash(req.Tab) {
+	// A table shows all of a parent's records unless a tab is asked for.
+	if tabbed && !s.inTrash(req.Tab) && (req.Via == "" || req.Tab != "") {
 		query.Narrow = shown.Narrow(ctx)
+	}
+	if req.Via != "" {
+		via, _, err := s.Via(ctx, req.Via)
+		if err != nil {
+			return records.Query{}, shown, nil, nil, err
+		}
+		query.Via = &via
 	}
 	matches, applied, err := s.narrow(ctx, req.Filters)
 	if err != nil {

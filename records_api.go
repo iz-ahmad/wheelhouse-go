@@ -107,11 +107,11 @@ func (p *Panel[U]) record(r *web.Request) *web.Response {
 }
 
 func (p *Panel[U]) create(r *web.Request) *web.Response {
-	s, refused := p.screen(r)
+	s, via, refused := p.screenThrough(r)
 	if refused != nil {
 		return refused
 	}
-	key, err := s.Create(r)
+	key, err := s.Create(r, via)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -120,11 +120,11 @@ func (p *Panel[U]) create(r *web.Request) *web.Response {
 }
 
 func (p *Panel[U]) update(r *web.Request) *web.Response {
-	s, refused := p.screen(r)
+	s, via, refused := p.screenThrough(r)
 	if refused != nil {
 		return refused
 	}
-	record, err := s.Update(r, r.PathValue("key"))
+	record, err := s.Update(r, r.PathValue("key"), via)
 	var stale *screens.Stale
 	switch {
 	case errors.As(err, &stale):

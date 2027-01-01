@@ -64,6 +64,7 @@ type Resource struct {
 	// Conditions are the fields of the advanced filter.
 	Conditions []Condition `json:"conditions" required:"true" nullable:"false" description:"The fields of the advanced filter that the user may use. None means the list has no advanced filter."`
 	Tabs       []Tab       `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
+	Tables     []Table     `json:"tables" required:"true" nullable:"false" description:"The related records on a record's page, of resources the user may open."`
 
 	Actions     []Action `json:"actions" required:"true" nullable:"false" description:"What may be done to a record; the record says which apply."`
 	PageActions []Action `json:"page_actions" required:"true" nullable:"false" description:"Those the user may run, on no record."`
@@ -77,6 +78,21 @@ type Resource struct {
 	CanRestore      bool `json:"can_restore" required:"true" description:"Whether records may be restored; the record says which."`
 	CanForceDelete  bool `json:"can_force_delete" required:"true" description:"Whether records in the trash may be deleted for good."`
 	BulkForceDelete bool `json:"bulk_force_delete" required:"true" description:"Whether a selection may be deleted for good."`
+}
+
+// Table is the records of one relationship. They are listed, created and saved
+// through the related resource's endpoints with ?via={slug}/{name}/{key}.
+type Table struct {
+	Name     string   `json:"name" required:"true" description:"The relationship's."`
+	Label    string   `json:"label" required:"true"`
+	Slug     string   `json:"slug" required:"true" description:"The related resource's."`
+	Singular string   `json:"singular" required:"true" description:"What one related record is called."`
+	Creates  bool     `json:"creates" required:"true" description:"Whether a record can be created under the parent."`
+	One      bool     `json:"one" required:"true" description:"Whether it holds one record at most."`
+	Links    bool     `json:"links" required:"true" description:"Whether existing records can be attached and detached."`
+	Hidden   []string `json:"hidden" required:"true" nullable:"false" description:"Columns that only name the parent."`
+	Fixed    []string `json:"fixed" required:"true" nullable:"false" description:"Form fields the panel fills in itself."`
+	KeyField string   `json:"key_field" required:"true" description:"The form field that holds the parent's key, or empty."`
 }
 
 type Filter struct {
@@ -357,6 +373,18 @@ type RecordsRequest struct {
 	// Each is a filter's name, a colon and a value.
 	Filter []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
 	Where  string   `query:"where" maxLength:"2000" description:"The advanced filter as JSON. One that can't be applied whole is refused."`
+	Via    string   `query:"via" description:"A parent's relationship, as {slug}/{name}/{key}: only its records. The tab the list opens on doesn't apply."`
+}
+
+type CreateRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Via      string `query:"via" description:"A parent's relationship, as {slug}/{name}/{key}: the record is created under it."`
+}
+
+type UpdateRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Key      string `path:"key" required:"true" description:"A record's key."`
+	Via      string `query:"via" description:"A parent's relationship, as {slug}/{name}/{key}: the record has to be one of its."`
 }
 
 type TotalsRequest struct {
@@ -592,9 +620,9 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/exports/{export}/file", ID: "exportFile", Summary: "Download a ready export.", Request: ExportFileRequest{}, Status: ok, Files: exportedTypes(), Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/detail", ID: "detail", Summary: "Describe the page a record is read on.", Request: ResourceRequest{}, Status: ok, Response: Detail{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/form", ID: "form", Summary: "Describe a resource's form.", Request: ResourceRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
-		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: ResourceRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/records", ID: "create", Summary: "Create a record.", Request: CreateRequest{}, Body: Inputs{}, Live: true, Status: created, Response: Created{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records/{key}", ID: "record", Summary: "Read a record.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},
-		{Method: http.MethodPut, Path: "/resources/{resource}/records/{key}", ID: "update", Summary: "Save a record.", Request: KeyRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid, http.StatusTooManyRequests}},
+		{Method: http.MethodPut, Path: "/resources/{resource}/records/{key}", ID: "update", Summary: "Save a record.", Request: UpdateRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodPatch, Path: "/resources/{resource}/records/{key}", ID: "editField", Summary: "Change one field of a record.", Request: KeyRequest{}, Body: FieldEdit{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing, stale, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodDelete, Path: "/resources/{resource}/records/{key}", ID: "delete", Summary: "Delete a record.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/trash/{key}", ID: "trashed", Summary: "Read a record in the trash.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},

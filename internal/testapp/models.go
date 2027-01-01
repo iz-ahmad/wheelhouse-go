@@ -289,3 +289,101 @@ type Note struct {
 	DeletedAt *time.Time
 	Folder    *Folder `model:"belongs_to"`
 }
+
+// Project reaches its deployments through its environments.
+type Project struct {
+	model.Model
+	ID               int64
+	TeamID           int64
+	Name             string
+	Environments     []Environment `model:"has_many"`
+	Deployments      []Deployment  `model:"has_many_through,through=environments.deployments"`
+	LatestDeployment *Deployment   `model:"has_one_through,through=environments.deployments,of_many=latest"`
+}
+
+type Environment struct {
+	model.Model
+	ID          int64
+	ProjectID   int64
+	Name        string
+	DeletedAt   *time.Time
+	Deployments []Deployment `model:"has_many"`
+}
+
+type Deployment struct {
+	model.Model
+	ID            int64
+	EnvironmentID int64
+	Name          string
+	DeletedAt     *time.Time
+}
+
+// Memo belongs to whatever its type and text key name.
+type Memo struct {
+	model.Model
+	ID        int64
+	OwnerType string
+	OwnerID   string
+	Name      string
+}
+
+// Attachable is what an attachment can belong to.
+type Attachable interface{ AttachableTitle() string }
+
+type Attachment struct {
+	model.Model
+	ID             int64
+	AttachableType string
+	AttachableID   int64
+	Name           string
+	Attachable     Attachable `model:"morph_to"`
+}
+
+type Video struct {
+	model.Model
+	ID          int64
+	Title       string
+	Attachments []Attachment `model:"morph_many,name=attachable"`
+	Cover       *Attachment  `model:"morph_one,name=attachable"`
+	Labels      []Label      `model:"morph_to_many,name=labelable"`
+}
+
+func (v Video) AttachableTitle() string { return v.Title }
+
+type Label struct {
+	model.Model
+	ID     int64
+	Name   string
+	Videos []Video `model:"morphed_by_many,name=labelable"`
+}
+
+type Role struct {
+	model.Model
+	ID   int64
+	Name string
+}
+
+// Leading keeps the roles a member leads. It reads the join table.
+func (Role) Leading(q *model.Builder[Role]) *model.Builder[Role] {
+	return q.Where("member_role.level", "=", "lead")
+}
+
+// Membership is what the member_role join row holds.
+type Membership struct {
+	Level     string
+	CreatedAt *time.Time
+	UpdatedAt *time.Time
+}
+
+type MemberRole struct {
+	Role
+	Join Membership `model:"join"`
+}
+
+type Member struct {
+	model.Model
+	ID    int64
+	Name  string
+	Roles []MemberRole `model:"belongs_to_many,table=member_role"`
+	Leads []MemberRole `model:"belongs_to_many,table=member_role,scope=Leading"`
+}

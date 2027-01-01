@@ -22,8 +22,17 @@ import (
 func refused(t *testing.T, r resource.Resource, wants ...string) {
 	t.Helper()
 
+	refusedTogether(t, []resource.Resource{r}, wants...)
+}
+
+// refusedTogether is refused for a resource that needs others beside it, which
+// come after it.
+func refusedTogether(t *testing.T, all []resource.Resource, wants ...string) {
+	t.Helper()
+
+	r := all[0]
 	var found problems.List
-	screens.Build([]resource.Resource{r}, screens.Options{UserType: reflect.TypeFor[testapp.User](), AllowAll: true}, &found)
+	screens.Build(all, screens.Options{UserType: reflect.TypeFor[testapp.User](), AllowAll: true}, &found)
 
 	err := found.Err()
 	if err == nil {

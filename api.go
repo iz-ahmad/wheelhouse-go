@@ -129,12 +129,40 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	out.Conditions = conditions(r, fields)
+	if out.Tables, err = tablesOf(r, s); err != nil {
+		return web.Fail(err)
+	}
 
 	return web.JSON(out)
 }
 
+// tablesOf are the tables of related records the user may open.
+func tablesOf(r *web.Request, s *screens.Screen) ([]api.Table, error) {
+	out := []api.Table{}
+	for _, t := range s.Tables {
+		seen, err := may(t.Of.MayViewAny(r))
+		if err != nil {
+			return nil, err
+		}
+		if !seen {
+			continue
+		}
+		creates, err := may(t.Of.MayCreateUnder(r, t))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, api.Table{
+			Name: t.Name, Label: translated(r, t.Label), Slug: t.Of.Slug, Singular: translated(r, t.Of.Singular),
+			Creates: creates, One: t.One(), Links: t.Links,
+			Hidden: append([]string{}, t.Hidden...), Fixed: append([]string{}, t.Fixed...), KeyField: t.KeyField,
+		})
+	}
+
+	return out, nil
+}
+
 func (p *Panel[U]) records(r *web.Request) *web.Response {
-	s, refused := p.screen(r)
+	s, via, refused := p.screenThrough(r)
 	if refused != nil {
 		return refused
 	}
@@ -153,13 +181,16 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 		perPage = defaultPerPage
 	}
 
-	request.Sort, request.Page = query.Get("sort"), r.Page(perPage)
+	request.Sort, request.Page, request.Via = query.Get("sort"), r.Page(perPage), via
 	request.Page.Number, request.Cursor = page, query.Get("cursor")
 	list, err := s.List(r, request)
 	if err != nil {
 		return web.Fail(err)
 	}
-	p.advise(r, s, list)
+	// A table's query has a condition the advice wouldn't know of.
+	if via == "" {
+		p.advise(r, s, list)
+	}
 
 	out := api.Records{
 		Data: []api.Record{}, Page: page, PerPage: perPage, HasMore: list.More, Sort: list.Sort,
@@ -301,7 +332,8 @@ func searched(r *web.Request) (string, *web.Response) {
 	return search, nil
 }
 
-// screen is the resource the request names, if the user may open it.
+// screen is the resource the request names, if the user may open it. Only a
+// list, a create and a save take ?via=, so it is refused here, never ignored.
 func apiColumn(r *web.Request, c screens.Column) api.Column {
 	out := api.Column{
 		Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Help: translated(r, c.Help),
@@ -318,15 +350,33 @@ func apiColumn(r *web.Request, c screens.Column) api.Column {
 }
 
 func (p *Panel[U]) screen(r *web.Request) (*screens.Screen, *web.Response) {
-	at := slices.IndexFunc(p.screens, func(s *screens.Screen) bool { return s.Slug == r.PathValue("resource") })
-	if at < 0 {
-		return nil, web.Abort(http.StatusNotFound)
-	}
-	if err := p.screens[at].MayViewAny(r); err != nil {
-		return nil, web.Fail(err)
+	s, via, refused := p.screenThrough(r)
+	if refused == nil && via != "" {
+		return nil, web.Invalid("via", lang.Get(r, "This request can't be narrowed to a record's relationship."))
 	}
 
-	return p.screens[at], nil
+	return s, refused
+}
+
+// screenThrough is screen with the request's ?via=, which an empty or repeated
+// one doesn't pass for.
+func (p *Panel[U]) screenThrough(r *web.Request) (*screens.Screen, string, *web.Response) {
+	at := slices.IndexFunc(p.screens, func(s *screens.Screen) bool { return s.Slug == r.PathValue("resource") })
+	if at < 0 {
+		return nil, "", web.Abort(http.StatusNotFound)
+	}
+	if err := p.screens[at].MayViewAny(r); err != nil {
+		return nil, "", web.Fail(err)
+	}
+	via, asked := r.URL.Query()["via"]
+	if !asked {
+		return p.screens[at], "", nil
+	}
+	if len(via) != 1 || via[0] == "" {
+		return nil, "", web.Abort(http.StatusNotFound)
+	}
+
+	return p.screens[at], via[0], nil
 }
 
 // The resources the user may open. A refusal hides one; any other error is

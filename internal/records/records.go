@@ -59,6 +59,9 @@ type Source interface {
 	// Holding is the values of foreignKey that at least atLeast records within
 	// the scope hold, as a query to compare a column with.
 	Holding(ctx context.Context, scope Scope, foreignKey string, atLeast int) (*db.Query, error)
+	// Loaded is, for each of the records, the one its relationship of one
+	// picks, or nil, with no policy applied.
+	Loaded(ctx context.Context, records []any, relation string) ([]any, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
 	// Shape is the SQL a query's scope and narrow make, and the values they
@@ -88,6 +91,8 @@ type Query struct {
 	Matches []Match
 	// Where must hold too, when set.
 	Where *Where
+	// Via keeps what a parent's relationship reaches, when set.
+	Via *Via
 	// Columns are selected, and nothing else.
 	Columns  []string
 	Search   string
@@ -155,14 +160,18 @@ func (s source[T]) query(ctx context.Context, scope Scope) (*model.Builder[T], e
 	return s.apply(ctx, q, scope, "policy for %s: Scope")
 }
 
-// narrowed is query with a tab applied, which can't widen what the scope allows.
-func (s source[T]) narrowed(ctx context.Context, scope, narrow Scope) (*model.Builder[T], error) {
-	q, err := s.query(ctx, scope)
-	if err != nil || narrow == nil {
-		return q, err
+// narrowed is query with a tab and a relationship applied, neither of which
+// can widen what the scope allows.
+func (s source[T]) narrowed(ctx context.Context, q Query) (*model.Builder[T], error) {
+	b, err := s.query(ctx, q.Scope)
+	if err == nil && q.Narrow != nil {
+		b, err = s.apply(ctx, b, q.Narrow, "tab for %s: its query")
+	}
+	if err == nil && q.Via != nil {
+		b, err = s.reaching(ctx, b, *q.Via)
 	}
 
-	return s.apply(ctx, q, narrow, "tab for %s: its query")
+	return b, err
 }
 
 func (s source[T]) apply(ctx context.Context, q *model.Builder[T], change Scope, what string) (*model.Builder[T], error) {
@@ -208,7 +217,7 @@ func (s source[T]) enclose(ctx context.Context, base, changed *model.Builder[T])
 }
 
 func (s source[T]) Shape(ctx context.Context, q Query) (string, []any, error) {
-	b, err := s.narrowed(ctx, q.Scope, q.Narrow)
+	b, err := s.narrowed(ctx, q)
 	if err != nil {
 		return "", nil, err
 	}
@@ -230,7 +239,7 @@ func (s source[T]) Shape(ctx context.Context, q Query) (string, []any, error) {
 // pages through and what a run over everything that matches walks. found is
 // set when the engine named them all, best first.
 func (s source[T]) filtered(ctx context.Context, q Query) (b *model.Builder[T], described *meta.Model, found []any, fallback bool, err error) {
-	if b, err = s.narrowed(ctx, q.Scope, q.Narrow); err != nil {
+	if b, err = s.narrowed(ctx, q); err != nil {
 		return nil, nil, nil, false, err
 	}
 	if described, err = meta.Of(s.ModelType()); err != nil {

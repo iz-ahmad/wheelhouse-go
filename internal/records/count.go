@@ -85,7 +85,7 @@ func upTo[T any](ctx context.Context, b *model.Builder[T], most int) (Counted, e
 }
 
 func (s source[T]) Count(ctx context.Context, q Query) (Counted, error) {
-	b, err := s.narrowed(ctx, q.Scope, q.Narrow)
+	b, err := s.narrowed(ctx, q)
 	if err != nil {
 		return Counted{}, err
 	}

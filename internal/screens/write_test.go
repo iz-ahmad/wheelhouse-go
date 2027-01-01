@@ -69,7 +69,7 @@ func serveWrites(t *testing.T, resources []resource.Resource, with ...func(*lara
 	client := testapp.New(t, nil, laraveltest.OptionFunc(func(_ testing.TB, o *laravel.Options) {
 		o.Routes.Bare = func(route *routing.Router, _ *config.Config) {
 			route.JSON().Post("/w", signedIn(func(r *web.Request) *web.Response {
-				key, err := screen.Create(r)
+				key, err := screen.Create(r, "")
 
 				return answered(map[string]string{"key": key}, err)
 			})).Precognitive()
@@ -77,7 +77,7 @@ func serveWrites(t *testing.T, resources []resource.Resource, with ...func(*lara
 				return answered(screen.Record(r, r.PathValue("key")))
 			}))
 			route.JSON().Put("/w/{key}", signedIn(func(r *web.Request) *web.Response {
-				return answered(screen.Update(r, r.PathValue("key")))
+				return answered(screen.Update(r, r.PathValue("key"), ""))
 			})).Precognitive()
 			route.JSON().Patch("/w/{key}", signedIn(func(r *web.Request) *web.Response {
 				edit, err := r.JSON[struct {

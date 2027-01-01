@@ -190,18 +190,36 @@ func (f Field) readable(ctx context.Context, source records.Source, columns []st
 	return source.ByKeys(ctx, f.Related.Visible(ctx), f.Relation.OwnerKey, columns, []any{key})
 }
 
-// Create makes a record from the request's inputs and returns its key.
-func (s *Screen) Create(r *web.Request) (string, error) {
-	if err := s.MayCreate(r); err != nil {
-		return "", err
+// Create makes a record from the request's inputs and returns its key. via,
+// when set, names the parent whose relationship the record is made under.
+func (s *Screen) Create(r *web.Request, via string) (string, error) {
+	var fixed db.Values
+	if via == "" {
+		if err := s.MayCreate(r); err != nil {
+			return "", err
+		}
+	} else {
+		parent, err := s.reach(r, via, false)
+		if err != nil {
+			return "", err
+		}
+		if err := s.mayCreateUnder(r, parent.table); err != nil {
+			return "", err
+		}
+		fixed = parent.filled()
 	}
-	values, err := s.Checked(r, nil)
+	values, err := s.Checked(r, nil, fixed)
 	if err != nil {
 		return "", err
 	}
 
 	var key string
 	err = db.TransactionWithAttempts(r, writeAttempts, func(ctx context.Context) error {
+		if via != "" {
+			if err := s.claim(ctx, via, values); err != nil {
+				return err
+			}
+		}
 		record := s.Source.New()
 		zeros, err := s.fill(record, values)
 		if err != nil {
@@ -218,7 +236,7 @@ func (s *Screen) Create(r *web.Request) (string, error) {
 	})
 	if err != nil {
 		return "", refusal(r, err, false, func() error {
-			_, err := s.Checked(r, nil)
+			_, err := s.Checked(r, nil, fixed)
 
 			return err
 		})
@@ -228,14 +246,23 @@ func (s *Screen) Create(r *web.Request) (string, error) {
 }
 
 // Update saves the request's inputs, unless the record was changed since the
-// version they were made from.
-func (s *Screen) Update(r *web.Request, key string) (Record, error) {
+// version they were made from. via, when set, keeps the save to a record of
+// that parent's.
+func (s *Screen) Update(r *web.Request, key, via string) (Record, error) {
 	record, err := s.Source.Find(r, s.Visible(r), key, false)
 	if err != nil {
 		return Record{}, err
 	}
 	if err := s.mayEdit(r, record); err != nil {
 		return Record{}, err
+	}
+	var fixed db.Values
+	if via != "" {
+		parent, err := s.under(r, via, record)
+		if err != nil {
+			return Record{}, err
+		}
+		fixed = parent.filled()
 	}
 	// Before the rules, so that a changed record is said to be one rather than
 	// have its new values refused. A live check carries no version.
@@ -248,7 +275,7 @@ func (s *Screen) Update(r *web.Request, key string) (Record, error) {
 			return Record{}, err
 		}
 	}
-	values, err := s.Checked(r, record)
+	values, err := s.Checked(r, record, fixed)
 	if err != nil {
 		return Record{}, err
 	}
@@ -264,6 +291,11 @@ func (s *Screen) Update(r *web.Request, key string) (Record, error) {
 		}
 		if err := s.unchanged(ctx, locked, version); err != nil {
 			return err
+		}
+		if via != "" {
+			if _, err := s.under(ctx, via, locked); err != nil {
+				return err
+			}
 		}
 		if err := s.Source.Update(ctx, locked, values); err != nil {
 			return err
@@ -282,7 +314,7 @@ func (s *Screen) Update(r *web.Request, key string) (Record, error) {
 	})
 	if err != nil {
 		return Record{}, refusal(r, err, false, func() error {
-			_, err := s.Checked(r, record)
+			_, err := s.Checked(r, record, fixed)
 
 			return err
 		})
@@ -458,7 +490,8 @@ func set(target, value reflect.Value) error {
 		target.FieldByName("Valid").SetBool(true)
 
 		return set(target.Field(0), value)
-	case value.Type().ConvertibleTo(t):
+	// Go converts a number to text as the character with that code.
+	case value.Type().ConvertibleTo(t) && (t.Kind() != reflect.String || value.Kind() == reflect.String):
 		target.Set(value.Convert(t))
 	default:
 		scanner, ok := target.Addr().Interface().(sql.Scanner)

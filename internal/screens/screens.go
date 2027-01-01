@@ -54,8 +54,11 @@ type Screen struct {
 	Detail *Detail
 	// Actions are what can be done with the records, as the resource lists them.
 	Actions []Action
-	// pages are every resource's slug.
+	// Tables are the related records on a record's page.
+	Tables []Table
+	// pages are every resource's slug, and all their screens.
 	pages []string
+	all   []*Screen
 	// CreateOff is why nothing can be created, or empty.
 	CreateOff string
 	// Written says which screens the resource wrote, rather than leaving them
@@ -212,12 +215,15 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 		b.detail(built[i], built)
 		b.actions(built[i], opts, built)
 	}
+	for i, b := range builders {
+		b.tables(built[i], built, builders)
+	}
 	pages := make([]string, len(built))
 	for i, s := range built {
 		pages[i] = s.Slug
 	}
 	for _, s := range built {
-		s.pages = pages
+		s.pages, s.all = pages, built
 	}
 
 	return built
@@ -381,6 +387,7 @@ func (b builder) checkMethods() {
 		{"Filters", "[]filter.Filter", reflect.TypeFor[filtering]()},
 		{"Tabs", "[]tab.Tab", reflect.TypeFor[tabbing]()},
 		{"Actions", "[]action.Action", reflect.TypeFor[acting]()},
+		{"Relations", "[]relation.Relation", reflect.TypeFor[relating]()},
 	} {
 		if t.Implements(method.wanted) {
 			continue

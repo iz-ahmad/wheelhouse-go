@@ -56,6 +56,9 @@ Every secure default is listed here with the test that proves it.
 | A policy's scope or a tab's query that picks a database with `On` is refused, so a record of one database is never saved in another | `TestAScopeOrTabCantPickADatabase`, `TestNothingIsWrittenWhereAScopePicksADatabase`, `TestTheFrameworkKeepsABuildersConnection` |
 | Every page and API response the panel answers has a strict Content Security Policy with its own nonce, and can't be framed (requests the framework rejects first, such as a failed CSRF check, carry the framework's headers) | `TestCanAccessDecidesWhoOpensThePanel`, `TestEveryResponseHasItsOwnNonce` |
 | Panel pages and API responses are never cached (`no-store`) | `TestCanAccessDecidesWhoOpensThePanel` |
+| A record's related records are listed, created and saved only through a parent the user may view, inside both resources' scopes | `TestATableListsOnlyTheParentsRecords`, `TestAViaThatCantBeReadGivesNothing`, `TestUpdatingThroughARelationKeepsTheParent`, `FuzzVia` |
+| A `?via=` that can't be applied is refused, never ignored | `TestAViaThatCantBeReadGivesNothing`, `TestViaIsRefusedWhereItIsntRead` |
+| The key that ties a record to its parent comes from the parent, never from the request | `TestCreatingThroughARelationSetsTheParent` |
 | Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused`, `TestWritesNeedTheSameSite` |
 | The panel closes if its middleware was removed or CSRF excludes it | `TestAPanelWithoutItsMiddlewareServesNothing`, `TestExcludingThePanelFromCSRFStopsItsWrites` |
 | Source maps are never served | `TestNothingElseIsServed` |
