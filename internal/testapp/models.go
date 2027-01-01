@@ -370,7 +370,7 @@ func (Role) Leading(q *model.Builder[Role]) *model.Builder[Role] {
 
 // Membership is what the member_role join row holds.
 type Membership struct {
-	Level     string
+	Level     string `db:",default"`
 	CreatedAt *time.Time
 	UpdatedAt *time.Time
 }
