@@ -175,6 +175,7 @@ test('more than one table shows as tabs', async ({ page }) => {
   expect(at(page)).toBe(`${kitchen}?table=again`)
   await expect(page.getByRole('table', { name: 'Again' }).locator('tbody').getByRole('row')).toHaveCount(10)
   await expectAccessible(page)
+  await shot(page, 'relations', 'tabs')
 })
 
 // Product 41 is the French press.
@@ -231,6 +232,8 @@ test('closing a dialog with typed input asks first', async ({ page }) => {
   const question = page.getByRole('alertdialog', { name: 'Close without saving?' })
 
   await page.keyboard.press('Escape')
+  await expectAccessible(page)
+  await shot(page, 'relations', 'close')
   await question.getByRole('button', { name: 'Keep editing' }).click()
   await expect(field(page, 'Name (required)')).toHaveValue('Ladle')
 
@@ -256,9 +259,14 @@ test('Back between a table’s pages keeps the dialog', async ({ page }) => {
 test('a row is edited in a dialog', async ({ page, ownServer }) => {
   await open(page, ownServer, `${kitchen}?q=press`)
   await button(page, 'Actions for French press').click()
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
+  await shot(page, 'relations', 'row_menu')
   await page.getByRole('menuitem', { name: 'Edit' }).click()
 
   await expect(page.getByRole('alertdialog', { name: 'Edit French press' })).toBeVisible()
+  await expect(field(page, 'Name (required)')).toHaveValue('French press')
+  await expectAccessible(page)
+  await shot(page, 'relations', 'edit')
   await field(page, 'Name (required)').fill('French press, large press')
   await inDialog(page, 'Save').click()
 
