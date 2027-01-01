@@ -119,7 +119,7 @@ const narrowing = (query: ReturnType<typeof narrowedBy>) => JSON.stringify([quer
  * The rows last seen stay until the next ones arrive. A filtered list is asked
  * for once the filters on offer are known.
  */
-export function useRecords(slug: string, state: ListState, offered: Offered | undefined) {
+export function useRecords(slug: string, state: ListState, offered: Offered | undefined, via?: string) {
   const api = useApi()
   const today = useToday()
   const query = {
@@ -128,6 +128,7 @@ export function useRecords(slug: string, state: ListState, offered: Offered | un
     per_page: state.perPage,
     sort: state.sort,
     ...(state.cursor !== '' && { cursor: state.cursor }),
+    ...(via !== undefined && { via }),
   }
 
   return useQuery({
@@ -378,22 +379,25 @@ function forgetFound(queries: QueryClient) {
   queries.removeQueries({ queryKey: ['search'] })
 }
 
-export function useCreate(slug: string) {
+// The parent's relationship a record is made or saved under.
+const under = (via: string | undefined) => (via === undefined ? {} : { query: { via } })
+
+export function useCreate(slug: string, via?: string) {
   const api = useApi()
   const queries = useQueryClient()
 
   return useMutation({
-    mutationFn: (values: Inputs) => api.post('/resources/{resource}/records', values, { params: { resource: slug } }),
+    mutationFn: (values: Inputs) => api.post('/resources/{resource}/records', values, { params: { resource: slug }, ...under(via) }),
     onSuccess: () => changed(queries),
   })
 }
 
-export function useSave(slug: string, key: string) {
+export function useSave(slug: string, key: string, via?: string) {
   const api = useApi()
   const queries = useQueryClient()
 
   return useMutation({
-    mutationFn: (values: Inputs) => api.put('/resources/{resource}/records/{key}', values, { params: { resource: slug, key } }),
+    mutationFn: (values: Inputs) => api.put('/resources/{resource}/records/{key}', values, { params: { resource: slug, key }, ...under(via) }),
     onSuccess: (record) => {
       changed(queries)
       queries.setQueryData(['record', slug, key], record)
@@ -502,11 +506,11 @@ export function useRunAction(slug: string) {
 }
 
 /** Checks the named input against the server's rules, writing nothing. */
-export function useCheck(slug: string, key?: string) {
+export function useCheck(slug: string, key?: string, via?: string) {
   const api = useApi()
 
   return async (values: Inputs, name: string, signal: AbortSignal) => {
-    const options = { validateOnly: name, signal }
+    const options = { validateOnly: name, signal, ...under(via) }
     if (key === undefined) {
       await api.post('/resources/{resource}/records', values, { ...options, params: { resource: slug } })
     } else {

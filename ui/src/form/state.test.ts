@@ -80,6 +80,17 @@ describe('payload', () => {
     expect(sent).not.toHaveProperty('slug')
     expect(sent).not.toHaveProperty('_version')
   })
+
+  it('leaves out a field the parent fills in, though what hangs on it still shows', () => {
+    const shown = change(change(start(base, null), 'status', 'off'), 'reason', 'broken')
+
+    const sent = payload(shown, fields, 'create', ['status', 'price'])
+
+    expect(sent).toMatchObject({ name: 'Saw', reason: 'broken' })
+    expect(sent).not.toHaveProperty('status')
+    expect(sent).not.toHaveProperty('price')
+    expect(sent).not.toHaveProperty('price_currency')
+  })
 })
 
 describe('a merge', () => {

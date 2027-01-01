@@ -51,21 +51,31 @@ interface Props {
   form: FormSchema
   /** Undefined while creating. */
   record?: RecordDetail
+  /** Where Cancel leads while creating, unless the form closes instead. */
   listHref: string
   locale: string
   check: (values: Values, name: string, signal: AbortSignal) => Promise<void>
   /** Answers with what the form holds next, or nothing when the page moves on. */
   save: (values: Values, another: boolean) => Promise<Base | undefined>
-  onDirty?: (dirty: boolean) => void
+  /** keep stores a draft of what is typed, and answers whether there now is one. */
+  onDirty?: (dirty: boolean, keep: () => boolean) => void
   /** Where what is typed is kept, or undefined to keep nothing. */
   draftKey?: string | undefined
+  /** Given where the form is in a dialog, which this closes. */
+  onCancel?: () => void
+  /** Fields the server fills in, which the form neither shows nor sends. */
+  fixed?: readonly string[]
+  /** What a new record holds from the start, for its conditions to read. */
+  given?: Values | undefined
+  /** Tells this form's ids from another's on the same page. */
+  idPrefix?: string
 }
 
-export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey }: Props) {
+export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey, onCancel, fixed = [], given, idPrefix = 'f' }: Props) {
   const creating = record === undefined
   const mode = creating ? 'create' : 'update'
   const [state, dispatch] = useReducer(reduce, undefined, () => {
-    const base = record ? recordBase(record) : { values: initialValues(form.fields), version: null }
+    const base = record ? recordBase(record) : { values: { ...initialValues(form.fields), ...given }, version: null }
 
     return start(base.values, base.version)
   })
@@ -95,7 +105,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   })
 
   useUnsaved(dirty, draft.keep)
-  useEffect(() => onDirty?.(dirty), [dirty, onDirty])
+  useEffect(() => onDirty?.(dirty, draft.keep), [dirty, onDirty, draft.keep])
   const element = useRef<HTMLFormElement>(null)
   useSaveKey(() => element.current?.requestSubmit())
 
@@ -121,12 +131,13 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   }, [target])
 
   const shown = visible(form.fields, state.values)
-  const editable = (field: FormField) => !field.read_only && (creating || !field.only_on_create)
+  for (const name of fixed) shown.delete(name)
+  const editable = (field: FormField) => !field.read_only && (creating || !field.only_on_create) && !fixed.includes(field.name)
   const holder = (name: string) => form.fields.find((field) => inputNames(field).includes(name))
   const idOf = (name: string) => {
     const field = holder(name)
 
-    return field?.currency_input === name ? `f-${field.name}-currency` : `f-${name}`
+    return field?.currency_input === name ? `${idPrefix}-${field.name}-currency` : `${idPrefix}-${name}`
   }
   const goTo = (name: string) => {
     const field = holder(name)
@@ -156,7 +167,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     checking.current?.controller.abort()
     const controller = new AbortController()
     checking.current = { name, controller }
-    check(payload(state, form.fields, mode), name, controller.signal).then(
+    check(payload(state, form.fields, mode, fixed), name, controller.signal).then(
       () => dispatch({ type: 'checked', names: [name], errors: {} }),
       (error: unknown) => {
         // Saving is what counts, so a check that couldn't run says nothing.
@@ -212,7 +223,8 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   const restore = () => {
     const kept = draft.offered
     if (!kept || running.current) return
-    const inputs = new Set(form.fields.flatMap(inputNames))
+    // A draft typed somewhere else doesn't say what the server fills in here.
+    const inputs = new Set(form.fields.flatMap(inputNames).filter((name) => !fixed.includes(name)))
     const known = (values: Values) => Object.fromEntries(Object.entries(values).filter(([name]) => inputs.has(name)))
     // What was typed since the page opened stays.
     const typed = changes(state.base, state.values, together).values
@@ -244,7 +256,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     const another = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'another'
 
     try {
-      const next = await save(payload(state, form.fields, mode), another)
+      const next = await save(payload(state, form.fields, mode, fixed), another)
       draft.forget()
       if (next) {
         setRefused(false)
@@ -283,7 +295,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
       if (first) {
         goTo(first)
       } else {
-        setTarget({ id: 'form-errors' })
+        setTarget({ id: `${idPrefix}-errors` })
       }
     } finally {
       running.current = false
@@ -313,7 +325,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
       <Field
         key={name}
         field={field}
-        id={`f-${name}`}
+        id={`${idPrefix}-${name}`}
         values={state.values}
         creating={creating}
         slug={slug}
@@ -355,7 +367,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     <form ref={element} noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
       {draft.offered && <DraftOffer saved={draft.offered.saved} locale={locale} onRestore={restore} onDiscard={draft.discard} />}
       {refused && problems.length > 0 && (
-        <div id="form-errors" tabIndex={-1} className="card appear border-danger px-4 py-3">
+        <div id={`${idPrefix}-errors`} tabIndex={-1} className="card appear border-danger px-4 py-3">
           <h2 className="font-semibold text-danger">{m('checkForm')}</h2>
           <ul className="flex flex-col gap-1">
             {problems.map(({ name, linked }) => (
@@ -406,14 +418,20 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
             {m(creating ? 'create' : 'save')}
           </button>
           {creating && (
-            <>
-              <button type="submit" name="another" aria-disabled={busy || undefined} className={buttonClass()}>
-                {m('createAnother')}
-              </button>
+            <button type="submit" name="another" aria-disabled={busy || undefined} className={buttonClass()}>
+              {m('createAnother')}
+            </button>
+          )}
+          {onCancel ? (
+            <button type="button" onClick={onCancel} className={buttonClass('quiet')}>
+              {m('cancel')}
+            </button>
+          ) : (
+            creating && (
               <Link href={listHref} className={buttonClass('quiet')}>
                 {m('cancel')}
               </Link>
-            </>
+            )
           )}
           {busy && <output className="sr-only">{m('saving')}</output>}
           {draft.saved && <span className="appear ms-auto text-[0.8125rem] text-muted">{m('draftSaved')}</span>}

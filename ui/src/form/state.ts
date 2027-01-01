@@ -59,12 +59,15 @@ export interface Sendable extends Conditional {
 export const inputNames = (field: { name: string; currency_input?: string }): string[] =>
   field.currency_input ? [field.name, field.currency_input] : [field.name]
 
-/** What a save sends: the shown fields that can be written, and the version on an edit. */
-export function payload(state: FormState, fields: readonly Sendable[], mode: 'create' | 'update'): Values {
+/**
+ * What a save sends: the shown fields that can be written, and the version on an
+ * edit. fixed are fields the server fills in, such as a parent's key.
+ */
+export function payload(state: FormState, fields: readonly Sendable[], mode: 'create' | 'update', fixed: readonly string[] = []): Values {
   const shown = visible(fields, state.values)
   const out: Values = state.version === null ? {} : { _version: state.version }
   for (const field of fields) {
-    if (field.read_only || (mode === 'update' && field.only_on_create) || !shown.has(field.name)) {
+    if (field.read_only || (mode === 'update' && field.only_on_create) || !shown.has(field.name) || fixed.includes(field.name)) {
       continue
     }
     for (const name of inputNames(field)) {

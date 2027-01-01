@@ -1,4 +1,4 @@
-import { lazy, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Redirect } from 'wouter'
 import { useAction } from '../actions/useAction'
 import { ApiError } from '../api/client'
@@ -14,6 +14,7 @@ import { NotFound } from './NotFound'
 import { lookIn, RecordHeading, Unshown } from './RecordHeading'
 
 const DetailPage = lazy(() => import('./Detail'))
+const RelationTables = lazy(() => import('../relations/RelationTables'))
 
 interface Props {
   slug: string
@@ -122,6 +123,12 @@ function FormPage({ slug, recordKey, items, locale, resource }: Omit<Props, 'edi
         />
       ) : (
         <ReadView form={form.data} record={record.data} locale={locale} />
+      )}
+      {/* A record with a page of its own has its tables there, not under the form. */}
+      {!resource.data.detail && resource.data.tables.length > 0 && (
+        <Suspense>
+          <RelationTables key={`${slug}/${recordKey}`} slug={slug} recordKey={recordKey} locale={locale} />
+        </Suspense>
       )}
     </div>
   )

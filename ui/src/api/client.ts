@@ -54,6 +54,7 @@ export interface GetOptions<P extends GetPath> {
 
 export interface SendOptions<T> {
   params?: ParamsOf<T>
+  query?: T extends { parameters: { query?: infer Query } } ? Query : never
   /** Only checks the named inputs, and writes nothing. */
   validateOnly?: string
   signal?: AbortSignal
@@ -127,7 +128,7 @@ export function createApi(apiBase: string, timeout = 20_000, fileTimeout = 120_0
     method: string,
     path: string,
     content: unknown,
-    { params, validateOnly, signal }: SendOptions<object> = {},
+    { params, query, validateOnly, signal }: SendOptions<object> = {},
   ): Promise<unknown> {
     const headers: Record<string, string> = {}
     if (content !== undefined) {
@@ -138,7 +139,7 @@ export function createApi(apiBase: string, timeout = 20_000, fileTimeout = 120_0
       headers['Precognition-Validate-Only'] = validateOnly
     }
     const init = { method, headers, body: content === undefined ? undefined : JSON.stringify(content) }
-    const { response, body } = await send(address(path, params, undefined), init, signal, validateOnly === undefined)
+    const { response, body } = await send(address(path, params, query), init, signal, validateOnly === undefined)
     if (!response.ok || (body === undefined && response.status !== 204)) {
       throw failure(response, body)
     }
