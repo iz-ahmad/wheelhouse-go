@@ -1,0 +1,170 @@
+import type { Page } from '@playwright/test'
+import { expect, expectAccessible, shot, signIn, test } from './fixtures'
+
+// Category 1 is Kitchen, with 16 products.
+const kitchen = '/admin/categories/1'
+
+const table = (page: Page) => page.getByRole('table', { name: 'Products', exact: true })
+const region = (page: Page) => page.getByRole('region', { name: 'Products', exact: true })
+const rows = (page: Page) => table(page).locator('tbody').getByRole('row')
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search', exact: true })
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const pages = (page: Page) => page.getByRole('navigation', { name: 'Pagination' })
+const range = (page: Page, text: string) => pages(page).getByText(text)
+const at = (page: Page) => {
+  const url = new URL(page.url())
+
+  return url.pathname + url.search
+}
+
+async function open(page: Page, server = '', path = kitchen) {
+  await signIn(page, 'admin', server || undefined)
+  await page.goto(server + path)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+}
+
+test('a category lists only its products, without the category column', async ({ page }) => {
+  await open(page)
+
+  await expect(page.getByRole('heading', { level: 2, name: 'Products', exact: true })).toBeVisible()
+  await expect(rows(page)).toHaveCount(10)
+  await expect(range(page, '1–10 of 16 products')).toBeVisible()
+  await expect(table(page).getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible()
+  await expect(table(page).getByRole('columnheader', { name: 'Category', exact: true })).toHaveCount(0)
+  await expect(table(page).getByRole('checkbox')).toHaveCount(0)
+  await expectAccessible(page)
+  await shot(page, 'relations', 'table')
+})
+
+test('the place in a table stays in the address', async ({ page }) => {
+  await open(page)
+
+  await button(page, 'Next').click()
+  await expect(rows(page)).toHaveCount(6)
+  expect(at(page)).toBe(`${kitchen}?page=2`)
+  await page.reload()
+  await expect(rows(page)).toHaveCount(6)
+  await page.goBack()
+  await expect(rows(page)).toHaveCount(10)
+  expect(at(page)).toBe(kitchen)
+
+  await table(page).getByRole('button', { name: 'Name', exact: true }).click()
+  await expect(table(page).getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending')
+  await expect(rows(page).first()).toContainText('Bread tin')
+  expect(at(page)).toBe(`${kitchen}?sort=name`)
+
+  await search(page).fill('press')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page).first()).toContainText('French press')
+  expect(at(page)).toBe(`${kitchen}?sort=name&q=press`)
+  await page.reload()
+  await expect(search(page)).toHaveValue('press')
+  await expect(rows(page)).toHaveCount(1)
+
+  // A product of another category.
+  await search(page).fill('Jute rug')
+  await expect(page.getByRole('heading', { name: 'Nothing in Products matches “Jute rug”' })).toBeVisible()
+  await button(page, 'Clear search').last().click()
+  await expect(rows(page)).toHaveCount(10)
+})
+
+test('what is typed into the record stays while its table is used', async ({ page }) => {
+  await open(page)
+  const name = page.getByRole('textbox', { name: 'Name', exact: true })
+
+  await name.fill('Kitchen and dining')
+  await button(page, 'Next').click()
+  await expect(rows(page)).toHaveCount(6)
+
+  await expect(name).toHaveValue('Kitchen and dining')
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await search(page).fill('press')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(name).toHaveValue('Kitchen and dining')
+  await name.fill('Kitchen')
+})
+
+test('a row opens its record', async ({ page }) => {
+  await open(page, '', `${kitchen}?q=press`)
+
+  await table(page).getByRole('link', { name: 'French press', exact: true }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'French press' })).toBeFocused()
+  expect(at(page)).toMatch(/^\/admin\/products\/\d+$/)
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await page.goBack()
+  await expect(rows(page)).toHaveCount(1)
+  expect(at(page)).toBe(`${kitchen}?q=press`)
+})
+
+test('a row is deleted from the table, which keeps the focus', async ({ page, ownServer }) => {
+  await open(page, ownServer, `${kitchen}?sort=name`)
+
+  await button(page, 'Actions for Bread tin').click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click()
+
+  await expect(table(page).getByRole('link', { name: 'Bread tin' })).toHaveCount(0)
+  await expect(range(page, '1–10 of 15 products')).toBeVisible()
+  await expect(region(page)).toBeFocused()
+})
+
+test('a table is used with the keyboard', async ({ page }) => {
+  await open(page)
+  await expect(rows(page)).toHaveCount(10)
+
+  await table(page).getByRole('button', { name: 'Name', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(rows(page).first()).toContainText('Bread tin')
+  await button(page, 'Next').focus()
+  await page.keyboard.press('Enter')
+  await expect(rows(page)).toHaveCount(6)
+  await expect(button(page, 'Next')).toBeFocused()
+})
+
+test('a table with nothing in it says so', async ({ page, ownServer }) => {
+  await signIn(page, 'admin', ownServer)
+  const made = await page.request.post(`${ownServer}/admin/api/v1/resources/categories/records`, {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+    data: { name: 'Empty shelf', slug: 'empty-shelf' },
+  })
+  expect(made.status()).toBe(201)
+
+  await page.goto(`${ownServer}/admin/categories/${((await made.json()) as { key: string }).key}`)
+
+  await expect(page.getByRole('heading', { name: 'No products yet' })).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'relations', 'empty')
+})
+
+test('a table that couldn’t load says so and tries again', async ({ page, problems }) => {
+  problems.allowConsole(/500/)
+  await page.route('**/resources/products/records?**', (route) => route.fulfill({ status: 500, json: { message: 'Server Error' } }))
+  await open(page)
+
+  await expect(page.getByRole('alert')).toContainText('This list couldn’t load.')
+  await page.unroute('**/resources/products/records?**')
+  await button(page, 'Retry').click()
+  await expect(rows(page)).toHaveCount(10)
+})
+
+// The sample has no record with two tables, so the answers are given a second.
+test('more than one table shows as tabs', async ({ page }) => {
+  await page.route('**/resources/categories', async (route) => {
+    const response = await route.fetch()
+    const resource = (await response.json()) as { tables: { name: string; label: string }[] }
+    resource.tables.push({ ...resource.tables[0]!, name: 'again', label: 'Again' })
+    await route.fulfill({ response, json: resource })
+  })
+  await page.route('**/resources/products/records?**', (route) => route.continue({ url: route.request().url().replace('again', 'products') }))
+  await open(page, '', `${kitchen}?page=2`)
+  const tabs = page.getByRole('navigation', { name: 'Related records' })
+
+  await expect(tabs.getByRole('link', { name: 'Products' })).toHaveAttribute('aria-current', 'page')
+  await expect(rows(page)).toHaveCount(6)
+  await tabs.getByRole('link', { name: 'Again' }).click()
+
+  expect(at(page)).toBe(`${kitchen}?table=again`)
+  await expect(page.getByRole('table', { name: 'Again' }).locator('tbody').getByRole('row')).toHaveCount(10)
+  await expectAccessible(page)
+})
