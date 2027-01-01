@@ -763,6 +763,10 @@
             "description": "A toggle offers not set for a new record, which the database then fills.",
             "type": "boolean"
           },
+          "create": {
+            "description": "The resource a picker's user may make a new record of.",
+            "type": "string"
+          },
           "currencies": {
             "description": "What an amount may be in; absent for any.",
             "items": {

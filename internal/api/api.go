@@ -297,6 +297,7 @@ type FormField struct {
 	Options      []Choice   `json:"options,omitempty" description:"A select's."`
 	Currencies   []Currency `json:"currencies,omitempty" description:"What an amount may be in; absent for any."`
 	// CurrencyInput is absent for an amount in one fixed currency.
+	Create        string          `json:"create,omitempty" description:"The resource a picker's user may make a new record of."`
 	CurrencyInput string          `json:"currency_input,omitempty" description:"The input that takes an amount's currency."`
 	Default       *string         `json:"default,omitempty" description:"What a new record starts with."`
 	Blank         bool            `json:"blank" required:"true" description:"A toggle also offers not set."`
