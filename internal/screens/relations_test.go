@@ -78,8 +78,12 @@ func TestManyToManyTables(t *testing.T) {
 	if got := tables(member); !slices.Equal(got, []string{"roles", "leads"}) {
 		t.Fatalf("got %v", got)
 	}
-	if roles := tableOf(t, member, "roles"); !roles.Links || roles.Creates || roles.Hidden != nil || roles.Fixed != nil {
+	if roles := tableOf(t, member, "roles"); !roles.Links || !roles.Creates || roles.Hidden != nil || roles.Fixed != nil {
 		t.Errorf("got %+v", roles)
+	}
+	// A scope could leave the new record out of the table.
+	if leads := tableOf(t, member, "leads"); leads.Creates {
+		t.Errorf("got %+v", leads)
 	}
 	if got := tables(build(t, resource.Of[testapp.Post](), resource.Of[testapp.Tag]())[0]); got != nil {
 		t.Errorf("a plain many-to-many is a picker: got %v", got)
