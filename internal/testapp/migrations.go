@@ -232,6 +232,12 @@ func migrations() []db.Migration {
 					t.BigInteger("attachable_id")
 					t.String("name")
 				}),
+				schema.Create(ctx, "memos", func(t *schema.Blueprint) {
+					t.ID()
+					t.String("owner_type")
+					t.String("owner_id")
+					t.String("name")
+				}),
 				schema.Create(ctx, "videos", func(t *schema.Blueprint) {
 					t.ID()
 					t.String("title")
