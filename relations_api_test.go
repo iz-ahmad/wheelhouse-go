@@ -299,6 +299,25 @@ func (watchedEnvironments) Policy() policy.Policy {
 	}
 }
 
+type closedEnvironments struct {
+	resource.Base[testapp.Environment]
+}
+
+// Nobody may open the list of environments.
+func (closedEnvironments) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Environment]{AllRecords: true}
+}
+
+func TestNoTableForWhoMayNotOpenTheResource(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{teamProjects{}, closedEnvironments{}})
+
+	if tables := get[api.Resource](t, client, "/resources/projects").Tables; len(tables) != 0 {
+		t.Errorf("got %+v", tables)
+	}
+}
+
 type namedEnvironment struct {
 	model.Model
 	ID        int64
