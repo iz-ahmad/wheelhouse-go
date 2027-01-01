@@ -84,7 +84,14 @@ func (s *Screen) Record(ctx context.Context, key string) (Record, error) {
 // or deleted for good.
 func (s *Screen) describe(ctx context.Context, record any, trashed bool) (Record, error) {
 	value := reflect.ValueOf(record).Elem()
-	out := Record{Key: keyOf(value, s.Model.Key), Version: s.Version(value), Values: s.Values(value)}
+	held, err := s.held(ctx, record)
+	if err != nil {
+		return Record{}, err
+	}
+	out := Record{Key: keyOf(value, s.Model.Key), Version: s.version(record, held), Values: s.Values(value)}
+	for name, links := range held {
+		out.Values[name] = Value{Values: links.values(), Options: links.options, Over: links.over}
+	}
 	if out.Title = Text(value, s.Model.Title()); out.Title == "" {
 		out.Title = out.Key
 	}
@@ -111,7 +118,6 @@ func (s *Screen) describe(ctx context.Context, record any, trashed bool) (Record
 		out.Cells = s.cells(ctx, s.Detail.Columns, value, related, 0)
 	}
 
-	var err error
 	if trashed {
 		at, _ := s.Model.DeletedAt()
 		if since, ok := plain(fieldOf(value, at.Index)); ok {
@@ -204,17 +210,22 @@ func (s *Screen) Create(r *web.Request, via string) (string, error) {
 		if err := s.mayCreateUnder(r, parent.table); err != nil {
 			return "", err
 		}
+		if err := parent.mayLink(r); err != nil {
+			return "", err
+		}
 		fixed = parent.filled()
 	}
-	values, err := s.Checked(r, nil, fixed)
+	values, links, err := s.checked(r, nil, fixed)
 	if err != nil {
 		return "", err
 	}
 
 	var key string
 	err = db.TransactionWithAttempts(r, writeAttempts, func(ctx context.Context) error {
+		var under reached
 		if via != "" {
-			if err := s.claim(ctx, via, values); err != nil {
+			var err error
+			if under, err = s.claim(ctx, via, values); err != nil {
 				return err
 			}
 		}
@@ -227,6 +238,15 @@ func (s *Screen) Create(r *web.Request, via string) (string, error) {
 			return err
 		}
 		key = keyOf(reflect.ValueOf(record).Elem(), s.Model.Key)
+		if err := s.sync(ctx, record, links); err != nil {
+			return err
+		}
+		if under.table.Link.Join != nil {
+			made := fieldOf(reflect.ValueOf(record).Elem(), s.Model.Key.Index).Interface()
+			if err := under.table.From.Source.Attach(ctx, under.parent, under.table.Name, map[any]db.Values{made: {}}); err != nil {
+				return err
+			}
+		}
 
 		_, err = s.stays(ctx, key)
 
@@ -273,7 +293,7 @@ func (s *Screen) Update(r *web.Request, key, via string) (Record, error) {
 			return Record{}, err
 		}
 	}
-	values, err := s.Checked(r, record, fixed)
+	values, links, err := s.checked(r, record, fixed)
 	if err != nil {
 		return Record{}, err
 	}
@@ -296,6 +316,9 @@ func (s *Screen) Update(r *web.Request, key, via string) (Record, error) {
 			}
 		}
 		if err := s.Source.Update(ctx, locked, values); err != nil {
+			return err
+		}
+		if err := s.sync(ctx, locked, links); err != nil {
 			return err
 		}
 		saved, err := s.stays(ctx, key)
@@ -370,8 +393,9 @@ func (s *Screen) delete(ctx context.Context, key string, last func(context.Conte
 
 // unchanged is nil while the record is still at the version.
 func (s *Screen) unchanged(ctx context.Context, record any, version string) error {
-	if version == s.Version(reflect.ValueOf(record).Elem()) {
-		return nil
+	held, err := s.held(ctx, record)
+	if err != nil || version == s.version(record, held) {
+		return err
 	}
 	current, err := s.describe(ctx, record, false)
 	if err != nil {

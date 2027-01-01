@@ -18,7 +18,7 @@ type detailed interface{ Detail() layout.Node }
 
 // The kind of column that shows what a kind of field edits.
 var columnFor = map[spec.FieldKind]spec.Kind{
-	spec.TextField: spec.Text, spec.TextareaField: spec.Text, spec.EmailField: spec.Text, spec.BelongsField: spec.Text,
+	spec.TextField: spec.Text, spec.TextareaField: spec.Text, spec.EmailField: spec.Text, spec.BelongsField: spec.Text, spec.BelongsToManyField: spec.Text,
 	spec.NumberField: spec.Number, spec.DecimalField: spec.Decimal, spec.MoneyField: spec.Money,
 	spec.SelectField: spec.Badge, spec.ToggleField: spec.Boolean, spec.DateField: spec.Date, spec.DateTimeField: spec.DateTime,
 }

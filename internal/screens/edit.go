@@ -106,7 +106,11 @@ func (s *Screen) edit(r *web.Request, key string, edit FieldEdit) (Record, error
 		return s.describe(r, record, false)
 	}
 
-	body := map[string]any{"_version": s.Version(value)}
+	held, err := s.held(r, record)
+	if err != nil {
+		return Record{}, err
+	}
+	body := map[string]any{"_version": s.version(record, held)}
 	for name, current := range sub.current {
 		body[name] = current.Value
 	}
@@ -126,7 +130,7 @@ func (s *Screen) editableField(name string) (Field, bool) {
 		return Field{}, false
 	}
 	at := slices.IndexFunc(s.Form.Fields, func(f Field) bool { return f.Name == name })
-	if at < 0 || !editable(s.Form.Fields[at], false) {
+	if at < 0 || !editable(s.Form.Fields[at], false) || s.Form.Fields[at].Links != nil {
 		return Field{}, false
 	}
 
@@ -180,7 +184,7 @@ var listEdits = []spec.FieldKind{
 
 var kindNames = map[spec.FieldKind]string{
 	spec.TextareaField: "a textarea", spec.MoneyField: "money", spec.DateField: "a date",
-	spec.DateTimeField: "a date and time", spec.BelongsField: "a relationship",
+	spec.DateTimeField: "a date and time", spec.BelongsField: "a relationship", spec.BelongsToManyField: "a relationship",
 }
 
 var fieldFor = map[spec.Kind]spec.FieldKind{
