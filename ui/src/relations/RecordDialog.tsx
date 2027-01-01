@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { useCheck, useCreate, useFormSchema, useRecord, useSave } from '../api/queries'
 import { FormView, recordBase } from '../form/FormView'
+import type { Values } from '../form/state'
 import { initialValues } from '../form/values'
 import { inSentence } from '../form/words'
 import { m } from '../messages'
@@ -22,6 +23,8 @@ interface Props {
   via: string
   /** Fields that name the parent. */
   fixed: readonly string[]
+  /** What a new record holds from the start: the parent's key. */
+  given?: Values | undefined
   locale: string
   open: boolean
   returnTo: () => HTMLElement | null
@@ -34,7 +37,7 @@ const popup =
   'card pop fixed inset-x-4 top-10 z-30 mx-auto flex max-h-[calc(100dvh-5rem)] max-w-3xl flex-col gap-4 overflow-y-auto bg-page p-5 shadow-pop [--pop:var(--wh-slow)]'
 
 /** A related record's form, over the parent's page. */
-export default function RecordDialog({ slug, singular, recordKey, via, fixed, locale, open, returnTo, onClose, onClosed }: Props) {
+export default function RecordDialog({ slug, singular, recordKey, via, fixed, given, locale, open, returnTo, onClose, onClosed }: Props) {
   const creating = recordKey === undefined
   const arrived = useArrived()
   const notice = useNotice()
@@ -60,6 +63,8 @@ export default function RecordDialog({ slug, singular, recordKey, via, fixed, lo
   }, [])
 
   const close = () => {
+    // It would be gone before the answer, which then has no form to reach.
+    if (create.isPending || save.isPending) return
     if (!dirty.current) {
       onClose()
 
@@ -89,6 +94,7 @@ export default function RecordDialog({ slug, singular, recordKey, via, fixed, lo
                 form={form.data}
                 record={record.data}
                 fixed={fixed}
+                given={given}
                 listHref={`/${slug}`}
                 locale={locale}
                 check={check}
@@ -98,7 +104,7 @@ export default function RecordDialog({ slug, singular, recordKey, via, fixed, lo
                   if (creating) {
                     await create.mutateAsync(values)
                     notice(m('created', { name: singular }))
-                    if (another) return { values: initialValues(form.data.fields), version: null }
+                    if (another) return { values: { ...initialValues(form.data.fields), ...given }, version: null }
                     onClose()
 
                     return undefined
