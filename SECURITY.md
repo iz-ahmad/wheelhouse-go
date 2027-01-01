@@ -59,6 +59,10 @@ Every secure default is listed here with the test that proves it.
 | A record's related records are listed, created and saved only through a parent the user may view, inside both resources' scopes | `TestATableListsOnlyTheParentsRecords`, `TestAViaThatCantBeReadGivesNothing`, `TestUpdatingThroughARelationKeepsTheParent`, `FuzzVia` |
 | A `?via=` that can't be applied is refused, never ignored | `TestAViaThatCantBeReadGivesNothing`, `TestViaIsRefusedWhereItIsntRead` |
 | The key that ties a record to its parent comes from the parent, never from the request | `TestCreatingThroughARelationSetsTheParent` |
+| Attaching, detaching and changing a join row need the parent's `Update`, checked again on the locked parent | `TestLinkingNeedsUpdateOnTheParent` |
+| Only records inside the related resource's scope, and not in the trash, can be attached, detached or have their join row changed | `TestAttachingLinksOnlyWhatTheUserSees`, `TestATrashedRecordCantBeAttached`, `TestDetachingTouchesOnlyWhatTheUserSees`, `TestJoinRowValuesAreChecked` |
+| A join row gets only what its form declares, and never a key | `TestJoinRowValuesAreChecked`, `TestEveryMistakeInAJoinRowsFormSaysHowToFixIt` |
+| A relationship with a `scope=` links only what it then lists, and repeats no join row | `TestAttachingThroughAScopeKeepsToIt`, `TestAScopedAttachRepeatsNoJoinRow` |
 | Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused`, `TestWritesNeedTheSameSite` |
 | The panel closes if its middleware was removed or CSRF excludes it | `TestAPanelWithoutItsMiddlewareServesNothing`, `TestExcludingThePanelFromCSRFStopsItsWrites` |
 | Source maps are never served | `TestNothingElseIsServed` |
