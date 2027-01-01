@@ -10,7 +10,7 @@ const rows = (page: Page) => table(page).locator('tbody').getByRole('row')
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search', exact: true })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const pages = (page: Page) => page.getByRole('navigation', { name: 'Pagination' })
-const range = (page: Page, text: string) => pages(page).getByText(text)
+const range = (page: Page, text: string, options?: { exact: boolean }) => pages(page).getByText(text, options)
 const at = (page: Page) => {
   const url = new URL(page.url())
 
@@ -28,7 +28,7 @@ test('a category lists only its products, without the category column', async ({
 
   await expect(page.getByRole('heading', { level: 2, name: 'Products', exact: true })).toBeVisible()
   await expect(rows(page)).toHaveCount(10)
-  await expect(range(page, '1–10 of 16 products')).toBeVisible()
+  await expect(range(page, '1–10 of 16', { exact: true })).toBeVisible()
   await expect(table(page).getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible()
   await expect(table(page).getByRole('columnheader', { name: 'Category', exact: true })).toHaveCount(0)
   await expect(table(page).getByRole('checkbox')).toHaveCount(0)
@@ -70,7 +70,7 @@ test('the place in a table stays in the address', async ({ page }) => {
 
 test('what is typed into the record stays while its table is used', async ({ page }) => {
   await open(page)
-  const name = page.getByRole('textbox', { name: 'Name', exact: true })
+  const name = page.getByRole('textbox', { name: 'Name (required)', exact: true })
 
   await name.fill('Kitchen and dining')
   await button(page, 'Next').click()
@@ -80,6 +80,14 @@ test('what is typed into the record stays while its table is used', async ({ pag
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await search(page).fill('press')
   await expect(rows(page)).toHaveCount(1)
+  await page.goBack()
+  await expect(rows(page)).toHaveCount(10)
+  await expect(name).toHaveValue('Kitchen and dining')
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+
+  // Leaving the record still asks.
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Categories' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stay' }).click()
   await expect(name).toHaveValue('Kitchen and dining')
   await name.fill('Kitchen')
 })
@@ -105,7 +113,7 @@ test('a row is deleted from the table, which keeps the focus', async ({ page, ow
   await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click()
 
   await expect(table(page).getByRole('link', { name: 'Bread tin' })).toHaveCount(0)
-  await expect(range(page, '1–10 of 15 products')).toBeVisible()
+  await expect(range(page, '1–10 of 15', { exact: true })).toBeVisible()
   await expect(region(page)).toBeFocused()
 })
 
