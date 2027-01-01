@@ -385,6 +385,33 @@ func TestAResourceSaysWhichTablesItHas(t *testing.T) {
 	}
 }
 
+type notedVideo struct {
+	model.Model
+	ID    int64
+	Title string
+	Memos []testapp.Memo `model:"morph_many,name=owner"`
+}
+
+func (notedVideo) TableName() string { return "videos" }
+
+func TestAParentKeyIsWrittenAsTheChildColumnHoldsIt(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{resource.Of[notedVideo](), resource.Of[testapp.Memo]()})
+	video := testapp.Video{Title: "clip"}
+	seed(t, client, &video)
+	path := "/resources/memos/records" + through("noted-videos", "memos", video.ID)
+
+	client.PostJSON("/admin/api/v1"+path, map[string]any{"name": "first"}).AssertStatus(http.StatusCreated)
+	memo, err := model.Query[testapp.Memo]().First(client.Context())
+	if want := strconv.FormatInt(video.ID, 10); err != nil || memo.OwnerID != want {
+		t.Fatalf("owner_id is %q, want %q: %v", memo.OwnerID, want, err)
+	}
+	if listed := get[api.Records](t, client, path); !slices.Equal(cellNames(listed), []string{"first"}) {
+		t.Errorf("listed %v", cellNames(listed))
+	}
+}
+
 // FuzzVia reads and writes through whatever a request names as the parent.
 func FuzzVia(f *testing.F) {
 	now := &current{TB: f}
