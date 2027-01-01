@@ -46,6 +46,7 @@ function written(field: FormField, value: string, values: RecordDetail['values']
     case 'select':
       return field.options?.find((option) => option.value === value)?.label ?? value
     case 'belongs_to':
+    case 'morph_to':
       return values[field.name]?.label || value
     case 'money': {
       const code = field.currency_input ? (values[field.currency_input]?.value ?? '') : (field.currencies?.[0]?.code ?? '')

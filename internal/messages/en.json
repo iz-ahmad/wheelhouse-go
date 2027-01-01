@@ -289,6 +289,7 @@
   "trashEmpty": "The trash is empty.",
   "trashLink": "Look in the trash",
   "trashTitle": "Move “{name}” to the trash?",
+  "typeOf": "{name} type",
   "undo": "Undo",
   "unreachable": "The server can't be reached. Check your connection.",
   "unsavedDraft": "You have an unsaved draft.",

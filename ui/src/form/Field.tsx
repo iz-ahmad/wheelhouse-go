@@ -6,6 +6,7 @@ import { BelongsToMany } from './fields/BelongsToMany'
 import type { ControlProps } from './fields/control'
 import { DateTime } from './fields/DateTime'
 import { Money } from './fields/Money'
+import { MorphTo } from './fields/MorphTo'
 import { NumberInput } from './fields/Number'
 import { Select } from './fields/Select'
 import { Text } from './fields/Text'
@@ -38,6 +39,8 @@ export function Control(props: InputProps) {
       return <BelongsTo {...props} />
     case 'belongs_to_many':
       return <BelongsToMany {...props} chosen={props.chosen ?? []} onPickMany={props.onPickMany ?? (() => {})} />
+    case 'morph_to':
+      return <MorphTo {...props} />
     case 'select':
       return <Select {...props} />
     case 'toggle':
