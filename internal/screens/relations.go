@@ -103,6 +103,13 @@ func (s *Screen) reach(ctx context.Context, text string, lock bool) (reached, er
 		return reached{}, none
 	}
 	parent := s.all[at]
+	// Before a policy reads anything: MySQL fixes what a transaction sees at
+	// its first read without a lock, and what follows has to be as of now.
+	if lock {
+		if _, err := parent.Source.Find(ctx, records.Everything, parts[2], true); err != nil {
+			return reached{}, err
+		}
+	}
 	if err := parent.MayViewAny(ctx); err != nil {
 		return reached{}, err
 	}
