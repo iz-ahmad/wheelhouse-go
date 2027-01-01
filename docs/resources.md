@@ -84,7 +84,7 @@ A badge value without a label is shown as words: `out_of_stock` reads "Out of st
 
 ## Columns of related records
 
-A column may read a relationship: `category.name`, `profile.bio`, `latest_deployment.name`, `tags.name`. Only `morph_to` can't be one.
+A column may read a relationship: `category.name`, `profile.bio`, `latest_deployment.name`, `tags.name`. A `morph_to` is named alone, as `column.Text("subject")`, and shows the title of whatever it points at (see [relationships](relations.md#morph_to)).
 
 - A relationship to one record (`belongs_to`, `has_one`, `morph_one`, `has_one_through`, and one of many) shows its value.
 - A relationship to many names the first five, in key order, and counts the rest: "Go, Web, API, CLI, SQL +2 more". Only `column.Text` shows one.
@@ -123,6 +123,10 @@ func (Products) Form() layout.Node {
 | `field.Toggle` | A bool |
 | `field.Date`, `field.DateTime` | A day, or a moment |
 | `field.BelongsTo` | A `belongs_to` record, picked from those the user may see; its model needs a resource |
+| `field.BelongsToMany` | The records of a many-to-many relationship |
+| `field.MorphTo` | The record a `morph_to` points at: a type, then one of its records |
+
+[Relationships](relations.md) has more on the last three, and on the tables of related records on a record's page.
 
 Any field takes `Label`, `Help`, `Placeholder`, `Required`, `ReadOnly`, `OnlyOnCreate`, `Default`, `Rules` and `VisibleWhen`. Text, numbers and amounts take `Min` and `Max`, text takes `Regex`, and most take `Unique`.
 
