@@ -176,3 +176,125 @@ test('more than one table shows as tabs', async ({ page }) => {
   await expect(page.getByRole('table', { name: 'Again' }).locator('tbody').getByRole('row')).toHaveCount(10)
   await expectAccessible(page)
 })
+
+// Product 9 is the French press.
+const dialog = (page: Page) => page.getByRole('alertdialog', { name: /^(New product|Edit .*)$/ })
+const field = (page: Page, name: string) => dialog(page).getByRole('textbox', { name, exact: true })
+const newProduct = (page: Page) => button(page, 'New product')
+const inDialog = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true })
+
+test('a product is made from its category, which is filled in', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 422/)
+  await open(page, ownServer)
+  await newProduct(page).click()
+
+  await expect(dialog(page)).toBeVisible()
+  await expect(field(page, 'Name (required)')).toBeFocused()
+  await expect(dialog(page).getByText('Category', { exact: true })).toHaveCount(0)
+  await field(page, 'Description').fill('Boils in a minute.')
+  await inDialog(page, 'Create').click()
+
+  await expect(field(page, 'Name (required)')).toBeFocused()
+  await expect(field(page, 'Name (required)')).toHaveAttribute('aria-invalid', 'true')
+  await expect(field(page, 'Description')).toHaveValue('Boils in a minute.')
+  await expectAccessible(page)
+  await shot(page, 'relations', 'new')
+
+  await field(page, 'Name (required)').fill('Milk frother')
+  await inDialog(page, 'Create').click()
+
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(newProduct(page)).toBeFocused()
+  await expect(range(page, '1–10 of 17', { exact: true })).toBeVisible()
+  await search(page).fill('frother')
+  await expect(table(page).getByRole('link', { name: 'Milk frother' })).toBeVisible()
+})
+
+test('creating another keeps the dialog open, and a clean one closes unasked', async ({ page, ownServer }) => {
+  await open(page, ownServer)
+  await newProduct(page).click()
+  await field(page, 'Name (required)').fill('Whisk')
+
+  await inDialog(page, 'Create & create another').click()
+
+  await expect(field(page, 'Name (required)')).toHaveValue('')
+  await expect(field(page, 'Name (required)')).toBeFocused()
+  await inDialog(page, 'Cancel').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(range(page, '1–10 of 17', { exact: true })).toBeVisible()
+})
+
+test('closing a dialog with typed input asks first', async ({ page }) => {
+  await open(page)
+  await newProduct(page).click()
+  await field(page, 'Name (required)').fill('Ladle')
+  const question = page.getByRole('alertdialog', { name: 'Close without saving?' })
+
+  await page.keyboard.press('Escape')
+  await question.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(field(page, 'Name (required)')).toHaveValue('Ladle')
+
+  await inDialog(page, 'Cancel').click()
+  await question.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(newProduct(page)).toBeFocused()
+})
+
+test('Back between a table’s pages keeps the dialog', async ({ page }) => {
+  await open(page)
+  await button(page, 'Next').click()
+  await expect(rows(page)).toHaveCount(6)
+  await newProduct(page).click()
+  await field(page, 'Name (required)').fill('Ladle')
+
+  await page.goBack()
+
+  await expect(page.getByRole('alertdialog', { name: 'Leave without saving?' })).toHaveCount(0)
+  await expect(field(page, 'Name (required)')).toHaveValue('Ladle')
+})
+
+test('a row is edited in a dialog', async ({ page, ownServer }) => {
+  await open(page, ownServer, `${kitchen}?q=press`)
+  await button(page, 'Actions for French press').click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+
+  await expect(page.getByRole('alertdialog', { name: 'Edit French press' })).toBeVisible()
+  await field(page, 'Name (required)').fill('French press, large press')
+  await inDialog(page, 'Save').click()
+
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(rows(page).first()).toContainText('French press, large press')
+  await expect(button(page, 'Actions for French press, large press')).toBeFocused()
+})
+
+test('a save over someone else’s change shows both', async ({ page, ownServer, problems }) => {
+  problems.allowConsole(/status of 409/)
+  await open(page, ownServer, `${kitchen}?q=press`)
+  await button(page, 'Actions for French press').click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await field(page, 'Name (required)').fill('Mine')
+  const record = `${ownServer}/admin/api/v1/resources/products/records/9`
+  const read = (await (await page.request.get(record)).json()) as { values: Record<string, { value: string | null }>; version: string }
+  const values = Object.fromEntries(Object.entries(read.values).map(([name, input]) => [name, input.value]))
+  const theirs = await page.request.put(record, {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+    data: { ...values, name: 'Theirs', _version: read.version },
+  })
+  expect(theirs.status()).toBe(200)
+  await inDialog(page, 'Save').click()
+
+  await expect(page.getByRole('alertdialog', { name: 'Someone else changed this record' })).toBeVisible()
+})
+
+test('an ended session keeps what is typed in the dialog', async ({ page, context, problems }) => {
+  problems.allowConsole(/status of 4(01|19)/)
+  await open(page)
+  await newProduct(page).click()
+  await field(page, 'Name (required)').fill('Ladle')
+  await context.clearCookies()
+
+  await inDialog(page, 'Create').click()
+
+  await expect(page.getByRole('alertdialog', { name: 'Your session ended' })).toBeVisible()
+  await expect(page.locator('input[value="Ladle"]')).toHaveCount(1)
+})
