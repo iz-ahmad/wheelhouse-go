@@ -4,7 +4,7 @@ An admin panel for [Laravel Go](https://go.laravel.com) applications.
 
 **Not ready for use.** wheelhouse-go is in early development: there is no release, and anything may change.
 
-So far it lists, filters (also by groups of conditions), totals, creates, edits, deletes and restores your models' records, on tables large and small, changes a value where it is shown, runs your own actions on one record or many, exports lists as Excel or CSV files, all within your own policies, and keeps each person's saved views and choice of columns. Start with [your first resource](docs/first-resource.md), or see all of the [documentation](docs/README.md).
+So far it lists, filters (also by groups of conditions), totals, creates, edits, deletes and restores your models' records, on tables large and small, changes a value where it is shown, manages related records, runs your own actions on one record or many, exports lists as Excel or CSV files, all within your own policies, and keeps each person's saved views and choice of columns. Start with [your first resource](docs/first-resource.md), or see all of the [documentation](docs/README.md).
 
 ## Requirements
 
