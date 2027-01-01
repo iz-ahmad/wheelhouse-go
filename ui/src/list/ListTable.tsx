@@ -39,8 +39,8 @@ interface Props {
     | undefined
   /** What the row under the list says, when a column here has totals. */
   totals: Pick<Footer, 'data' | 'error' | 'name' | 'onRetry'> | undefined
-  /** For the columns whose values can be changed in place. */
-  editing: Editing
+  /** For the columns whose values can be changed in place. Absent where none can. */
+  editing?: Editing
   ref: Ref<HTMLElement>
 }
 
@@ -154,16 +154,18 @@ export function ListTable({ label, columns, records, expected, sort, onSort, bus
                   // A date told as time ago has its own button.
                   const leads = index === 0 && href && !column.since ? href(record.key) : undefined
 
+                  const edited = editing && column.edits ? editing : undefined
+
                   return (
                     <td
                       key={column.name}
                       // A click beside an editable value doesn't open the record.
-                      data-menu={column.edits ? true : undefined}
+                      data-menu={edited ? true : undefined}
                       className={`border-b border-line px-4 py-2.5 group-last:border-b-0 ${numeric.has(column.kind) ? 'text-end tabular-nums' : 'text-start'} ${first}`}
                     >
-                      {column.edits ? (
+                      {edited ? (
                         <EditCell
-                          editing={editing}
+                          editing={edited}
                           column={column}
                           recordKey={record.key}
                           name={rows[at]?.title ?? record.key}
