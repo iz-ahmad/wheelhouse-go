@@ -21,7 +21,7 @@ var columnFuncs = map[spec.Kind]string{
 var fieldFuncs = map[spec.FieldKind]string{
 	spec.TextField: "Text", spec.TextareaField: "Textarea", spec.EmailField: "Email", spec.NumberField: "Number",
 	spec.DecimalField: "Decimal", spec.MoneyField: "Money", spec.SelectField: "Select", spec.ToggleField: "Toggle",
-	spec.DateField: "Date", spec.DateTimeField: "DateTime", spec.BelongsField: "BelongsTo",
+	spec.DateField: "Date", spec.DateTimeField: "DateTime", spec.BelongsField: "BelongsTo", spec.BelongsToManyField: "BelongsToMany",
 }
 
 // only refuses a value with anything set that isn't written, so that nothing is
