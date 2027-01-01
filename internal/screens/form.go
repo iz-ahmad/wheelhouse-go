@@ -719,7 +719,8 @@ func (b builder) units(said, source string, columns []Column, form *Form) {
 
 // Why the form can't make a whole record, or nothing. A derived form that
 // leaves a column out has no one to say it was meant.
-func (b builder) createOff(form *Form, derived bool) string {
+// filled are columns the panel writes itself, as a table does its parent's key.
+func (b builder) createOff(form *Form, derived bool, filled ...string) string {
 	if b.model.FillsItself() {
 		return ""
 	}
@@ -727,6 +728,9 @@ func (b builder) createOff(form *Form, derived bool) string {
 		return fmt.Sprintf(`its key %q isn't generated. Tag it db:",uuid" or db:",ulid", or fill it in a Creating hook.`, b.model.Key.Name)
 	}
 	written := map[string]bool{}
+	for _, column := range filled {
+		written[column] = true
+	}
 	for _, f := range form.Fields {
 		if !f.ReadOnly {
 			written[f.Column.Name] = true
