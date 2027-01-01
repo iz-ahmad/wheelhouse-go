@@ -112,7 +112,7 @@ func derivedFilters(model *meta.Model, columns []Column) []spec.Filter {
 		f := spec.Filter{Name: c.Name}
 		switch {
 		case c.Relation != nil:
-			if c.Related == nil || related[c.Relation.Name] {
+			if c.Related == nil || c.Reach != nil || related[c.Relation.Name] {
 				continue
 			}
 			related[c.Relation.Name] = true

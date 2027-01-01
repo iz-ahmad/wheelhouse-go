@@ -221,15 +221,7 @@ func (s *Screen) WriteExport(ctx context.Context, e Export, keys []any, w io.Wri
 	var headings, selected []string
 	for _, c := range columns {
 		headings = append(headings, headingsOf(ctx, c)...)
-		if c.Relation != nil {
-			selected = append(selected, c.Relation.ForeignKey)
-
-			continue
-		}
-		selected = append(selected, c.Field.Name)
-		if c.Currency != nil {
-			selected = append(selected, c.Currency.Name)
-		}
+		selected = append(selected, read(c)...)
 	}
 
 	file, err := sheet.New(w, e.Format, lang.Get(ctx, s.Label), headings)
@@ -280,11 +272,7 @@ func (s *Screen) writePart(ctx context.Context, file sheet.Writer, tab string, c
 		}
 		row = row[:0]
 		for _, c := range columns {
-			from := record
-			if c.Relation != nil {
-				from = related[c.Relation.Name][foreignKey(s.Model, record, c.Relation)]
-			}
-			row = appendValues(ctx, row, c, from)
+			row = s.appendColumn(ctx, row, c, record, related)
 		}
 		if err := file.Row(row); err != nil {
 			return err
@@ -312,6 +300,31 @@ func headingsOf(ctx context.Context, c Column) []string {
 	}
 
 	return []string{label}
+}
+
+// appendColumn adds what a column writes of a listed record, from the record or
+// from those it is related to.
+func (s *Screen) appendColumn(ctx context.Context, row []sheet.Value, c Column, record reflect.Value, found related) []sheet.Value {
+	switch {
+	case c.Reach != nil:
+		group := found.reached[c.Relation.Name][keyOf(record, s.Model.Key)]
+		if many(c.Reach) {
+			written := several(ctx, c, group, 0).Value
+			if written == nil {
+				return append(row, sheet.Value{Empty: true})
+			}
+
+			return append(row, sheet.Value{Text: *written})
+		}
+		record = reflect.Value{}
+		if len(group.Records) > 0 {
+			record = reflect.ValueOf(group.Records[0]).Elem()
+		}
+	case c.Relation != nil:
+		record = found.pointed[c.Relation.Name][foreignKey(s.Model, record, c.Relation)]
+	}
+
+	return appendValues(ctx, row, c, record)
 }
 
 // appendValues adds what a column writes of a record: one value, or an amount

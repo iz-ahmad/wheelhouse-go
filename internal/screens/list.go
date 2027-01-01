@@ -9,6 +9,8 @@ import (
 	"unicode"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/lang"
+	"go.laravel.com/number"
 	"go.laravel.com/pagination"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
@@ -104,15 +106,7 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 	query.Page, query.Total = req.Page, s.counting()
 	query.Cursors, query.Cursor = s.Paging == resource.CursorPaging, req.Cursor
 	for _, c := range s.Columns {
-		switch {
-		case c.Relation != nil:
-			query.Columns = append(query.Columns, c.Relation.ForeignKey)
-		default:
-			query.Columns = append(query.Columns, c.Field.Name)
-			if c.Currency != nil {
-				query.Columns = append(query.Columns, c.Currency.Name)
-			}
-		}
+		query.Columns = append(query.Columns, read(c)...)
 	}
 
 	page, err := s.from(req.Tab).List(ctx, query)
@@ -228,50 +222,92 @@ func (s *Screen) order(requested string) (sort, column string, desc bool) {
 	return s.Sort, name, desc
 }
 
+// read is the columns of the listed model that a column needs.
+func read(c Column) []string {
+	switch {
+	case c.Reach != nil:
+		return []string{c.Reach.Local}
+	case c.Relation != nil:
+		return []string{c.Relation.ForeignKey}
+	case c.Currency != nil:
+		return []string{c.Field.Name, c.Currency.Name}
+	default:
+		return []string{c.Field.Name}
+	}
+}
+
+// related is what the relationship columns of a page read.
+type related struct {
+	// pointed holds the belongs_to records, by the key they are pointed at
+	// with.
+	pointed map[string]map[string]reflect.Value
+	// reached holds the other relationships' records, by the listed record's
+	// key.
+	reached map[string]map[string]records.Group
+}
+
 // cells are what the columns show of a record, with the related records read
 // for it.
-func (s *Screen) cells(ctx context.Context, columns []Column, record reflect.Value, related map[string]map[string]reflect.Value, longest int) map[string]Cell {
+func (s *Screen) cells(ctx context.Context, columns []Column, record reflect.Value, found related, longest int) map[string]Cell {
 	out := map[string]Cell{}
 	for _, c := range columns {
-		from := record
-		if c.Relation != nil {
-			from = related[c.Relation.Name][foreignKey(s.Model, record, c.Relation)]
-		}
-		out[c.Name] = cell(ctx, c, from, longest)
+		out[c.Name] = s.cellOf(ctx, c, record, found, longest)
 	}
 
 	return out
 }
 
-// related reads each relationship's records for a page in one query, keyed by
-// the column the foreign keys point at.
-func (s *Screen) related(ctx context.Context, shown []Column, page []any) (map[string]map[string]reflect.Value, error) {
-	found := map[string]map[string]reflect.Value{}
+func (s *Screen) cellOf(ctx context.Context, c Column, record reflect.Value, found related, longest int) Cell {
+	switch {
+	case c.Reach != nil:
+		group := found.reached[c.Relation.Name][keyOf(record, s.Model.Key)]
+		if many(c.Reach) {
+			return several(ctx, c, group, longest)
+		}
+		if len(group.Records) == 0 {
+			return Cell{}
+		}
+
+		return cell(ctx, c, reflect.ValueOf(group.Records[0]).Elem(), longest)
+	case c.Relation != nil:
+		return cell(ctx, c, found.pointed[c.Relation.Name][foreignKey(s.Model, record, c.Relation)], longest)
+	default:
+		return cell(ctx, c, record, longest)
+	}
+}
+
+// How many of several related records a column names.
+const mostNamed = 5
+
+// several names the first of a relationship's records and counts the rest.
+func several(ctx context.Context, c Column, group records.Group, longest int) Cell {
+	var names []string
+	for _, record := range group.Records {
+		if named := cell(ctx, c, reflect.ValueOf(record).Elem(), longest).Value; named != nil {
+			names = append(names, *named)
+		}
+	}
+	written := strings.Join(names, ", ")
+	if written != "" {
+		written = *text(written, longest)
+	}
+	if more := group.Total - len(names); more > 0 {
+		written = strings.TrimSpace(written + " " + lang.Get(ctx, "+:count more", "count", number.Format(more)))
+	}
+	if written == "" {
+		return Cell{}
+	}
+
+	return Cell{Value: &written}
+}
+
+// related reads the records of each relationship for a page, in as many
+// queries for one record as for many.
+func (s *Screen) related(ctx context.Context, shown []Column, page []any) (related, error) {
+	found := related{pointed: map[string]map[string]reflect.Value{}, reached: map[string]map[string]records.Group{}}
 	for _, c := range shown {
-		if c.Relation == nil || found[c.Relation.Name] != nil {
+		if c.Relation == nil || found.pointed[c.Relation.Name] != nil || found.reached[c.Relation.Name] != nil {
 			continue
-		}
-		found[c.Relation.Name] = map[string]reflect.Value{}
-
-		var keys []any
-		seen := map[string]bool{}
-		for _, record := range page {
-			value := reflect.ValueOf(record).Elem()
-			key := foreignKey(s.Model, value, c.Relation)
-			if key != "" && !seen[key] {
-				seen[key] = true
-				field, _ := s.Model.Column(c.Relation.ForeignKey)
-				v, _ := plain(fieldOf(value, field.Index))
-				keys = append(keys, v.Interface())
-			}
-		}
-		if len(keys) == 0 {
-			continue
-		}
-
-		model, err := meta.Of(c.Relation.Related)
-		if err != nil {
-			return nil, err
 		}
 		var columns []string
 		for _, other := range shown {
@@ -282,22 +318,137 @@ func (s *Screen) related(ctx context.Context, shown []Column, page []any) (map[s
 				}
 			}
 		}
-
-		related, err := relatedRecords(ctx, c, columns, keys)
+		var err error
+		if c.Reach == nil {
+			found.pointed[c.Relation.Name], err = s.pointedAt(ctx, c, columns, page)
+		} else {
+			found.reached[c.Relation.Name], err = s.reachedBy(ctx, c, columns, page)
+		}
 		if err != nil {
-			return nil, err
-		}
-		owner, ok := model.Column(c.Relation.OwnerKey)
-		if !ok {
-			continue
-		}
-		for _, record := range related {
-			value := reflect.ValueOf(record).Elem()
-			found[c.Relation.Name][keyOf(value, owner)] = value
+			return related{}, err
 		}
 	}
 
 	return found, nil
+}
+
+// pointedAt reads the records a page's foreign keys point at in one query,
+// keyed by the column they point at.
+func (s *Screen) pointedAt(ctx context.Context, c Column, columns []string, page []any) (map[string]reflect.Value, error) {
+	found := map[string]reflect.Value{}
+	var keys []any
+	seen := map[string]bool{}
+	for _, record := range page {
+		value := reflect.ValueOf(record).Elem()
+		key := foreignKey(s.Model, value, c.Relation)
+		if key != "" && !seen[key] {
+			seen[key] = true
+			field, _ := s.Model.Column(c.Relation.ForeignKey)
+			v, _ := plain(fieldOf(value, field.Index))
+			keys = append(keys, v.Interface())
+		}
+	}
+	if len(keys) == 0 {
+		return found, nil
+	}
+
+	model, err := meta.Of(c.Relation.Related)
+	if err != nil {
+		return nil, err
+	}
+	read, err := relatedRecords(ctx, c, columns, keys)
+	if err != nil {
+		return nil, err
+	}
+	owner, ok := model.Column(c.Relation.OwnerKey)
+	if !ok {
+		return found, nil
+	}
+	for _, record := range read {
+		value := reflect.ValueOf(record).Elem()
+		found[keyOf(value, owner)] = value
+	}
+
+	return found, nil
+}
+
+// reachedBy reads what each record of a page reaches through a relationship,
+// keyed by the record's key. What the user may not see is neither read nor
+// counted.
+func (s *Screen) reachedBy(ctx context.Context, c Column, columns []string, page []any) (map[string]records.Group, error) {
+	found := map[string]records.Group{}
+	if len(page) == 0 {
+		return found, nil
+	}
+	err := c.Related.MayViewAny(ctx)
+	var denial *auth.Denial
+	switch {
+	case errors.As(err, &denial):
+		return found, nil
+	case err != nil:
+		return nil, err
+	}
+
+	var groups []records.Group
+	if c.Reach.OfMany {
+		groups, err = s.picked(ctx, c, columns, page)
+	} else {
+		local, _ := s.Model.Column(c.Reach.Local)
+		parents := make([]any, len(page))
+		for i, record := range page {
+			if value, ok := plain(fieldOf(reflect.ValueOf(record).Elem(), local.Index)); ok {
+				parents[i] = c.Reach.Held(value.Interface())
+			}
+		}
+		most := 1
+		if many(c.Reach) {
+			most = mostNamed
+		}
+		groups, err = c.Related.Source.PerParent(ctx, c.Related.Visible(ctx), *c.Reach, parents, columns, most)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for i, record := range page {
+		found[keyOf(reflect.ValueOf(record).Elem(), s.Model.Key)] = groups[i]
+	}
+
+	return found, nil
+}
+
+// picked is each record's one of many, by the framework's rules for which one
+// it is. One the user may not see shows as none, not as the next best.
+func (s *Screen) picked(ctx context.Context, c Column, columns []string, page []any) ([]records.Group, error) {
+	loaded, err := s.Source.Loaded(ctx, page, c.Relation.Name)
+	if err != nil {
+		return nil, err
+	}
+	key := c.Related.Model.Key
+	var keys []any
+	for _, one := range loaded {
+		if one != nil {
+			keys = append(keys, reflect.ValueOf(one).Elem().FieldByIndex(key.Index).Interface())
+		}
+	}
+	read, err := c.Related.Source.ByKeys(ctx, c.Related.Visible(ctx), key.Name, columns, keys)
+	if err != nil {
+		return nil, err
+	}
+	shown := map[string]any{}
+	for _, record := range read {
+		shown[keyOf(reflect.ValueOf(record).Elem(), key)] = record
+	}
+	groups := make([]records.Group, len(page))
+	for i, one := range loaded {
+		if one == nil {
+			continue
+		}
+		if record, ok := shown[keyOf(reflect.ValueOf(one).Elem(), key)]; ok {
+			groups[i].Records = []any{record}
+		}
+	}
+
+	return groups, nil
 }
 
 // A model with a resource is shown by that resource's rules.

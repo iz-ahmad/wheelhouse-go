@@ -366,6 +366,7 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		of.Form != nil && builders[at].createOff(of.Form, !of.Written.Form, filled...) == ""
 	for _, column := range of.Columns {
 		switch {
+		case column.Reach != nil:
 		case column.Relation != nil:
 			if column.Relation.Related == b.model.Type && slices.Contains(filled, column.Relation.ForeignKey) {
 				table.Hidden = append(table.Hidden, column.Name)

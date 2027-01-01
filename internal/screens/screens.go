@@ -95,6 +95,9 @@ type Column struct {
 	Currency *meta.Column
 	// Relation is set for a related column, such as "author.name".
 	Relation *meta.Relation
+	// Reach is set too when the relationship keeps its key on the related
+	// side, not in a column of the listed record.
+	Reach *meta.Link
 	// Related is the first resource of the related model, if there is one.
 	Related *Screen
 	// Edits is the form field that changes the value, or empty when the list
@@ -239,6 +242,12 @@ func (b builder) relate(source string, columns []Column, built []*Screen) {
 		at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Type == c.Relation.Related })
 		if at >= 0 {
 			columns[i].Related = built[at]
+			continue
+		}
+		if c.Reach != nil {
+			b.add(fmt.Sprintf("%s: %q is a %s relationship, and %s has no resource, so no policy could apply.",
+				source, c.Name, c.Relation.Kind, c.Relation.Related),
+				"Add one to Config.Resources.")
 			continue
 		}
 		related, err := meta.Of(c.Relation.Related)

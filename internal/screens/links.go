@@ -386,7 +386,7 @@ func (s *Screen) joinCells(ctx context.Context, text string, via records.Via, pa
 	}
 	for i := range rows {
 		if row, ok := held[rows[i].Key]; ok && row.IsValid() {
-			maps.Copy(rows[i].Cells, table.Pivot.cells(ctx, table.Pivot.Columns, row, nil, longestText))
+			maps.Copy(rows[i].Cells, table.Pivot.cells(ctx, table.Pivot.Columns, row, related{}, longestText))
 		}
 	}
 
