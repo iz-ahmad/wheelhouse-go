@@ -156,7 +156,7 @@ export default function DetailPage({ slug, recordKey, items, locale }: Props) {
       />
       {(resource.data?.tables.length ?? 0) > 0 && (
         <Suspense>
-          <RelationTables slug={slug} recordKey={recordKey} locale={locale} />
+          <RelationTables key={`${slug}/${recordKey}`} slug={slug} recordKey={recordKey} locale={locale} />
         </Suspense>
       )}
     </div>

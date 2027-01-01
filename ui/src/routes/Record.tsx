@@ -127,7 +127,7 @@ function FormPage({ slug, recordKey, items, locale, resource }: Omit<Props, 'edi
       {/* A record with a page of its own has its tables there, not under the form. */}
       {!resource.data.detail && resource.data.tables.length > 0 && (
         <Suspense>
-          <RelationTables slug={slug} recordKey={recordKey} locale={locale} />
+          <RelationTables key={`${slug}/${recordKey}`} slug={slug} recordKey={recordKey} locale={locale} />
         </Suspense>
       )}
     </div>
