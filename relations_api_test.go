@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/model"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/cond"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -333,6 +334,46 @@ func TestTheParentIsLockedBeforeAnythingElseIsRead(t *testing.T) {
 	}
 	if locked < 0 || locked > asked {
 		t.Errorf("the parent was locked at %d, after the policy read at %d:\n%s", locked, asked, strings.Join(queries, "\n"))
+	}
+}
+
+type conditionalEnvironments struct {
+	resource.Base[testapp.Environment]
+}
+
+// A name is asked for once there's a project.
+func (conditionalEnvironments) Form() layout.Node {
+	return layout.Stack(
+		field.Text("name").Required().VisibleWhen(cond.Not(cond.Empty("project_id"))),
+		field.Number("project_id").Required(),
+	)
+}
+
+func TestAConditionReadsTheParentThePanelFillsIn(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{resource.Of[testapp.Project](), conditionalEnvironments{}})
+	project := testapp.Project{TeamID: 1, Name: "mine"}
+	seed(t, client, &project)
+	via := through("projects", "environments", project.ID)
+
+	client.PostJSON(environments+"/records"+via, map[string]any{}).AssertStatus(http.StatusUnprocessableEntity)
+	client.PostJSON(environments+"/records"+via, nil).AssertStatus(http.StatusUnprocessableEntity)
+	res := client.PostJSON(environments+"/records"+via, map[string]any{"name": "before"})
+	res.AssertStatus(http.StatusCreated)
+	key := decode[api.Created](t, res).Key
+	id, err := strconv.ParseInt(key, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made := environment(t, client, id); made.Name != "before" {
+		t.Errorf("made %+v", made)
+	}
+
+	version := get[api.RecordDetail](t, client, "/resources/environments/records/"+key).Version
+	client.PutJSON(environments+"/records/"+key+via, map[string]any{"name": "after", "_version": version}).AssertOK()
+	if saved := environment(t, client, id); saved.Name != "after" {
+		t.Errorf("saved %+v", saved)
 	}
 }
 
