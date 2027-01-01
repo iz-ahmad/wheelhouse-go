@@ -1354,6 +1354,13 @@
             "description": "The default order: a column, with - in front for descending.",
             "type": "string"
           },
+          "tables": {
+            "description": "The related records on a record's page, of resources the user may open.",
+            "items": {
+              "$ref": "#/components/schemas/ApiTable"
+            },
+            "type": "array"
+          },
           "tabs": {
             "description": "A list opens on the first.",
             "items": {
@@ -1381,6 +1388,7 @@
           "filters",
           "conditions",
           "tabs",
+          "tables",
           "actions",
           "page_actions",
           "can_delete",
@@ -1626,6 +1634,63 @@
         },
         "required": [
           "counts"
+        ],
+        "type": "object"
+      },
+      "ApiTable": {
+        "properties": {
+          "creates": {
+            "description": "Whether a record can be created under the parent.",
+            "type": "boolean"
+          },
+          "fixed": {
+            "description": "Form fields the panel fills in itself.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hidden": {
+            "description": "Columns that only name the parent.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          },
+          "links": {
+            "description": "Whether existing records can be attached and detached.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The relationship's.",
+            "type": "string"
+          },
+          "one": {
+            "description": "Whether it holds one record at most.",
+            "type": "boolean"
+          },
+          "singular": {
+            "description": "What one related record is called.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The related resource's.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "slug",
+          "singular",
+          "creates",
+          "one",
+          "links",
+          "hidden",
+          "fixed"
         ],
         "type": "object"
       },
@@ -3450,6 +3515,15 @@
             }
           },
           {
+            "description": "A parent's relationship, as {slug}/{name}/{key}: only its records. The tab the list opens on doesn't apply.",
+            "in": "query",
+            "name": "via",
+            "schema": {
+              "description": "A parent's relationship, as {slug}/{name}/{key}: only its records. The tab the list opens on doesn't apply.",
+              "type": "string"
+            }
+          },
+          {
             "description": "A resource's slug.",
             "in": "path",
             "name": "resource",
@@ -3527,6 +3601,15 @@
       "post": {
         "operationId": "create",
         "parameters": [
+          {
+            "description": "A parent's relationship, as {slug}/{name}/{key}: the record is created under it.",
+            "in": "query",
+            "name": "via",
+            "schema": {
+              "description": "A parent's relationship, as {slug}/{name}/{key}: the record is created under it.",
+              "type": "string"
+            }
+          },
           {
             "description": "A resource's slug.",
             "in": "path",
@@ -3872,6 +3955,15 @@
       "put": {
         "operationId": "update",
         "parameters": [
+          {
+            "description": "A parent's relationship, as {slug}/{name}/{key}: the record has to be one of its.",
+            "in": "query",
+            "name": "via",
+            "schema": {
+              "description": "A parent's relationship, as {slug}/{name}/{key}: the record has to be one of its.",
+              "type": "string"
+            }
+          },
           {
             "description": "A resource's slug.",
             "in": "path",

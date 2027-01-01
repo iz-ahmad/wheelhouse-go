@@ -110,7 +110,7 @@ func serveForm(t *testing.T, r resource.Resource, others ...resource.Resource) f
 					}
 					current = found
 				}
-				values, err := screen.Checked(r, current)
+				values, err := screen.Checked(r, current, nil)
 				if err != nil {
 					return web.Fail(err)
 				}

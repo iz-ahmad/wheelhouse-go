@@ -118,7 +118,7 @@ func (s *Screen) edit(r *web.Request, key string, edit FieldEdit) (Record, error
 		return Record{}, err
 	}
 
-	return s.Update(whole, key)
+	return s.Update(whole, key, "")
 }
 
 func (s *Screen) editableField(name string) (Field, bool) {
