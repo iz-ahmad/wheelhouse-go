@@ -95,6 +95,24 @@ func products(ctx context.Context) error {
 	return prints(ctx)
 }
 
+var tagNames = []string{"Bestseller", "Gift idea", "Handmade", "Natural", "New in", "Sale"}
+
+// The first two products have two tags each.
+func tags(ctx context.Context) error {
+	var rows, links []db.Values
+	for i, name := range tagNames {
+		rows = append(rows, stamp(ctx, db.Values{"id": i + 1, "name": name}, time.Duration(200-i)*24*time.Hour))
+	}
+	for _, link := range [][2]int{{1, 1}, {1, 3}, {2, 2}, {2, 4}} {
+		links = append(links, db.Values{"product_id": link[0], "tag_id": link[1]})
+	}
+	if err := insert(ctx, "tags", rows); err != nil {
+		return err
+	}
+
+	return insert(ctx, "product_tag", links)
+}
+
 // prints adds as many drafts as BASIC_SAMPLE_PRINTS says, for trying a list
 // that is longer than one request can act on.
 func prints(ctx context.Context) error {
