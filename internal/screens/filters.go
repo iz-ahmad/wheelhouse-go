@@ -100,7 +100,8 @@ func (b builder) filters(s *Screen, built []*Screen) {
 	}
 }
 
-// The filters of a table's columns: those whose values the panel knows.
+// The filters of a table's columns: those whose values the panel knows. A column
+// masked with Display gets none: matching it would tell what the mask hides.
 func derivedFilters(model *meta.Model, columns []Column) []spec.Filter {
 	var out []spec.Filter
 	related := map[string]bool{}
@@ -133,7 +134,9 @@ func derivedFilters(model *meta.Model, columns []Column) []spec.Filter {
 				continue
 			}
 		}
-		out = append(out, f)
+		if !masked(columns, f.Name) {
+			out = append(out, f)
+		}
 	}
 
 	return out
@@ -343,16 +346,22 @@ func (b builder) filterOptions(call string, f Filter, shown Column) (Filter, boo
 	if !fine {
 		return Filter{}, false
 	}
-	// A constant such as 1 is matched as the column's own type.
-	f.Options = make([]any, len(values))
-	for i, value := range values {
-		f.Options[i] = reflect.ValueOf(value).Convert(want).Interface()
-	}
+	f.Options = converted(f.Column, values)
 	if f.Labels == nil {
 		f.Labels = shown.Labels
 	}
 
 	return f, true
+}
+
+// A constant such as 1 is matched as the column's own type.
+func converted(column meta.Column, values []any) []any {
+	out := make([]any, len(values))
+	for i, value := range values {
+		out[i] = reflect.ValueOf(value).Convert(meta.ValueType(column.Type)).Interface()
+	}
+
+	return out
 }
 
 // Offered are the filters the user in ctx may use: not the picker of a resource
@@ -375,15 +384,18 @@ func (s *Screen) Offered(ctx context.Context) ([]Filter, error) {
 	return out, nil
 }
 
-// FilterOptions are the records a filter's picker offers, and whether there are
-// more.
+// FilterOptions are the records a filter's picker offers, or those of a field
+// of the advanced filter, and whether there are more.
 func (s *Screen) FilterOptions(ctx context.Context, name, search string) ([]Option, bool, error) {
-	at := slices.IndexFunc(s.Filters, func(f Filter) bool { return f.Name == name && f.Relation != nil })
-	if at < 0 {
-		return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
+	picks := func(f Filter) bool { return f.Name == name && f.Relation != nil }
+	if at := slices.IndexFunc(s.Filters, picks); at >= 0 {
+		return offer(ctx, s.Filters[at].Related, s.Filters[at].Relation, search)
+	}
+	if at := slices.IndexFunc(s.Conditions, func(c Condition) bool { return picks(c.Filter) }); at >= 0 {
+		return offer(ctx, s.Conditions[at].Related, s.Conditions[at].Relation, search)
 	}
 
-	return offer(ctx, s.Filters[at].Related, s.Filters[at].Relation, search)
+	return nil, false, web.Errorf(http.StatusNotFound, "Not Found")
 }
 
 // narrow reads a request's filters, each "name:value". What the list has no use

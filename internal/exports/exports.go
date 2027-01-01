@@ -52,6 +52,7 @@ type asked struct {
 	Search  string   `json:"search,omitempty"`
 	Sort    string   `json:"sort,omitempty"`
 	Filters []string `json:"filters,omitempty"`
+	Where   string   `json:"where,omitempty"`
 	Columns []string `json:"columns,omitempty"`
 	// Narrowed is what of that narrowed the list its owner saw, and Shape what
 	// the Scope and tab made of the query.
@@ -77,7 +78,7 @@ func (r *Runner) Start(ctx context.Context, user string, s *screens.Screen, e sc
 	}
 	what, err := json.Marshal(asked{
 		Tab: e.Request.Tab, Search: e.Request.Search, Sort: e.Request.Sort,
-		Filters: e.Request.Filters, Columns: e.Columns, Narrowed: narrowed, Shape: shape,
+		Filters: e.Request.Filters, Where: e.Request.Where, Columns: e.Columns, Narrowed: narrowed, Shape: shape,
 	})
 	if err != nil {
 		return saved.Export{}, fmt.Errorf("wheelhouse: keeping what to export: %w", err)

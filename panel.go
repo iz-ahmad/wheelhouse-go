@@ -17,6 +17,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/internal/indexes"
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
 	"github.com/iz-ahmad/wheelhouse-go/internal/problems"
+	"github.com/iz-ahmad/wheelhouse-go/internal/runs"
 	"github.com/iz-ahmad/wheelhouse-go/internal/saved"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/theme"
@@ -29,8 +30,11 @@ type Panel[U auth.Authenticatable] struct {
 	links     links
 	screens   []*screens.Screen
 	runner    *exports.Runner
-	accent    theme.Tones
-	gate      gate[U]
+	// queued says that actions over many records can run on the queue.
+	queued bool
+	runs   *runs.Runner
+	accent theme.Tones
+	gate   gate[U]
 	// advisor is nil without APP_DEBUG.
 	advisor *indexes.Advisor
 	// input is where commands read piped input.
@@ -50,6 +54,8 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	cfg := Config[U]{
 		Path:  env.String("WHEELHOUSE_PATH", defaultPath),
 		Brand: Brand{Name: env.String("WHEELHOUSE_BRAND", appName)},
+		// Set before the application's functions run, so that one can turn it off.
+		Actions: Actions{Queue: true},
 	}
 	for _, change := range p.configure {
 		change(&cfg)
@@ -100,6 +106,18 @@ func (p *Panel[U]) Register(app *laravel.Registrar) error {
 	p.runner = exports.New(p.screens, p.actingAs, cfg.Exports.Disk, cfg.Exports.Keep)
 	app.Services(p.runner)
 	app.Jobs(exports.Run{}, exports.Clear{})
+	// A sync queue would run 100,000 records inside the request.
+	driver := app.Config().Queue.Connections[app.Config().Queue.Default].Driver
+	p.queued = cfg.Actions.Queue && driver != "sync" && driver != "discard"
+	p.runs = runs.New(p.screens, p.actingAs)
+	app.Services(p.runs)
+	// Registered even when off, so that a run queued before still runs.
+	app.Jobs(runs.Run{}, runs.Clear{})
+	if p.queued {
+		app.Schedule(func(_ context.Context, s *schedule.Schedule) {
+			s.Job(runs.Clear{}).Hourly().Name("wheelhouse.clear-runs")
+		})
+	}
 	if cfg.Exports.Queue {
 		app.Schedule(func(_ context.Context, s *schedule.Schedule) {
 			s.Job(exports.Clear{}).Hourly().Name("wheelhouse.clear-exports")

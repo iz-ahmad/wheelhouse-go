@@ -1,12 +1,12 @@
 import { lazy, type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Route, Switch, useLocation } from 'wouter'
+import { Redirect, Route, Switch, useLocation } from 'wouter'
 import { type Meta, type Preferences, useCounts, useSavePreferences } from '../api/queries'
 import type { PanelConfig } from '../config'
-import { Watching } from '../export/watching'
 import { browserStorage, pruneDrafts } from '../form/draft'
 import { m } from '../messages'
 import { Home } from '../routes/Home'
 import { NotFound } from '../routes/NotFound'
+import { type Watched, Watching } from '../tasks/watching'
 import { PageSkeleton } from '../ui/Skeleton'
 import { Tips } from '../ui/Tips'
 import { type Crumb, Page, type PageContext } from './context'
@@ -27,9 +27,9 @@ const List = lazy(() => import('../routes/List'))
 const CreatePage = lazy(() => import('../routes/Create'))
 const RecordPage = lazy(() => import('../routes/Record'))
 const TrashedPage = lazy(() => import('../routes/Trashed'))
-const ExportsPage = lazy(() => import('../routes/Exports'))
-// One that didn't arrive only leaves the news untold: the Exports page has it.
-const Watch = lazy(() => import('../export/Watch').catch(() => ({ default: () => null })))
+const TasksPage = lazy(() => import('../routes/Tasks'))
+// One that didn't arrive only leaves the news untold: the tasks page has it.
+const Watch = lazy(() => import('../tasks/Watch').catch(() => ({ default: () => null })))
 
 interface Props {
   config: PanelConfig
@@ -64,9 +64,12 @@ export function Shell({ config, meta, retried }: Props) {
     moved: retried,
   })
   const [crumb, setCrumb] = useState<Crumb>()
-  const [watched, setWatched] = useState<number[]>([])
-  const watch = useCallback((id: number) => setWatched((now) => [...now, id]), [])
-  const ended = useCallback((ids: number[]) => setWatched((now) => now.filter((id) => !ids.includes(id))), [])
+  const [watched, setWatched] = useState<Watched>({ exports: [], runs: [] })
+  const watch = useCallback((of: keyof Watched, id: number) => setWatched((now) => ({ ...now, [of]: [...now[of], id] })), [])
+  const ended = useCallback(
+    (of: keyof Watched, ids: number[]) => setWatched((now) => ({ ...now, [of]: now[of].filter((id) => !ids.includes(id)) })),
+    [],
+  )
   const [page] = useState<PageContext>(() => ({ brand: meta.brand, visitRef, owner: { path: config.path, user: meta.user.id }, setCrumb }))
 
   useEffect(() => {
@@ -120,9 +123,9 @@ export function Shell({ config, meta, retried }: Props) {
       <Shortcuts value={shortcuts}>
       <Notices lasts={config.noticeFor}>
         <ListKey onPress={list} />
-        {watched.length > 0 && (
+        {watched.exports.length + watched.runs.length > 0 && (
           <Suspense fallback={null}>
-            <Watch apiBase={config.apiBase} ids={watched} onDone={ended} />
+            <Watch apiBase={config.apiBase} locale={meta.locale} watched={watched} onDone={ended} />
           </Suspense>
         )}
         <LeaveGuard />
@@ -152,7 +155,7 @@ export function Shell({ config, meta, retried }: Props) {
                 onTheme={(theme) => choose({ theme })}
                 notSaved={save.isError}
                 signOutTo={config.signOut}
-                exports={meta.exports}
+                tasks={meta.tasks}
                 onShortcuts={list}
               />
             </TopBar>
@@ -164,8 +167,12 @@ export function Shell({ config, meta, retried }: Props) {
                     <Route path="/">
                       <Home items={meta.navigation} />
                     </Route>
+                    <Route path="/tasks">
+                      <TasksPage apiBase={config.apiBase} locale={meta.locale} />
+                    </Route>
+                    {/* Where the page was before runs joined it. */}
                     <Route path="/exports">
-                      {meta.exports ? <ExportsPage apiBase={config.apiBase} locale={meta.locale} /> : <NotFound />}
+                      <Redirect to="/tasks" replace />
                     </Route>
                     <Route path="/:resource">{({ resource }) => <List key={resource} slug={resource} items={meta.navigation} locale={meta.locale} />}</Route>
                     <Route path="/:resource/new">{({ resource }) => <CreatePage key={resource} slug={resource} locale={meta.locale} />}</Route>

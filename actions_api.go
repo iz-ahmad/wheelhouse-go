@@ -173,14 +173,8 @@ func (p *Panel[U]) runSelection(r *web.Request) *web.Response {
 	} else {
 		report, err = s.RunBulk(r, a, sel)
 	}
-	var recounted *screens.Recounted
-	switch {
-	case errors.As(err, &recounted):
-		return web.JSON(api.Recounted{
-			Message: lang.Get(r, "The number of matching records changed. Check it and try again."), Count: recounted.Count,
-		}).WithStatus(recounted.StatusCode())
-	case err != nil:
-		return web.Fail(err)
+	if err != nil {
+		return unrun(r, err)
 	}
 
 	out := api.BulkResult{
@@ -192,6 +186,18 @@ func (p *Panel[U]) runSelection(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(out)
+}
+
+// unrun is the answer to a run over many records that didn't happen.
+func unrun(r *web.Request, err error) *web.Response {
+	var recounted *screens.Recounted
+	if errors.As(err, &recounted) {
+		return web.JSON(api.Recounted{
+			Message: lang.Get(r, "The number of matching records changed. Check it and try again."), Count: recounted.Count,
+		}).WithStatus(recounted.StatusCode())
+	}
+
+	return web.Fail(err)
 }
 
 // selection is what the request asks to act on, within what a request may hold.
@@ -213,11 +219,13 @@ func selection(r *web.Request) (screens.Selection, *web.Response) {
 		return screens.Selection{}, web.Invalid("search", lang.Get(r, "Search for :max characters or fewer.", "max", longestSearch))
 	case len(m.Filter) > screens.MostFilterValues:
 		return screens.Selection{}, web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
+	case tooLong(r, m.Where) != nil:
+		return screens.Selection{}, tooLong(r, m.Where)
 	case long(m.After):
 		return screens.Selection{}, web.Invalid("after", lang.Get(r, "Reload the page and try again."))
 	}
 	sel.Matching = &screens.Matching{
-		Request: screens.Request{Tab: m.Tab, Search: m.Search, Filters: m.Filter},
+		Request: screens.Request{Tab: m.Tab, Search: m.Search, Filters: m.Filter, Where: m.Where},
 		Count:   m.Count, Left: m.Left, After: m.After,
 	}
 

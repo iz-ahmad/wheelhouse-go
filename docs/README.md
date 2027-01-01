@@ -36,6 +36,7 @@ Decision records, one for each choice that was hard to make:
 - [017. A trash for models with a deleted_at](adr/017-trash.md)
 - [018. Large tables](adr/018-large-tables.md)
 - [019. Exports](adr/019-exports.md)
+- [020. Advanced filter](adr/020-advanced-filter.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved

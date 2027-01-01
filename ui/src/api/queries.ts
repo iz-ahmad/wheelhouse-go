@@ -1,8 +1,9 @@
 import { keepPreviousData, MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore } from 'react'
 import type { ColumnChoice } from '../list/columns'
-import { type ApiFilter, forApi } from '../list/filters'
+import { forApi } from '../list/filters'
 import type { ListState } from '../list/listState'
+import { whereForApi } from '../list/where'
 import { ApiError, type Api } from './client'
 import type { components } from './schema'
 
@@ -22,6 +23,7 @@ export type Counted = components['schemas']['ApiCounted']
 type Inputs = components['schemas']['ApiInputs']
 export type DetailSchema = components['schemas']['ApiDetail']
 export type ApiExport = components['schemas']['ApiExport']
+export type ApiRun = components['schemas']['ApiRun']
 /** Where a picker's records come from: a form, a filter or an action's form. */
 export type OptionSource = 'options' | 'filters' | { action: string }
 
@@ -91,28 +93,45 @@ function useToday(): Date {
   return new Date(useSyncExternalStore(unchanging, () => new Date().toDateString()))
 }
 
+/** What a resource offers to narrow its list by. */
+type Offered = Pick<components['schemas']['ApiResource'], 'filters' | 'conditions'>
+
+// What narrows a list, as the API takes it.
+function narrowedBy(state: ListState, offered: Offered | undefined, today: Date) {
+  const where = whereForApi(state.where, offered?.conditions ?? [], today)
+
+  return {
+    tab: state.tab,
+    search: state.search,
+    filter: forApi(state.filters, offered?.filters ?? [], today),
+    ...(where !== '' && { where }),
+  }
+}
+
+// A narrowed list waits to know what is on offer.
+const askable = (state: ListState, offered: Offered | undefined) =>
+  offered !== undefined || (Object.keys(state.filters).length === 0 && state.where === '')
+
 // What a list leaves out, whatever its page and order.
-const narrowing = (query: { tab: string; search: string; filter: string[] }) => JSON.stringify([query.tab, query.search, query.filter])
+const narrowing = (query: ReturnType<typeof narrowedBy>) => JSON.stringify([query.tab, query.search, query.filter, query.where])
 
 /**
  * The rows last seen stay until the next ones arrive. A filtered list is asked
  * for once the filters on offer are known.
  */
-export function useRecords(slug: string, state: ListState, offered: ApiFilter[] | undefined) {
+export function useRecords(slug: string, state: ListState, offered: Offered | undefined) {
   const api = useApi()
   const today = useToday()
   const query = {
+    ...narrowedBy(state, offered, today),
     page: state.page,
     per_page: state.perPage,
     sort: state.sort,
-    search: state.search,
-    tab: state.tab,
-    filter: forApi(state.filters, offered ?? [], today),
     ...(state.cursor !== '' && { cursor: state.cursor }),
   }
 
   return useQuery({
-    enabled: offered !== undefined || Object.keys(state.filters).length === 0,
+    enabled: askable(state, offered),
     queryKey: ['records', slug, query],
     // readAt is what "3 days ago" is counted from.
     queryFn: async ({ signal }) => ({
@@ -128,13 +147,13 @@ export function useRecords(slug: string, state: ListState, offered: ApiFilter[] 
  * The totals of every record the list matches, whatever the page and order. Old
  * ones are never kept: they would stand under rows they don't add up.
  */
-export function useTotals(slug: string, state: ListState, offered: ApiFilter[] | undefined, enabled: boolean) {
+export function useTotals(slug: string, state: ListState, offered: Offered | undefined, enabled: boolean) {
   const api = useApi()
   const today = useToday()
-  const query = { search: state.search, tab: state.tab, filter: forApi(state.filters, offered ?? [], today) }
+  const query = narrowedBy(state, offered, today)
 
   const totals = useQuery({
-    enabled: enabled && (offered !== undefined || Object.keys(state.filters).length === 0),
+    enabled: enabled && askable(state, offered),
     queryKey: ['totals', slug, query],
     queryFn: ({ signal }) => api.get('/resources/{resource}/totals', { params: { resource: slug }, query, signal }),
   })
@@ -143,10 +162,10 @@ export function useTotals(slug: string, state: ListState, offered: ApiFilter[] |
 }
 
 /** What a list shows, as a run over all of it asks for it. */
-export function useMatching(state: ListState, offered: ApiFilter[] | undefined) {
+export function useMatching(state: ListState, offered: Offered | undefined) {
   const today = useToday()
 
-  return { tab: state.tab, search: state.search, filter: forApi(state.filters, offered ?? [], today) }
+  return narrowedBy(state, offered, today)
 }
 
 /** Counts what a run over all that match would take, for a list that has no number. */
@@ -176,10 +195,29 @@ export function useRunSelection(slug: string) {
       ),
   })
 
+  const later = useMutation({
+    mutationFn: ({ action, values, matching }: { action: string; values: Inputs; matching: components['schemas']['ApiMatching'] }) =>
+      api.post('/resources/{resource}/actions/{action}/queue', { ...values, _matching: matching }, { params: { resource: slug, action } }),
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: ['runs'] })
+      // The menu may have had no way to Background tasks until now.
+      void queries.invalidateQueries({ queryKey: ['meta'] })
+    },
+  })
+
   return {
     send: (action: string, values: Inputs, part: SelectionPart) => run.mutateAsync({ action, values, part }),
+    /** Leaves the run to the queue. */
+    queue: (action: string, values: Inputs, matching: components['schemas']['ApiMatching']) => later.mutateAsync({ action, values, matching }),
     settle: () => changed(queries),
   }
+}
+
+/** Reads again what a run that ended may have changed. */
+export function useSettle() {
+  const queries = useQueryClient()
+
+  return useCallback(() => changed(queries), [queries])
 }
 
 /** Whatever the filters and search, within what the user may see. */
@@ -203,17 +241,57 @@ export function useSavePreferences() {
   })
 }
 
-const unfinished = ({ state }: ApiExport) => state === 'waiting' || state === 'running'
+const unfinished = ({ state }: { state: ApiExport['state'] | ApiRun['state'] }) => state === 'waiting' || state === 'running'
 
-/** The user's exports, asked again every so often while one is unfinished and the page is looked at. */
-export function useExports(every: number) {
+/**
+ * The user's exports, asked again every so often while one is unfinished and the
+ * page is looked at, and every idle milliseconds otherwise.
+ */
+export function useExports(every: number, idle: number | false = false) {
   const api = useApi()
 
   return useQuery({
     queryKey: ['exports'],
-    queryFn: ({ signal }) => api.get('/exports', { signal }),
+    // Without a queue and without files there is no list, which is an empty one.
+    queryFn: ({ signal }) =>
+      api.get('/exports', { signal }).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return { exports: [] }
+        throw error
+      }),
     staleTime: 0,
-    refetchInterval: ({ state }) => (state.data?.exports.some(unfinished) ? every : false),
+    refetchInterval: ({ state }) => (state.data?.exports.some(unfinished) ? every : idle),
+  })
+}
+
+export function useRuns(every: number, idle: number | false = false) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['runs'],
+    queryFn: ({ signal }) => api.get('/runs', { signal }),
+    staleTime: 0,
+    refetchInterval: ({ state }) => (state.data?.runs.some(unfinished) ? every : idle),
+  })
+}
+
+export function useStopRun() {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: number) => api.post('/runs/{run}/stop', undefined, { params: { run: id } }),
+    onSettled: () => queries.invalidateQueries({ queryKey: ['runs'] }),
+  })
+}
+
+export function useRemoveRun() {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: number) => api.delete('/runs/{run}', { params: { run: id } }),
+    // Also after a failure: it may be gone already.
+    onSettled: () => queries.invalidateQueries({ queryKey: ['runs'] }),
   })
 }
 

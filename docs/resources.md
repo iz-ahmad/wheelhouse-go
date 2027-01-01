@@ -232,6 +232,8 @@ A list can be narrowed by the columns of its table, without any code:
 | A column of a relationship, such as `category.name` | One or more related records, when that model has a resource. Its policy decides which are offered |
 | A date, or a date and time | From one day to another |
 
+A column with `Display` gets no filter, nor does a relationship that has such a column, because matching it would tell what the mask hides.
+
 `Filters` chooses them yourself. It replaces the derived ones, and an empty list means none.
 
 ```go
@@ -258,6 +260,49 @@ In the API, each value is `filter=name:value`, repeated: `filter=status:live&fil
 
 A relationship filter matches only records its own resource shows the user, so it can't be used to find out what points at a hidden one.
 
+## Advanced filter
+
+A list also takes conditions in groups, where all of a group apply or any of them, such as chairs that have five reviews or more and are live or out of stock. There is nothing to write.
+
+The Filters button opens it, under "Advanced filter". Each condition picks a field, a comparison and a value, and "Add group" puts conditions together with their own "all" or "any". Apply narrows the list, which shows one chip that says the conditions in words. The chip opens the builder again and its × clears it. It stays in the list's address, so a link, a reload or a saved view brings it back. A date is a day where the reader is, and "is in the last" counts back from today, so a saved view moves with the calendar. It applies beside the other filters: both have to hold.
+
+The address and the API take it as `where`:
+
+```json
+{"all": [
+  ["name", "contains", "chair"],
+  ["reviews", "count", "5.."],
+  {"any": [["status", "any_of", "live"], ["stock", "between", "..0"]]}
+]}
+```
+
+A group is `{"all": […]}` or `{"any": […]}`, and holds conditions and other groups. A condition is a field, a comparison and its values, all as strings.
+
+| Field | Comparisons | Values |
+| --- | --- | --- |
+| A string | `contains`, `lacks`, `starts`, `ends`, `is`, `is_not` | A text, matched without regard to case |
+| A string or number with named values | `any_of`, `none_of` | One or more of them |
+| A bool | `is` | `true` or `false` |
+| A relationship with a resource, such as `category` | `any_of`, `none_of` | Keys of related records |
+| A date, or a date and time | `between`, `outside` | `from..to`, as in a filter, either end open |
+| A number, or money in its currency | `between`, `outside` | `from..to` |
+| A has-one or has-many relationship with a resource, such as `reviews` | `count` | How many related records, as `n..m`, either end open |
+
+The panel's address may also hold `["created_at", "last", "30"]`, which the panel turns into `between` before it asks. The API doesn't read `last`.
+
+A field that can be without a value also takes `empty` and `filled`, with no values. A string is empty when it holds no value or `""`, and a relationship when it points at nothing the user can see.
+
+The fields are the list's filters, then the columns of its table, hidden ones too, then those relationships. Left out are secrets, a column with `Display` that no filter in your `Filters()` names, because matching it would tell what the mask hides, a text column that holds a UUID, money whose currency is stored beside it unless a filter names one, and a relationship whose model has no resource or whose field is `json:"-"`. A field of a resource the user may not open isn't offered. A name is the filter's or the column's, and the resource's description in the API lists them with their comparisons.
+
+- `lacks`, `is_not`, `none_of` and `outside` are the exact opposites, so they also match what has no value. An amount in another currency is outside every range.
+- Related records are those the related resource's policy shows the user, without the trashed ones.
+- A condition that can't be read refuses the whole filter, with a message, rather than being left out: an unknown field, comparison or value could otherwise show, export or delete more than was asked for. The same goes for a saved view that names a column or a value that is gone. A picked record that is gone, or that the user can't see, is left out of `any_of`, which only narrows, and refuses `none_of`, which would widen.
+- It holds 20 conditions, groups 3 deep, 50 values in a condition, 200 characters in a value and 2,000 in all. A request with one counts as a search against the person's limit.
+
+It narrows everything a filter does: the list, its totals, exports, and selecting all that match, also in a queued run. Tab counts ignore it, as they ignore filters. A text condition reads the table's rows as search does, and a `count` reads the related table, so index its foreign key. On a million rows with that index, a page under twenty conditions in three levels, three of them counts, took up to 2.5 s on SQLite and 1.8 s on PostgreSQL on a development machine. The slowest case is one that few rows match, which reads the whole table.
+
+To leave a resource without it, set `NoAdvancedFilter` in its `Meta`.
+
 ## Tabs
 
 `Tabs` splits a list into views of it. The first is the one the list opens on.
@@ -282,7 +327,7 @@ A tab is not a permission: it narrows what the policy's `Scope` allows and can't
 
 ## Saved views
 
-The Views button keeps the list as it is under a name: its tab, filters, search, order and rows per page, but not its columns or the page number. The button shows a view's name while the list matches it, and the menu renames it, updates it to what is on screen, or deletes it.
+The Views button keeps the list as it is under a name: its tab, filters, advanced filter, search, order and rows per page, but not its columns or the page number. The button shows a view's name while the list matches it, and the menu renames it, updates it to what is on screen, or deletes it.
 
 A view is its owner's alone. A person keeps up to 50 of them on a resource, with names of up to 60 characters. Opening one is like opening a link to the list: the policy and its `Scope` apply as they always do, so a view never shows more than its owner may see.
 

@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/actions/{action}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run an action, or delete, on more than 10,000 records in the background. */
+        post: operations["queueSelection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/actions/{action}/selection": {
         parameters: {
             query?: never;
@@ -283,7 +300,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Count what a run over all that match would act on, up to 10,000. */
+        /** Count what a run over all that match would act on, up to the most it may take. */
         get: operations["matching"];
         put?: never;
         post?: never;
@@ -470,6 +487,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the user's runs. */
+        get: operations["runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a run that is over. */
+        delete: operations["removeRun"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a run at the record it is on. */
+        post: operations["stopRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -502,6 +570,8 @@ export interface components {
             icon: string;
             label: string;
             name: string;
+            /** @description Whether it can run on more records than a request holds. */
+            queue: boolean;
         };
         ApiActionResult: {
             message: string;
@@ -512,6 +582,10 @@ export interface components {
             /** @description What was matched: each value of a select or a picker, or a range as it was read. */
             choices: components["schemas"]["ApiChoice"][];
             name: string;
+        };
+        ApiAppliedWhere: {
+            choices: components["schemas"]["ApiChoice"][];
+            field: string;
         };
         ApiBulkFailure: {
             key: string;
@@ -572,6 +646,20 @@ export interface components {
             columns: {
                 [key: string]: boolean;
             };
+        };
+        ApiCondition: {
+            /** @description What a number range's amounts are in. */
+            currency?: string;
+            /** @enum {string} */
+            kind: "text" | "select" | "boolean" | "belongs_to" | "date_range" | "number_range" | "related";
+            label: string;
+            /** @description A date range takes times, not days. */
+            moment?: boolean;
+            name: string;
+            /** @description contains, lacks, starts, ends, is, is_not, any_of, none_of, between, outside, count, empty or filled. */
+            operators: string[];
+            /** @description A select's. */
+            options?: components["schemas"]["ApiChoice"][];
         };
         ApiConflict: {
             current: components["schemas"]["ApiRecordDetail"];
@@ -739,19 +827,19 @@ export interface components {
         ApiMatching: {
             /** @description The next of the last answer. */
             after?: string;
-            /** @description How many there were when the person confirmed. */
+            /** @description How many there were when the person confirmed. Only a queued run takes more than 10,000. */
             count: number;
             filter?: string[];
             /** @description How many of them are still to do. */
             left: number;
             search?: string;
             tab?: string;
+            /** @description The advanced filter as JSON. */
+            where?: string;
         };
         ApiMeta: {
             /** @description What the panel calls itself. */
             brand: string;
-            /** @description There is an Exports page. */
-            exports: boolean;
             /** @description The request's language, such as en or pt-BR. */
             locale: string;
             /** @description The resources the user may open. */
@@ -759,6 +847,8 @@ export interface components {
             /** @description Where the panel is served. */
             path: string;
             preferences: components["schemas"]["ApiPreferences"];
+            /** @description There is work in the background to look at. */
+            tasks: boolean;
             user: components["schemas"]["ApiUser"];
             /** @description The panel's version. */
             version: string;
@@ -842,6 +932,8 @@ export interface components {
             total: null | number;
             /** @description Whether there are more than total. */
             total_capped: boolean;
+            /** @description The records the advanced filter's pickers matched. */
+            where: components["schemas"]["ApiAppliedWhere"][];
         };
         ApiResource: {
             /** @description What may be done to a record; the record says which apply. */
@@ -862,11 +954,15 @@ export interface components {
             /** @description Whether a title may link to its record. */
             can_view: boolean;
             columns: components["schemas"]["ApiColumn"][];
+            /** @description The fields of the advanced filter that the user may use. None means the list has no advanced filter. */
+            conditions: components["schemas"]["ApiCondition"][];
             /** @description Whether a record has a page to read it on. */
             detail: boolean;
             /** @description Those the user may use. */
             filters: components["schemas"]["ApiFilter"][];
             label: string;
+            /** @description The most records a run over all that match may take. More than 10,000 are queued. */
+            most_matching: number;
             /** @description Those the user may run, on no record. */
             page_actions: components["schemas"]["ApiAction"][];
             /**
@@ -885,6 +981,38 @@ export interface components {
             tabs: components["schemas"]["ApiTab"][];
             /** @description Whether deleting moves a record to the trash, the last tab. */
             trash: boolean;
+        };
+        ApiRun: {
+            /** @description An action's name, or delete, restore or force-delete. */
+            action: string;
+            action_label: string;
+            /** Format: date-time */
+            createdAt: string;
+            done: number;
+            failed: number;
+            gone: number;
+            /** @description How many it has been through. */
+            handled: number;
+            /** Format: int64 */
+            id: number;
+            label: string;
+            not_applicable: number;
+            /** @description Why it stopped or failed, or empty. */
+            problem: string;
+            /** @description Some of those refused or failed. */
+            refusals: components["schemas"]["ApiBulkFailure"][];
+            refused: number;
+            /** @description The resource's slug. */
+            resource: string;
+            /** @description It has waited over a minute for a worker, or not moved for two. */
+            slow: boolean;
+            /** @enum {string} */
+            state: "waiting" | "running" | "done" | "stopped" | "failed";
+            /** @description How many records were confirmed. */
+            total: number;
+        };
+        ApiRuns: {
+            runs: components["schemas"]["ApiRun"][];
         };
         ApiSearchGroup: {
             hits: components["schemas"]["ApiSearchHit"][];
@@ -1509,6 +1637,98 @@ export interface operations {
             };
         };
     };
+    queueSelection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description An action's name. */
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiSelection"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiRun"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiConflict"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     runSelection: {
         parameters: {
             query?: never;
@@ -1713,6 +1933,8 @@ export interface operations {
                 filter?: string[];
                 /** @description A column, with - in front for descending. */
                 sort?: string;
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {
@@ -1811,7 +2033,7 @@ export interface operations {
             path: {
                 /** @description A resource's slug. */
                 resource: string;
-                /** @description A relationship filter's name. */
+                /** @description The name of a relationship filter, or of a relationship condition. */
                 filter: string;
             };
             cookie?: never;
@@ -1932,6 +2154,8 @@ export interface operations {
                 tab?: string;
                 /** @description Each name:value, repeated. A range is name:from..to. */
                 filter?: string[];
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {
@@ -2094,6 +2318,8 @@ export interface operations {
                 tab?: string;
                 /** @description Each name:value, repeated. A range is name:from..to. */
                 filter?: string[];
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {
@@ -2652,6 +2878,8 @@ export interface operations {
                 tab?: string;
                 /** @description Each name:value, repeated. A range is name:from..to. */
                 filter?: string[];
+                /** @description The advanced filter as JSON. One that can't be applied whole is refused. */
+                where?: string;
             };
             header?: never;
             path: {
@@ -3093,6 +3321,147 @@ export interface operations {
                 resource: string;
                 /** @description A saved view's ID. */
                 view: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiRuns"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    removeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiConflict"];
+                };
+            };
+        };
+    };
+    stopRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: number;
             };
             cookie?: never;
         };

@@ -131,7 +131,7 @@ func TestAViewIsChecked(t *testing.T) {
 	client := saving(t)
 	kept(t, client, "Low stock", "")
 	other := kept(t, client, "Other", "")
-	kept(t, client, strings.Repeat("é", 60), strings.Repeat("a", 2000))
+	kept(t, client, strings.Repeat("é", 60), strings.Repeat("a", 8000))
 
 	for _, c := range []struct{ name, query, input string }{
 		{"", "", "name"},
@@ -139,7 +139,7 @@ func TestAViewIsChecked(t *testing.T) {
 		{strings.Repeat("é", 61), "", "name"},
 		{"bad\x07name", "", "name"},
 		{"LOW STOCK", "", "name"},
-		{"long", strings.Repeat("a", 2001), "query"},
+		{"long", strings.Repeat("a", 8001), "query"},
 		{"broken", "search=%zz", "query"},
 	} {
 		client.PostJSON(productViews, api.ViewInput{Name: c.name, Query: c.query}).
@@ -303,7 +303,7 @@ func TestRegisteringTwiceAddsEachMigrationOnce(t *testing.T) {
 				panel = append(panel, m.Name)
 			}
 		}
-		want := []string{"2026_12_27_000001_create_wheelhouse_views_table", "2026_12_27_000002_create_wheelhouse_preferences_table", "2026_12_29_000001_create_wheelhouse_exports_table"}
+		want := []string{"2026_12_27_000001_create_wheelhouse_views_table", "2026_12_27_000002_create_wheelhouse_preferences_table", "2026_12_29_000001_create_wheelhouse_exports_table", "2026_12_30_000001_create_wheelhouse_runs_table"}
 		if !slices.Equal(panel, want) {
 			t.Errorf("the panel adds %q", panel)
 		}

@@ -89,14 +89,14 @@ func (s *Screen) Trashed(ctx context.Context, key string) (Record, error) {
 
 // Restore takes a record out of the trash.
 func (s *Screen) Restore(ctx context.Context, key string) error {
-	_, err := s.restore(ctx, key)
+	_, err := s.restore(ctx, key, nil)
 
 	return err
 }
 
 // ForceDelete removes a record in the trash for good.
 func (s *Screen) ForceDelete(ctx context.Context, key string) error {
-	_, err := s.forceDelete(ctx, key)
+	_, err := s.forceDelete(ctx, key, nil)
 
 	return err
 }
@@ -107,7 +107,7 @@ func (s *Screen) RestoreBulk(ctx context.Context, sel Selection) (Report, error)
 		return Report{}, s.noTrash()
 	}
 
-	return s.over(ctx, "restore", sel, true, s.restore)
+	return s.over(ctx, "restore", sel, true, alone(s.restore))
 }
 
 // ForceDeleteBulk deletes for good each selected record the user may.
@@ -116,11 +116,11 @@ func (s *Screen) ForceDeleteBulk(ctx context.Context, sel Selection) (Report, er
 		return Report{}, s.noTrash()
 	}
 
-	return s.over(ctx, "force-delete", sel, true, s.forceDelete)
+	return s.over(ctx, "force-delete", sel, true, alone(s.forceDelete))
 }
 
-func (s *Screen) restore(ctx context.Context, key string) (string, error) {
-	return s.thrown(ctx, key, s.MayRestore, false, func(ctx context.Context, record any) error {
+func (s *Screen) restore(ctx context.Context, key string, last func(context.Context) error) (string, error) {
+	return s.thrown(ctx, key, s.MayRestore, false, last, func(ctx context.Context, record any) error {
 		if err := s.Source.SetDeleted(ctx, record, nil); err != nil {
 			return err
 		}
@@ -131,14 +131,14 @@ func (s *Screen) restore(ctx context.Context, key string) (string, error) {
 	})
 }
 
-func (s *Screen) forceDelete(ctx context.Context, key string) (string, error) {
-	return s.thrown(ctx, key, s.MayForceDelete, true, s.Source.Delete)
+func (s *Screen) forceDelete(ctx context.Context, key string, last func(context.Context) error) (string, error) {
+	return s.thrown(ctx, key, s.MayForceDelete, true, last, s.Source.Delete)
 }
 
 // thrown does something to a record in the trash. Only one that is there is
 // found, so one already restored is left alone and a live one is never deleted
 // for good.
-func (s *Screen) thrown(ctx context.Context, key string, may func(context.Context, any) error, deleting bool, do func(context.Context, any) error) (title string, err error) {
+func (s *Screen) thrown(ctx context.Context, key string, may func(context.Context, any) error, deleting bool, last func(context.Context) error, do func(context.Context, any) error) (title string, err error) {
 	if !s.Trash {
 		return "", s.noTrash()
 	}
@@ -158,7 +158,11 @@ func (s *Screen) thrown(ctx context.Context, key string, may func(context.Contex
 			return err
 		}
 
-		return do(ctx, record)
+		if err := do(ctx, record); err != nil {
+			return err
+		}
+
+		return after(ctx, last)
 	})
 	if err != nil {
 		return title, refusal(ctx, err, deleting, nil)

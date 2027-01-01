@@ -35,6 +35,9 @@ func TestEveryOptionReturnsAChangedCopy(t *testing.T) {
 	if plain.Label != "" || plain.Icon != "" || plain.Confirm != "" || plain.Danger || plain.Single || plain.Form != nil || plain.Can != nil || plain.Applies != nil {
 		t.Errorf("the first one changed: %+v", plain)
 	}
+	if off := base.NoQueue(); !off.Spec().NoQueue || base.Spec().NoQueue {
+		t.Errorf("NoQueue: got %+v and %+v", off.Spec(), base.Spec())
+	}
 	got := changed.Spec()
 	if got.Name != "publish" || got.Label != "Make live" || got.Icon != "send" || got.Confirm != "Sure?" || !got.Danger || !got.Single || got.Page {
 		t.Errorf("got %+v", got)

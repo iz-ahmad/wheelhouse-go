@@ -145,14 +145,42 @@ Each record gets its own transaction and the same checks, so one that refuses do
 
 A run over many records shows the number before it asks, then how far it is, with a button to stop it after the part in hand. When every record was done, a notice says how many. Otherwise a dialog says how many were done, didn't apply or were gone, and names each refusal with its reason. Refused records stay selected, so they can be put right. A run over many records doesn't use the result's `Message` or `To`.
 
-A run goes in parts of at most 100 records, and a part starts no new record after 5 seconds. Nothing carries on once the page is closed, and leaving it asks first. What was done stays done, however a run ends:
+A run in the page goes in parts of at most 100 records, and a part starts no new record after 5 seconds. Nothing carries on once the page is closed, and leaving it asks first. What was done stays done, however a run ends:
 
 - **Stopped:** someone stopped it, a function returned an unexpected error, or the server refused a later part. The rest weren't changed.
 - **Lost:** a part got no answer, so up to 100 more records may have been done. The panel never sends a part again. It offers to reload the list.
 
-At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000. All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It works whatever `Meta.Total` says: without an exact total the panel counts first, no further than 10,000. It isn't offered while the search service is down.
+At most 1,000 records can be ticked by hand, and a run over all that match takes at most 10,000 in the page, or 100,000 [in the background](#in-the-background). All that match is the tab, search and filters, applied again on the server within the policy's scope. If there are no longer as many as the person confirmed, nothing runs and they are asked again. It works whatever `Meta.Total` says: without an exact total the panel counts first, no further than 10,000, or 100,000 with a queue. It isn't offered while the search service is down.
 
 Deleting a selection is built in where the policy lets people delete. `Meta.NoBulkDelete` removes it.
+
+### In the background
+
+With a queue that runs jobs later, a run over all that match may take up to 100,000 records, and one over 10,000 is done by your queue worker. It goes on with the page closed. This covers `Each` actions without `Single`, and deleting, restoring and deleting for good.
+
+The person is told when it ends, on whatever page of the panel they are. The **Background tasks** page shows each run's progress, what it did and the first 50 refusals with their reasons, and stops or removes it. It also says when a run hasn't started or has stopped moving, which usually means no worker is running. An action that isn't queued can't be chosen while more than 10,000 are selected.
+
+It needs `QUEUE_CONNECTION` set to `database`, with `queue.CreateTables` in a migration, or `redis`, a worker that is kept running (`go run . queue:work` or `./app queue:work`), and the panel's migration (`laravel migrate`). With `sync` or `discard` runs stay in the page, at most 10,000. `wheelhouse:doctor` warns of a missing `jobs` table.
+
+It is on by default. `cfg.Actions.Queue = false` turns it off, and `NoQueue` keeps one action in the page:
+
+```go
+action.Each("publish", publish).NoQueue().Can(editor),
+```
+
+A queued run does each record as the page does: in its own transaction, locked, within the scope, after asking `View`, `Can` and `When`. A record's change and the run's place are saved together, so a run that a worker left half done goes on where it was and does no record twice, even by an action without `When`.
+
+A queued run keeps the tab, search and filters, not a list of records, and applies them again as it goes. It takes no record made since it was asked for, and never more than the person confirmed. One that stops matching before the run reaches it is left alone, and an older one that starts to match may be taken in its place. Restoring and deleting for good take nothing thrown away since the question. If the list comes to make another query, because a filter can no longer be applied or the `Scope` answers differently, the run stops within 500 records and says so.
+
+A long run works in turns of about two minutes and queues each next one, so other jobs go in between.
+
+Mail, calls to other services and other outside work belong in `db.AfterCommit`: a record whose change is undone then sends nothing.
+
+The job runs as the person who asked, but not inside their request: [what a job can't see](exports.md#what-a-job-cant-see) holds here too. A `Scope` or tab that makes another query in the job ends the run before its first record. The form's values are stored until the run ends, and must read back from JSON as they were written. An action whose input doesn't needs `NoQueue`.
+
+A refusal is noted and the run goes on. So does a run past an unexpected error, which is reported: ten records failing in a row end it. Stopping a run, or losing the right to do it, ends it at the record it is on. What was done stays done.
+
+A person can have three runs waiting or running, and twenty kept. A report is kept for 7 days.
 
 ## Your own queries aren't scoped
 

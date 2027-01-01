@@ -59,7 +59,7 @@ func (p *Panel[U]) meta(r *web.Request) *web.Response {
 		User:        signedIn(auth.User[U](r)),
 		Navigation:  navigation,
 		Preferences: readPreferences(r),
-		Exports:     p.hasExports(r),
+		Tasks:       p.hasTasks(r),
 	})
 }
 
@@ -103,6 +103,10 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	out.Actions, out.CanDelete = recordActions(r, s), s.Policy == nil || s.Policy.Has("delete")
+	for i := range out.Actions {
+		out.Actions[i].Queue = p.queued && s.Queueable(out.Actions[i].Name)
+	}
+	out.MostMatching = p.mostMatching()
 	out.BulkDelete = out.CanDelete && !s.NoBulkDelete
 	if out.CanExport, err = may(s.MayExport(r)); err != nil {
 		return web.Fail(err)
@@ -120,6 +124,11 @@ func (p *Panel[U]) resource(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	out.Filters, out.Tabs = filtered(r, offered), tabbed(r, s)
+	fields, err := s.OfferedConditions(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	out.Conditions = conditions(r, fields)
 
 	return web.JSON(out)
 }
@@ -131,7 +140,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 
 	query := r.URL.Query()
-	search, invalid := searched(r)
+	request, invalid := narrowing(r)
 	if invalid != nil {
 		return invalid
 	}
@@ -144,12 +153,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 		perPage = defaultPerPage
 	}
 
-	filters := query["filter"]
-	if len(filters) > screens.MostFilterValues {
-		return web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
-	}
-
-	request := screens.Request{Search: search, Sort: query.Get("sort"), Page: r.Page(perPage), Tab: query.Get("tab"), Filters: filters}
+	request.Sort, request.Page = query.Get("sort"), r.Page(perPage)
 	request.Page.Number, request.Cursor = page, query.Get("cursor")
 	list, err := s.List(r, request)
 	if err != nil {
@@ -159,7 +163,7 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 
 	out := api.Records{
 		Data: []api.Record{}, Page: page, PerPage: perPage, HasMore: list.More, Sort: list.Sort,
-		Tab: list.Tab, Filters: []api.AppliedFilter{}, SearchFallback: list.Fallback,
+		Tab: list.Tab, Filters: []api.AppliedFilter{}, Where: []api.AppliedWhere{}, SearchFallback: list.Fallback,
 	}
 	if list.Total != nil {
 		out.Total, out.TotalCapped = &list.Total.N, list.Total.More
@@ -172,6 +176,9 @@ func (p *Panel[U]) records(r *web.Request) *web.Response {
 	}
 	for _, f := range list.Filters {
 		out.Filters = append(out.Filters, api.AppliedFilter{Name: f.Name, Choices: chosen(r, f.Choices)})
+	}
+	for _, w := range list.Where {
+		out.Where = append(out.Where, api.AppliedWhere{Field: w.Field, Choices: chosen(r, w.Choices)})
 	}
 	for _, row := range list.Rows {
 		out.Data = append(out.Data, api.Record{Key: row.Key, Cells: apiCells(r, row.Cells)})
@@ -207,7 +214,8 @@ func apiCounted(c records.Counted) api.Counted {
 	return api.Counted{Count: c.N, More: c.More}
 }
 
-// narrowing is the tab, search and filters a request asks about.
+// narrowing is the tab, search, filters and advanced filter a request asks
+// about.
 func narrowing(r *web.Request) (screens.Request, *web.Response) {
 	search, invalid := searched(r)
 	if invalid != nil {
@@ -219,7 +227,12 @@ func narrowing(r *web.Request) (screens.Request, *web.Response) {
 		return screens.Request{}, web.Invalid("filter", lang.Get(r, "Choose :max filter values or fewer.", "max", screens.MostFilterValues))
 	}
 
-	return screens.Request{Search: search, Tab: query.Get("tab"), Filters: filters}, nil
+	where := query.Get("where")
+	if long := tooLong(r, where); long != nil {
+		return screens.Request{}, long
+	}
+
+	return screens.Request{Search: search, Tab: query.Get("tab"), Filters: filters, Where: where}, nil
 }
 
 func (p *Panel[U]) matching(r *web.Request) *web.Response {
@@ -232,7 +245,7 @@ func (p *Panel[U]) matching(r *web.Request) *web.Response {
 		return invalid
 	}
 
-	counted, err := s.Matching(r, request)
+	counted, err := s.Matching(r, request, p.mostMatching())
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -267,6 +280,15 @@ func (p *Panel[U]) totals(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(out)
+}
+
+// tooLong refuses an advanced filter that is longer than one may be.
+func tooLong(r *web.Request, where string) *web.Response {
+	if utf8.RuneCountInString(where) > screens.LongestWhere {
+		return web.Invalid("where", lang.Get(r, "Use an advanced filter of :max characters or fewer.", "max", screens.LongestWhere))
+	}
+
+	return nil
 }
 
 // searched is the request's search text, if it is short enough.

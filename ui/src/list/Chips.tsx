@@ -7,6 +7,10 @@ export interface Chip {
   name: string
   label: string
   text: string
+  /** The whole of a text that was cut short. */
+  full?: string
+  /** Changes it, for a chip whose text is a button. */
+  onOpen?: () => void
 }
 
 interface Props {
@@ -24,7 +28,14 @@ export function Chips({ chips, onRemove, onClear, fallback }: Props) {
       <ul aria-label={m('filtersInUse')} className="contents">
         {chips.map((chip) => (
           <li key={chip.name} className="flex max-w-full items-center gap-1 rounded-md bg-tint ps-2.5 pe-0.5">
-            <span className="min-w-0 wrap-anywhere">{chip.text}</span>
+            {chip.onOpen ? (
+              <button type="button" className="min-w-0 cursor-pointer py-1 text-start wrap-anywhere hover:underline" onClick={chip.onOpen}>
+                <span aria-hidden="true">{chip.text}</span>
+                <span className="sr-only">{chip.full ?? chip.text}</span>
+              </button>
+            ) : (
+              <span className="min-w-0 wrap-anywhere">{chip.text}</span>
+            )}
             <button
               type="button"
               aria-label={m('removeFilter', { name: chip.label })}

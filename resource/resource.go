@@ -47,6 +47,8 @@ type Meta struct {
 	// NoTrash deletes records for good, and lists those with a deleted_at,
 	// for a model that would have a trash.
 	NoTrash bool
+	// NoAdvancedFilter leaves the advanced filter out of the list.
+	NoAdvancedFilter bool
 	// NoBulkDelete leaves deleting to one record at a time.
 	NoBulkDelete bool
 	// NoDrafts keeps what is typed into this resource's forms out of the

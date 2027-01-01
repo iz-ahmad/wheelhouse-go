@@ -26,6 +26,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "queue": {
+            "description": "Whether it can run on more records than a request holds.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -35,7 +39,8 @@
           "confirm",
           "danger",
           "form",
-          "bulk"
+          "bulk",
+          "queue"
         ],
         "type": "object"
       },
@@ -70,6 +75,24 @@
         },
         "required": [
           "name",
+          "choices"
+        ],
+        "type": "object"
+      },
+      "ApiAppliedWhere": {
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
           "choices"
         ],
         "type": "object"
@@ -275,6 +298,57 @@
         },
         "required": [
           "columns"
+        ],
+        "type": "object"
+      },
+      "ApiCondition": {
+        "properties": {
+          "currency": {
+            "description": "What a number range's amounts are in.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "select",
+              "boolean",
+              "belongs_to",
+              "date_range",
+              "number_range",
+              "related"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "moment": {
+            "description": "A date range takes times, not days.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operators": {
+            "description": "contains, lacks, starts, ends, is, is_not, any_of, none_of, between, outside, count, empty or filled.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "description": "A select's.",
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "operators"
         ],
         "type": "object"
       },
@@ -824,8 +898,8 @@
             "type": "string"
           },
           "count": {
-            "description": "How many there were when the person confirmed.",
-            "maximum": 10000,
+            "description": "How many there were when the person confirmed. Only a queued run takes more than 10,000.",
+            "maximum": 100000,
             "type": "integer"
           },
           "filter": {
@@ -845,6 +919,11 @@
           },
           "tab": {
             "type": "string"
+          },
+          "where": {
+            "description": "The advanced filter as JSON.",
+            "maxLength": 2000,
+            "type": "string"
           }
         },
         "required": [
@@ -858,10 +937,6 @@
           "brand": {
             "description": "What the panel calls itself.",
             "type": "string"
-          },
-          "exports": {
-            "description": "There is an Exports page.",
-            "type": "boolean"
           },
           "locale": {
             "description": "The request's language, such as en or pt-BR.",
@@ -881,6 +956,10 @@
           "preferences": {
             "$ref": "#/components/schemas/ApiPreferences"
           },
+          "tasks": {
+            "description": "There is work in the background to look at.",
+            "type": "boolean"
+          },
           "user": {
             "$ref": "#/components/schemas/ApiUser"
           },
@@ -897,7 +976,7 @@
           "user",
           "navigation",
           "preferences",
-          "exports"
+          "tasks"
         ],
         "type": "object"
       },
@@ -1143,6 +1222,13 @@
           "total_capped": {
             "description": "Whether there are more than total.",
             "type": "boolean"
+          },
+          "where": {
+            "description": "The records the advanced filter's pickers matched.",
+            "items": {
+              "$ref": "#/components/schemas/ApiAppliedWhere"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1157,6 +1243,7 @@
           "sort",
           "tab",
           "filters",
+          "where",
           "search_fallback"
         ],
         "type": "object"
@@ -1207,6 +1294,13 @@
             },
             "type": "array"
           },
+          "conditions": {
+            "description": "The fields of the advanced filter that the user may use. None means the list has no advanced filter.",
+            "items": {
+              "$ref": "#/components/schemas/ApiCondition"
+            },
+            "type": "array"
+          },
           "detail": {
             "description": "Whether a record has a page to read it on.",
             "type": "boolean"
@@ -1220,6 +1314,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "most_matching": {
+            "description": "The most records a run over all that match may take. More than 10,000 are queued.",
+            "type": "integer"
           },
           "page_actions": {
             "description": "Those the user may run, on no record.",
@@ -1281,16 +1379,126 @@
           "paging",
           "columns",
           "filters",
+          "conditions",
           "tabs",
           "actions",
           "page_actions",
           "can_delete",
           "bulk_delete",
           "can_export",
+          "most_matching",
           "trash",
           "can_restore",
           "can_force_delete",
           "bulk_force_delete"
+        ],
+        "type": "object"
+      },
+      "ApiRun": {
+        "properties": {
+          "action": {
+            "description": "An action's name, or delete, restore or force-delete.",
+            "type": "string"
+          },
+          "action_label": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "gone": {
+            "type": "integer"
+          },
+          "handled": {
+            "description": "How many it has been through.",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "not_applicable": {
+            "type": "integer"
+          },
+          "problem": {
+            "description": "Why it stopped or failed, or empty.",
+            "type": "string"
+          },
+          "refusals": {
+            "description": "Some of those refused or failed.",
+            "items": {
+              "$ref": "#/components/schemas/ApiBulkFailure"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "resource": {
+            "description": "The resource's slug.",
+            "type": "string"
+          },
+          "slow": {
+            "description": "It has waited over a minute for a worker, or not moved for two.",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "stopped",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "How many records were confirmed.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "resource",
+          "label",
+          "action",
+          "action_label",
+          "state",
+          "problem",
+          "total",
+          "handled",
+          "done",
+          "not_applicable",
+          "gone",
+          "refused",
+          "failed",
+          "refusals",
+          "createdAt",
+          "slow"
+        ],
+        "type": "object"
+      },
+      "ApiRuns": {
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/ApiRun"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs"
         ],
         "type": "object"
       },
@@ -2252,6 +2460,125 @@
         "summary": "Search the records an action's field may point at."
       }
     },
+    "/resources/{resource}/actions/{action}/queue": {
+      "post": {
+        "operationId": "queueSelection",
+        "parameters": [
+          {
+            "description": "A resource's slug.",
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "description": "A resource's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "An action's name.",
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "An action's name.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiSelection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRun"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Run an action, or delete, on more than 10,000 records in the background."
+      }
+    },
     "/resources/{resource}/actions/{action}/selection": {
       "post": {
         "operationId": "runSelection",
@@ -2537,6 +2864,16 @@
             }
           },
           {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
             "description": "A resource's slug.",
             "in": "path",
             "name": "resource",
@@ -2669,12 +3006,12 @@
             }
           },
           {
-            "description": "A relationship filter's name.",
+            "description": "The name of a relationship filter, or of a relationship condition.",
             "in": "path",
             "name": "filter",
             "required": true,
             "schema": {
-              "description": "A relationship filter's name.",
+              "description": "The name of a relationship filter, or of a relationship condition.",
               "type": "string"
             }
           }
@@ -2839,6 +3176,16 @@
             }
           },
           {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
             "description": "A resource's slug.",
             "in": "path",
             "name": "resource",
@@ -2921,7 +3268,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Count what a run over all that match would act on, up to 10,000."
+        "summary": "Count what a run over all that match would act on, up to the most it may take."
       }
     },
     "/resources/{resource}/options/{field}": {
@@ -3090,6 +3437,16 @@
               },
               "maxItems": 100,
               "type": "array"
+            }
+          },
+          {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
             }
           },
           {
@@ -3824,6 +4181,16 @@
             }
           },
           {
+            "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+            "in": "query",
+            "name": "where",
+            "schema": {
+              "description": "The advanced filter as JSON. One that can't be applied whole is refused.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
             "description": "A resource's slug.",
             "in": "path",
             "name": "resource",
@@ -4420,6 +4787,158 @@
           }
         },
         "summary": "Rename or replace a view."
+      }
+    },
+    "/runs": {
+      "get": {
+        "operationId": "runs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRuns"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "List the user's runs."
+      }
+    },
+    "/runs/{run}": {
+      "delete": {
+        "operationId": "removeRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Remove a run that is over."
+      }
+    },
+    "/runs/{run}/stop": {
+      "post": {
+        "operationId": "stopRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Stop a run at the record it is on."
       }
     },
     "/search": {

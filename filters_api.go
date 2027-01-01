@@ -77,6 +77,24 @@ func tabbed(r *web.Request, s *screens.Screen) []api.Tab {
 	return out
 }
 
+// conditions describes the fields of the advanced filter.
+func conditions(r *web.Request, offered []screens.Condition) []api.Condition {
+	out := []api.Condition{}
+	for _, c := range offered {
+		described := api.Condition{
+			Name: c.Name, Label: translated(r, c.Label), Kind: string(c.Kind), Operators: c.Operators(),
+			Currency: c.Filter.Filter.Currency,
+			Moment:   c.Filter.Kind == spec.DateRangeFilter && c.Column.Family == meta.DateTime,
+		}
+		if c.Filter.Kind == spec.SelectFilter {
+			described.Options = chosen(r, c.Choices())
+		}
+		out = append(out, described)
+	}
+
+	return out
+}
+
 // Labels of the application's are translated, and text from its records isn't.
 func chosen(r *web.Request, choices []screens.Choice) []api.Choice {
 	out := []api.Choice{}

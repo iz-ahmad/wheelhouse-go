@@ -9,13 +9,15 @@ export interface ListState {
   filters: FilterState
   /** Where a list paged by cursor starts. '' is the first page. */
   cursor: string
+  /** The advanced filter, as JSON. '' is none. */
+  where: string
 }
 
 /** Each filter's values, as they are after "name:" in the address. */
 export type FilterState = Readonly<Record<string, readonly string[]>>
 
 export const pageSizes = [10, 25, 50, 100]
-export const firstPage: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {}, cursor: '' }
+export const firstPage: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {}, cursor: '', where: '' }
 export const longestSearch = 100
 // The server refuses a request with more.
 const mostFilterValues = 100
@@ -33,6 +35,8 @@ export function readState(query: URLSearchParams): ListState {
     tab: query.get('tab') ?? '',
     filters: readFilters(query.getAll('filter')),
     cursor: readCursor(query.get('cursor')),
+    // Never cut: the server refuses one it can't read whole.
+    where: query.get('where') ?? '',
   }
 }
 
@@ -58,7 +62,7 @@ export function withFilter(filters: FilterState, name: string, values: readonly 
 }
 
 export function narrowed(state: ListState): boolean {
-  return state.search !== '' || Object.keys(state.filters).length > 0
+  return state.search !== '' || Object.keys(state.filters).length > 0 || state.where !== ''
 }
 
 function readFilters(sent: string[]): FilterState {
@@ -100,6 +104,10 @@ export function writeState(state: ListState, defaults: ListState): string {
   }
   if (state.cursor !== '') {
     query.set('cursor', state.cursor)
+  }
+  // Last, being the longest.
+  if (state.where !== '') {
+    query.set('where', state.where)
   }
   // A colon is fine in a query, and reads better as it is.
   const written = query.toString().replaceAll('%3A', ':')

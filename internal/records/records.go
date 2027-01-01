@@ -56,6 +56,9 @@ type Source interface {
 	List(ctx context.Context, q Query) (Page, error)
 	// Indexed reports whether the search engine holds any record.
 	Indexed(ctx context.Context, engine string, columns []string) (bool, error)
+	// Holding is the values of foreignKey that at least atLeast records within
+	// the scope hold, as a query to compare a column with.
+	Holding(ctx context.Context, scope Scope, foreignKey string, atLeast int) (*db.Query, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
 	// Shape is the SQL a query's scope and narrow make, and the values they
@@ -83,6 +86,8 @@ type Query struct {
 	Narrow Scope
 	// Matches must all hold.
 	Matches []Match
+	// Where must hold too, when set.
+	Where *Where
 	// Columns are selected, and nothing else.
 	Columns  []string
 	Search   string
@@ -207,6 +212,16 @@ func (s source[T]) Shape(ctx context.Context, q Query) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	// An expression reads related records through their own scopes.
+	if q.Where != nil {
+		described, err := meta.Of(s.ModelType())
+		if err != nil {
+			return "", nil, err
+		}
+		if b, err = narrowedBy(ctx, b, described.Table, *q.Where); err != nil {
+			return "", nil, err
+		}
+	}
 
 	return b.ToSQL(ctx)
 }
@@ -222,6 +237,11 @@ func (s source[T]) filtered(ctx context.Context, q Query) (b *model.Builder[T], 
 		return nil, nil, nil, false, err
 	}
 	b = matching(ctx, b, described.Table, q.Matches)
+	if q.Where != nil {
+		if b, err = narrowedBy(ctx, b, described.Table, *q.Where); err != nil {
+			return nil, nil, nil, false, err
+		}
+	}
 	if q.Search == "" || len(q.SearchIn) == 0 {
 		return b, described, nil, false, nil
 	}

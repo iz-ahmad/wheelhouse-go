@@ -14,4 +14,6 @@ type Category struct {
 	Description *string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// The advanced filter counts them.
+	Products []Product `model:"has_many"`
 }

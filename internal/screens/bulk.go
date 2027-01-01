@@ -85,7 +85,7 @@ func (s *Screen) RunBulk(r *web.Request, a Action, sel Selection) (Report, error
 	}
 
 	return s.over(r, a.Name, sel, false, func(ctx context.Context, key string) (string, error) {
-		title, _, err := s.act(ctx, a, key, values)
+		title, _, err := s.act(ctx, a, key, values, nil)
 
 		return title, err
 	})
@@ -97,7 +97,13 @@ func (s *Screen) DeleteBulk(ctx context.Context, sel Selection) (Report, error) 
 		return Report{}, &db.NotFoundError{Table: s.Model.Table}
 	}
 
-	return s.over(ctx, "delete", sel, false, s.delete)
+	return s.over(ctx, "delete", sel, false, alone(s.delete))
+}
+
+// alone is a record's delete, restore or force delete with nothing to finish
+// its transaction.
+func alone(do func(context.Context, string, func(context.Context) error) (string, error)) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, key string) (string, error) { return do(ctx, key, nil) }
 }
 
 // over runs each on the selected records until the time for a request is up.
@@ -118,7 +124,7 @@ func (s *Screen) over(ctx context.Context, name string, sel Selection, trashed b
 		if err != nil && ctx.Err() != nil {
 			break
 		}
-		if !report.add(key, title, err) {
+		if !report.Add(key, title, err) {
 			// As a 500: the framework leaves a 404 unreported, and here it is a fault.
 			laravel.Report(ctx, &web.Error{Status: http.StatusInternalServerError,
 				Err: fmt.Errorf("wheelhouse: %s's action %q on %s: %w", s.Slug, name, key, err)})
@@ -139,9 +145,9 @@ func (s *Screen) over(ctx context.Context, name string, sel Selection, trashed b
 	return report, nil
 }
 
-// add counts what became of one record. It is false for an error nobody meant
+// Add counts what became of one record. It is false for an error nobody meant
 // the person to read.
-func (r *Report) add(key, title string, err error) bool {
+func (r *Report) Add(key, title string, err error) bool {
 	var said interface {
 		error
 		StatusCode() int
@@ -198,16 +204,6 @@ func reload(ctx context.Context) error {
 }
 
 func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]string, bool, error) {
-	switch {
-	// What matches in the trash is only restored or deleted for good, and
-	// those run nowhere else.
-	case s.inTrash(m.Tab) != trashed:
-		return nil, false, reload(ctx)
-	case m.Count > mostMatching:
-		return nil, false, narrowFirst(ctx)
-	case m.Count < 1, !s.hasTab(m.Tab):
-		return nil, false, reload(ctx)
-	}
 	var after any
 	if m.After != "" {
 		key, ok := parseKey(s.Model, s.Model.Key, m.After)
@@ -216,28 +212,13 @@ func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]strin
 		}
 		after = key
 	}
-	query, _, applied, err := s.matches(ctx, m.Request)
+	query, err := s.confirmed(ctx, m, trashed, mostMatching)
 	if err != nil {
 		return nil, false, err
 	}
-	// A list ignores a filter it can't read. Here that would widen the run.
-	for _, sent := range m.Filters {
-		name, value, _ := strings.Cut(sent, ":")
-		if value == "" || !slices.ContainsFunc(applied, func(a Applied) bool { return a.Name == name }) {
-			return nil, false, reload(ctx)
-		}
-	}
-
 	if after == nil {
-		count, err := s.from(m.Tab).Matching(ctx, query)
-		if err != nil {
-			return nil, false, searchDown(ctx, err)
-		}
-		switch {
-		case count.More:
-			return nil, false, narrowFirst(ctx)
-		case count.N != m.Count:
-			return nil, false, &Recounted{Count: count.N}
+		if err := s.recount(ctx, m.Tab, query, m.Count, mostMatching); err != nil {
+			return nil, false, err
 		}
 	}
 	left := max(0, min(m.Left, m.Count))
@@ -257,7 +238,55 @@ func (s *Screen) matched(ctx context.Context, m Matching, trashed bool) ([]strin
 	return keys, len(keys) == limit && left > limit, nil
 }
 
-func narrowFirst(ctx context.Context) error {
+// confirmed is the query of a run over all that match, refused when the list
+// can't be read as the person saw it or more than most were confirmed.
+func (s *Screen) confirmed(ctx context.Context, m Matching, trashed bool, most int) (records.Query, error) {
+	switch {
+	// What matches in the trash is only restored or deleted for good, and
+	// those run nowhere else.
+	case s.inTrash(m.Tab) != trashed:
+		return records.Query{}, reload(ctx)
+	case m.Count > most:
+		return records.Query{}, narrowFirst(ctx, most)
+	case m.Count < 1, !s.hasTab(m.Tab):
+		return records.Query{}, reload(ctx)
+	}
+	query, _, applied, _, err := s.matches(ctx, m.Request)
+	if err != nil {
+		return records.Query{}, err
+	}
+	// A list ignores a filter it can't read. Here that would widen the run.
+	for _, sent := range m.Filters {
+		name, value, _ := strings.Cut(sent, ":")
+		if value == "" || !slices.ContainsFunc(applied, func(a Applied) bool { return a.Name == name }) {
+			return records.Query{}, reload(ctx)
+		}
+	}
+
+	return query, nil
+}
+
+// recount refuses a list that no longer holds the number confirmed.
+func (s *Screen) recount(ctx context.Context, tab string, query records.Query, confirmed, most int) error {
+	query.Most = most
+	count, err := s.from(tab).Matching(ctx, query)
+	switch {
+	case err != nil:
+		return searchDown(ctx, err)
+	case count.More:
+		return narrowFirst(ctx, most)
+	case count.N != confirmed:
+		return &Recounted{Count: count.N}
+	}
+
+	return nil
+}
+
+func narrowFirst(ctx context.Context, most int) error {
+	if most > mostMatching {
+		return &Refused{Message: lang.Get(ctx, "Narrow the list first: at most 100,000 records at once.")}
+	}
+
 	return &Refused{Message: lang.Get(ctx, "Narrow the list first: at most 10,000 records at once.")}
 }
 

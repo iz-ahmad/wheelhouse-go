@@ -24,12 +24,12 @@ export interface UserMenuProps {
   notSaved: boolean
   /** Where signing out posts to, or '' when the panel doesn't offer it. */
   signOutTo: string
-  /** There is an Exports page to go to. */
-  exports: boolean
+  /** There is work in the background to look at. */
+  tasks: boolean
   onShortcuts: () => void
 }
 
-export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo, exports, onShortcuts }: UserMenuProps) {
+export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme, notSaved, signOutTo, tasks, onShortcuts }: UserMenuProps) {
   const name = user.name || user.email
   const arrived = useArrived()
   const [open, setOpen] = useState(defaultOpen)
@@ -56,15 +56,15 @@ export default function UserMenu({ defaultOpen, triggerRef, user, theme, onTheme
               <p className="text-muted wrap-anywhere">{user.email}</p>
             </Menu.Group>
             <Menu.Group className="border-b border-line py-1">
-              {exports && (
+              {tasks && (
                 <Menu.LinkItem
-                  render={<Link href="/exports" />}
+                  render={<Link href="/tasks" />}
                   closeOnClick
-                  onClick={() => setToPage(location !== '/exports')}
+                  onClick={() => setToPage(location !== '/tasks')}
                   className="menu-item"
                 >
                   <FileDownIcon aria-hidden="true" className="size-4" />
-                  {m('exportList')}
+                  {m('taskList')}
                 </Menu.LinkItem>
               )}
               <Menu.Item className="menu-item" onClick={onShortcuts}>

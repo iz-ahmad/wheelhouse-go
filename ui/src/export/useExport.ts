@@ -4,7 +4,7 @@ import type { Download } from '../api/client'
 import { useApi } from '../api/queries'
 import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
-import { Watching } from './watching'
+import { Watching } from '../tasks/watching'
 
 export type Format = 'xlsx' | 'csv'
 
@@ -13,7 +13,7 @@ export const mostExported = 100
 
 /** What of a list to write. */
 export interface Wanted {
-  query: { tab: string; search: string; filter: string[]; sort: string }
+  query: { tab: string; search: string; filter: string[]; where?: string; sort: string }
   columns: string[]
   keys?: string[]
   /** What to say once it is saved, or once it is queued. */
@@ -43,9 +43,9 @@ export function useExport(slug: string) {
     try {
       const answer = await mutateAsync({ format, what })
       if ('queued' in answer) {
-        watch(answer.queued.id)
+        watch('exports', answer.queued.id)
         void queries.invalidateQueries({ queryKey: ['exports'] })
-        notice(what.preparing, { asks: false, link: { href: '/exports', label: m('exportList') } })
+        notice(what.preparing, { asks: false, link: { href: '/tasks', label: m('taskList') } })
       } else {
         save(answer)
         notice(what.done)

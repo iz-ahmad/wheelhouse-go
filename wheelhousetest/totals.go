@@ -1,7 +1,6 @@
 package wheelhousetest
 
 import (
-	"net/url"
 	"slices"
 	"strings"
 
@@ -37,10 +36,7 @@ func (r *Resource) AssertTotal(column, of, want string) *Resource {
 		} `json:"columns"`
 	}](p, r.listed(r.url("resource")))
 
-	query := url.Values{"filter": r.filters}
-	if r.tab != "" {
-		query.Set("tab", r.tab)
-	}
+	query := r.query()
 	// The totals leave out a tab or a filter they don't know, as the list does.
 	r.check(decode[listing](p, r.listed(r.url("records")+"?"+query.Encode())))
 

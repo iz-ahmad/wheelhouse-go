@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { type ApiAction, useRunSelection } from '../api/queries'
 import type { Values } from '../form/state'
@@ -6,10 +6,11 @@ import { inSentence } from '../form/words'
 import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
 import { useUnsaved } from '../shell/unsaved'
+import { Watching } from '../tasks/watching'
 import { Button } from '../ui/Button'
 import ActionDialog from './ActionDialog'
 import { type ApiMatching, runParts, type Sum } from './bulk'
-import { count, type Selection } from './selection'
+import { count, mostInPage, type Selection } from './selection'
 import { said, sessionEnded } from './useAction'
 
 // More refusals than this are counted, not listed.
@@ -46,7 +47,10 @@ export default function BulkDialog(props: Props) {
   const [stopping, setStopping] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const stop = useRef(new AbortController())
-  const { send, settle } = useRunSelection(slug)
+  const { send, queue, settle } = useRunSelection(slug)
+  const watch = useContext(Watching)
+  // All that match, and more of them than the page runs.
+  const queued = selection.all && total > mostInPage
   const notice = useNotice()
   const number = (value: number) => new Intl.NumberFormat(locale).format(value)
   useUnsaved(running, undefined, { title: m('leaveRunningTitle'), hint: m('leaveRunningHint') })
@@ -75,6 +79,42 @@ export default function BulkDialog(props: Props) {
   const inWords = (lines: string[]) => lines.filter(Boolean).join(' ')
   // The list it ran on was left, so nothing else is going to say it.
   const elsewhere = (message: string) => notice(m('actionFailed', { action: action.label, message }), { asks: true })
+
+  // Someone else changed what there is to run on, and nothing ran.
+  const recounted = (error: unknown) => {
+    const now = error instanceof ApiError && error.status === 409 ? (error.body as { count?: number }).count : undefined
+    if (now === undefined) return undefined
+    setTotal(now)
+    settle()
+
+    return new Error(m('countChanged', { count: number(now) }), { cause: error })
+  }
+  // What kept a run from starting is the question's to show, while its list is up.
+  const refused = (error: unknown) => {
+    const again = recounted(error)
+    if (again) throw again
+    if (here.current) throw error
+    if (!sessionEnded(error)) elsewhere(said(error))
+  }
+
+  const later = async (values: Values) => {
+    let id: number
+    try {
+      id = (await queue(action.name, values, { ...matching, count: total, left: total })).id
+    } catch (error) {
+      refused(error)
+
+      return undefined
+    }
+
+    return () => {
+      watch('runs', id)
+      notice(m('queuedRun', { action: action.label }), { asks: false, link: { href: '/tasks', label: m('taskList') } })
+      if (!here.current) return
+      onRan(empty)
+      onClose()
+    }
+  }
 
   const run = async (values: Values) => {
     stop.current = new AbortController()
@@ -111,15 +151,7 @@ export default function BulkDialog(props: Props) {
       setPart(true)
       setSum(result)
     } catch (error) {
-      // Nothing ran. Someone else changed what there is to run on.
-      const now = error instanceof ApiError && error.status === 409 ? (error.body as { count?: number }).count : undefined
-      if (now !== undefined) {
-        setTotal(now)
-        settle()
-        throw new Error(m('countChanged', { count: number(now) }), { cause: error })
-      }
-      if (here.current) throw error
-      if (!sessionEnded(error)) elsewhere(said(error))
+      refused(error)
     } finally {
       setRunning(false)
     }
@@ -176,12 +208,14 @@ export default function BulkDialog(props: Props) {
       open={open}
       returnTo={returnTo}
       locked={running}
-      progress={progress}
+      // The request that starts a queued run has no parts to count or stop.
+      progress={queued ? undefined : progress}
       // Filled when the run is over, so that its parts aren't read out.
       said={over && report ? inWords([...tally(sum), refusals(sum), ending(sum), notTried]) : ''}
-      onStop={halt}
+      onStop={queued ? undefined : halt}
       stopping={stopping}
-      onSubmit={run}
+      note={queued ? m('queueHint') : undefined}
+      onSubmit={queued ? later : run}
       onClose={onClose}
       onClosed={onClosed}
       report={

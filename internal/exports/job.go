@@ -88,12 +88,16 @@ func (r *Runner) run(ctx context.Context, id int64) error {
 		return fmt.Errorf("wheelhouse: reading what to export: %w", err)
 	}
 	export := screens.Export{
-		Request: screens.Request{Tab: what.Tab, Search: what.Search, Sort: what.Sort, Filters: what.Filters},
+		Request: screens.Request{Tab: what.Tab, Search: what.Search, Sort: what.Sort, Filters: what.Filters, Where: what.Where},
 		Columns: what.Columns, Format: sheet.Format(e.Format),
 	}
 
 	// A filter or tab that no longer applies would put more in the file.
 	narrowed, err := s.Narrowing(ctx, export.Request)
+	// An advanced filter is refused rather than left out.
+	if refused, ok := errors.AsType[*screens.Refused](err); ok {
+		return r.end(ctx, e, refused.Message)
+	}
 	if err != nil {
 		return err
 	}

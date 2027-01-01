@@ -224,6 +224,8 @@ type Resource struct {
 	tab   string
 	// Each is a filter's name, a colon and a value, as in the list's address.
 	filters []string
+	// where is the advanced filter, as JSON.
+	where string
 }
 
 // Tab is the resource's list on one of its tabs.
@@ -247,8 +249,31 @@ func (r *Resource) Filter(name string, values ...string) *Resource {
 	return &copied
 }
 
+// Where is the resource's list narrowed by an advanced filter, written as the
+// address has it: {"all":[["name","contains","chair"]]}. A later call takes the
+// place of an earlier one, and listing fails the test if the panel refuses it.
+func (r *Resource) Where(expression string) *Resource {
+	copied := *r
+	copied.where = expression
+
+	return &copied
+}
+
 // narrowed says whether the list shows only some of what the user may see.
-func (r *Resource) narrowed() bool { return r.tab != "" || len(r.filters) > 0 }
+func (r *Resource) narrowed() bool { return r.tab != "" || len(r.filters) > 0 || r.where != "" }
+
+// query is what narrows the list, as the API takes it.
+func (r *Resource) query() url.Values {
+	query := url.Values{"filter": r.filters}
+	if r.tab != "" {
+		query.Set("tab", r.tab)
+	}
+	if r.where != "" {
+		query.Set("where", r.where)
+	}
+
+	return query
+}
 
 func (r *Resource) url(route string, key ...string) string {
 	r.panel.t.Helper()
@@ -290,10 +315,8 @@ func (r *Resource) Keys() []string {
 	}](p, r.listed(r.url("resource")))
 	size := slices.Max(append(described.PerPage, 1))
 
-	query := url.Values{"per_page": {strconv.Itoa(size)}, "filter": r.filters}
-	if r.tab != "" {
-		query.Set("tab", r.tab)
-	}
+	query := r.query()
+	query.Set("per_page", strconv.Itoa(size))
 	var keys []string
 	for page := 1; ; page++ {
 		query.Set("page", strconv.Itoa(page))
@@ -378,10 +401,7 @@ func (r *Resource) Export() *File {
 	if r.narrowed() {
 		r.Keys()
 	}
-	query := url.Values{"filter": r.filters}
-	if r.tab != "" {
-		query.Set("tab", r.tab)
-	}
+	query := r.query()
 	res := p.client.PostJSON(r.url("export")+"?"+query.Encode(), map[string]any{"format": "csv"})
 	if res.Status != http.StatusOK {
 		p.t.Fatalf("%s: %s can't be exported: status %d: %s", p.who, r.slug, res.Status, res.Body)

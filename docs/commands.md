@@ -86,7 +86,7 @@ laravel wheelhouse:doctor
 | A resource with `EngineSearch` whose model isn't in `Searchable`, whose search service doesn't answer, or whose index is empty while the table isn't | problem |
 | A resource whose records can't be created, and why | warning |
 | A resource with `EngineSearch` whose model has `SearchIndexed` | warning |
-| With `Exports.Queue`: a queue that is `sync`, `discard` or not set up, or no `jobs` table on the default database | warning |
+| With `Exports.Queue`: a queue that is `sync`, `discard` or not set up. With it or `Actions.Queue`: no `jobs` table on the default database | warning |
 | A table of over 10,000 rows with no index for a sort, a filter or the trash its list uses, with the migration lines that add them (see [Large tables](large-tables.md#indexes)) | warning |
 | In production: `APP_DEBUG` on, the `discard` cache, the `memory` session driver | problem |
 | In production: the `memory` cache, the `cookie` session driver, an `APP_URL` without https | warning |

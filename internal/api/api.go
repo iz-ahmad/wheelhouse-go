@@ -17,7 +17,7 @@ type Meta struct {
 	User        User             `json:"user" required:"true"`
 	Navigation  []NavigationItem `json:"navigation" required:"true" nullable:"false" description:"The resources the user may open."`
 	Preferences Preferences      `json:"preferences" required:"true"`
-	Exports     bool             `json:"exports" required:"true" description:"There is an Exports page."`
+	Tasks       bool             `json:"tasks" required:"true" description:"There is work in the background to look at."`
 }
 
 type User struct {
@@ -61,13 +61,17 @@ type Resource struct {
 	Paging     string   `json:"paging" required:"true" enum:"numbered,cursor" description:"Cursor pages have no numbers, only a next and a previous one."`
 	Columns    []Column `json:"columns" required:"true" nullable:"false"`
 	Filters    []Filter `json:"filters" required:"true" nullable:"false" description:"Those the user may use."`
-	Tabs       []Tab    `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
+	// Conditions are the fields of the advanced filter.
+	Conditions []Condition `json:"conditions" required:"true" nullable:"false" description:"The fields of the advanced filter that the user may use. None means the list has no advanced filter."`
+	Tabs       []Tab       `json:"tabs" required:"true" nullable:"false" description:"A list opens on the first."`
 
 	Actions     []Action `json:"actions" required:"true" nullable:"false" description:"What may be done to a record; the record says which apply."`
 	PageActions []Action `json:"page_actions" required:"true" nullable:"false" description:"Those the user may run, on no record."`
 	CanDelete   bool     `json:"can_delete" required:"true" description:"Whether records may be deleted; the record says which."`
 	BulkDelete  bool     `json:"bulk_delete" required:"true" description:"Whether a selection may be deleted."`
 	CanExport   bool     `json:"can_export" required:"true" description:"Whether the list may be taken away as a file."`
+
+	MostMatching int `json:"most_matching" required:"true" description:"The most records a run over all that match may take. More than 10,000 are queued."`
 
 	Trash           bool `json:"trash" required:"true" description:"Whether deleting moves a record to the trash, the last tab."`
 	CanRestore      bool `json:"can_restore" required:"true" description:"Whether records may be restored; the record says which."`
@@ -82,6 +86,23 @@ type Filter struct {
 	Moment   bool     `json:"moment,omitempty" description:"A date range takes times, not days."`
 	Options  []Choice `json:"options,omitempty" description:"A select's."`
 	Currency string   `json:"currency,omitempty" description:"What a number range's amounts are in."`
+}
+
+// Condition is a field of the advanced filter.
+type Condition struct {
+	Name      string   `json:"name" required:"true"`
+	Label     string   `json:"label" required:"true"`
+	Kind      string   `json:"kind" required:"true" enum:"text,select,boolean,belongs_to,date_range,number_range,related"`
+	Operators []string `json:"operators" required:"true" nullable:"false" description:"contains, lacks, starts, ends, is, is_not, any_of, none_of, between, outside, count, empty or filled."`
+	Moment    bool     `json:"moment,omitempty" description:"A date range takes times, not days."`
+	Options   []Choice `json:"options,omitempty" description:"A select's."`
+	Currency  string   `json:"currency,omitempty" description:"What a number range's amounts are in."`
+}
+
+// AppliedWhere names the records a picker's condition matched.
+type AppliedWhere struct {
+	Field   string   `json:"field" required:"true"`
+	Choices []Choice `json:"choices" required:"true" nullable:"false"`
 }
 
 type Tab struct {
@@ -152,6 +173,7 @@ type Records struct {
 	Sort        string          `json:"sort" required:"true" description:"The order used, or empty for a search's best match first."`
 	Tab         string          `json:"tab" required:"true" description:"The tab used, or empty."`
 	Filters     []AppliedFilter `json:"filters" required:"true" nullable:"false" description:"What narrowed the list. What it didn't know is left out."`
+	Where       []AppliedWhere  `json:"where" required:"true" nullable:"false" description:"The records the advanced filter's pickers matched."`
 
 	SearchFallback bool `json:"search_fallback" required:"true" description:"The search engine didn't answer, so these are plain text matches."`
 }
@@ -316,7 +338,7 @@ type OptionsRequest struct {
 
 type FilterOptionsRequest struct {
 	Resource string `path:"resource" required:"true" description:"A resource's slug."`
-	Filter   string `path:"filter" required:"true" description:"A relationship filter's name."`
+	Filter   string `path:"filter" required:"true" description:"The name of a relationship filter, or of a relationship condition."`
 	Search   string `query:"search" maxLength:"100"`
 }
 
@@ -334,6 +356,7 @@ type RecordsRequest struct {
 	Tab      string `query:"tab" description:"A tab's name."`
 	// Each is a filter's name, a colon and a value.
 	Filter []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
+	Where  string   `query:"where" maxLength:"2000" description:"The advanced filter as JSON. One that can't be applied whole is refused."`
 }
 
 type TotalsRequest struct {
@@ -341,6 +364,7 @@ type TotalsRequest struct {
 	Search   string   `query:"search" maxLength:"100"`
 	Tab      string   `query:"tab" description:"A tab's name."`
 	Filter   []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
+	Where    string   `query:"where" maxLength:"2000" description:"The advanced filter as JSON. One that can't be applied whole is refused."`
 }
 
 type ExportRequest struct {
@@ -349,6 +373,7 @@ type ExportRequest struct {
 	Tab      string   `query:"tab" description:"A tab's name."`
 	Filter   []string `query:"filter" maxItems:"100" description:"Each name:value, repeated. A range is name:from..to."`
 	Sort     string   `query:"sort" description:"A column, with - in front for descending."`
+	Where    string   `query:"where" maxLength:"2000" description:"The advanced filter as JSON. One that can't be applied whole is refused."`
 }
 
 // ExportInput is what to write of the list the query names.
@@ -417,6 +442,7 @@ type Action struct {
 	Danger  bool   `json:"danger" required:"true"`
 	Form    bool   `json:"form" required:"true" description:"Whether it asks for inputs."`
 	Bulk    bool   `json:"bulk" required:"true" description:"Whether it runs on a selection."`
+	Queue   bool   `json:"queue" required:"true" description:"Whether it can run on more records than a request holds."`
 }
 
 type ActionResult struct {
@@ -436,7 +462,8 @@ type Matching struct {
 	Tab    string   `json:"tab,omitempty"`
 	Search string   `json:"search,omitempty" maxLength:"100"`
 	Filter []string `json:"filter,omitempty" maxItems:"100"`
-	Count  int      `json:"count" required:"true" maximum:"10000" description:"How many there were when the person confirmed."`
+	Where  string   `json:"where,omitempty" maxLength:"2000" description:"The advanced filter as JSON."`
+	Count  int      `json:"count" required:"true" maximum:"100000" description:"How many there were when the person confirmed. Only a queued run takes more than 10,000."`
 	Left   int      `json:"left" required:"true" description:"How many of them are still to do."`
 	After  string   `json:"after,omitempty" maxLength:"255" description:"The next of the last answer."`
 }
@@ -463,6 +490,36 @@ type BulkFailure struct {
 type Recounted struct {
 	Message string `json:"message" required:"true"`
 	Count   int    `json:"count" required:"true"`
+}
+
+// Run is an action or a delete that a worker does over many records for the
+// user.
+type Run struct {
+	ID            int64         `json:"id" required:"true"`
+	Resource      string        `json:"resource" required:"true" description:"The resource's slug."`
+	Label         string        `json:"label" required:"true"`
+	Action        string        `json:"action" required:"true" description:"An action's name, or delete, restore or force-delete."`
+	ActionLabel   string        `json:"action_label" required:"true"`
+	State         string        `json:"state" required:"true" enum:"waiting,running,done,stopped,failed"`
+	Problem       string        `json:"problem" required:"true" description:"Why it stopped or failed, or empty."`
+	Total         int           `json:"total" required:"true" description:"How many records were confirmed."`
+	Handled       int           `json:"handled" required:"true" description:"How many it has been through."`
+	Done          int           `json:"done" required:"true"`
+	NotApplicable int           `json:"not_applicable" required:"true"`
+	Gone          int           `json:"gone" required:"true"`
+	Refused       int           `json:"refused" required:"true"`
+	Failed        int           `json:"failed" required:"true"`
+	Refusals      []BulkFailure `json:"refusals" required:"true" nullable:"false" description:"Some of those refused or failed."`
+	CreatedAt     string        `json:"createdAt" required:"true" format:"date-time"`
+	Slow          bool          `json:"slow" required:"true" description:"It has waited over a minute for a worker, or not moved for two."`
+}
+
+type Runs struct {
+	Runs []Run `json:"runs" required:"true" nullable:"false"`
+}
+
+type RunRequest struct {
+	Run int64 `path:"run"`
 }
 
 type ActionRequest struct {
@@ -527,7 +584,7 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/counts", ID: "counts", Summary: "Count the records shown in the menu.", Status: ok, Response: Counts{}},
 		{Method: http.MethodGet, Path: "/resources/{resource}", ID: "resource", Summary: "Describe a resource's list.", Request: ResourceRequest{}, Status: ok, Response: Resource{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/records", ID: "records", Summary: "List a resource's records.", Request: RecordsRequest{}, Status: ok, Response: Records{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
-		{Method: http.MethodGet, Path: "/resources/{resource}/matching", ID: "matching", Summary: "Count what a run over all that match would act on, up to 10,000.", Request: TotalsRequest{}, Status: ok, Response: Counted{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/matching", ID: "matching", Summary: "Count what a run over all that match would act on, up to the most it may take.", Request: TotalsRequest{}, Status: ok, Response: Counted{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/totals", ID: "totals", Summary: "Total the columns that ask for it.", Request: TotalsRequest{}, Status: ok, Response: Totals{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/export", ID: "export", Summary: "Write what a list shows to a file.", Request: ExportRequest{}, Body: ExportInput{}, Status: ok, Files: exportedTypes(), Accepted: Export{}, Errors: []int{missing, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/exports", ID: "exports", Summary: "List the user's exports.", Status: ok, Response: Exports{}, Errors: []int{missing}},
@@ -549,6 +606,10 @@ func Operations() []Operation {
 		{Method: http.MethodPost, Path: "/resources/{resource}/records/{key}/actions/{action}", ID: "runAction", Summary: "Run an action on a record.", Request: RecordActionRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: ActionResult{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}", ID: "startAction", Summary: "Run a page action.", Request: ActionRequest{}, Body: Inputs{}, Live: true, Status: ok, Response: ActionResult{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}/selection", ID: "runSelection", Summary: "Run an action, or delete, on many records.", Request: ActionRequest{}, Body: Selection{}, Status: ok, Response: BulkResult{}, Errors: []int{missing, stale, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/actions/{action}/queue", ID: "queueSelection", Summary: "Run an action, or delete, on more than 10,000 records in the background.", Request: ActionRequest{}, Body: Selection{}, Status: http.StatusAccepted, Response: Run{}, Errors: []int{missing, stale, invalid, http.StatusServiceUnavailable, http.StatusTooManyRequests}},
+		{Method: http.MethodGet, Path: "/runs", ID: "runs", Summary: "List the user's runs.", Status: ok, Response: Runs{}},
+		{Method: http.MethodPost, Path: "/runs/{run}/stop", ID: "stopRun", Summary: "Stop a run at the record it is on.", Request: RunRequest{}, Status: gone, Errors: []int{missing}},
+		{Method: http.MethodDelete, Path: "/runs/{run}", ID: "removeRun", Summary: "Remove a run that is over.", Request: RunRequest{}, Status: gone, Errors: []int{missing, stale}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/tabs", ID: "tabCounts", Summary: "Count the records of each tab.", Request: ResourceRequest{}, Status: ok, Response: TabCounts{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/filters/{filter}/options", ID: "filterOptions", Summary: "Search the records a filter may narrow by.", Request: FilterOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/views", ID: "views", Summary: "Read the user's saved views and column choices.", Request: ResourceRequest{}, Status: ok, Response: Views{}, Errors: []int{missing}},

@@ -29,6 +29,7 @@ func ExampleAs() {
 		products.AssertShows(mine.ID, "price", "49.90 EUR")
 		products.Filter("status", "live").AssertTotal("price", "sum", "49.90 EUR")
 		products.Tab("live").Filter("stock", "..5").AssertSees(mine.ID).AssertDoesNotSee(theirs.ID)
+		products.Where(`{"any": [["stock", "between", "..5"], ["name", "starts", "Desk"]]}`).AssertSees(mine.ID)
 
 		wheelhousetest.As(t, client, &support).Resource("users").AssertClosed()
 		wheelhousetest.As(t, client, &support).Search("lamp").

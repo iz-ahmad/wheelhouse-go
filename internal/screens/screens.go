@@ -45,7 +45,9 @@ type Screen struct {
 	NoDrafts bool
 	// Filters are what the list can be narrowed by, and Tabs the views above it.
 	Filters []Filter
-	Tabs    []tab.Tab
+	// Conditions are the fields of the advanced filter.
+	Conditions []Condition
+	Tabs       []tab.Tab
 	// Form is nil for a resource with no form.
 	Form *Form
 	// Detail is nil for a resource whose records open on the form.
@@ -144,7 +146,7 @@ type Options struct {
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // Paths the panel keeps for itself.
-var reserved = []string{"api", "assets", "exports", "login", "logout", "pages", "profile", "settings"}
+var reserved = []string{"api", "assets", "exports", "login", "logout", "pages", "profile", "settings", "tasks"}
 
 // Build checks the resources and returns their screens, adding everything
 // that is wrong to found.
@@ -203,6 +205,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 	// After the loop above, because a picker needs the related screen.
 	for i, b := range builders {
 		b.filters(built[i], built)
+		b.advanced(built[i], built)
 		b.tabs(built[i])
 		b.form(built[i], built)
 		b.edits(built[i], "Table", built[i].Columns, true)

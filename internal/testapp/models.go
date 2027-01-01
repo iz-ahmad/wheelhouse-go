@@ -170,6 +170,14 @@ type Code struct {
 	Name string
 }
 
+// Ticket is keyed by text the application chooses, so the order of its keys
+// doesn't say which is newer.
+type Ticket struct {
+	model.Model
+	ID                   string
+	CreatedAt, UpdatedAt time.Time
+}
+
 // Part is held to its category and to its check by the database.
 type Part struct {
 	model.Model
