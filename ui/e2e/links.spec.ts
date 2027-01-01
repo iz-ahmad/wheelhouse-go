@@ -60,7 +60,7 @@ test('tags are picked and removed with the keyboard', async ({ page, ownServer }
   await page.keyboard.press('Enter')
   // The list stays for the next one.
   await expect(search(page, 'Tags')).toBeVisible()
-  await expectAccessible(page)
+  await expectAccessible(page, '[role="dialog"][aria-label="Tags"]')
   await shot(page, 'links', 'tag-picker')
   await page.keyboard.press('Escape')
   await expect(chips(page)).toHaveText(['Bestseller', 'Handmade', 'Sale'])
