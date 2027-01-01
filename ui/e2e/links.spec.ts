@@ -289,3 +289,52 @@ test('a list too long to change here says so, and a save leaves it alone', async
   expect((await sent).postDataJSON()).not.toHaveProperty('tags')
   await expectAccessible(page)
 })
+
+// Acme with one linked product, and its dialog for that link open.
+async function openLink(page: Page, server: string) {
+  const api = `${server}/admin/api/v1/resources/suppliers/records`
+  const headers = { 'Sec-Fetch-Site': 'same-origin' }
+  await signIn(page, 'admin', server)
+  await page.request.post(api, { headers, data: { name: 'Acme', contact_email: 'sales@acme.example', country: 'NL', active: 'true' } })
+  await page.request.post(`${api}/1/relations/products/attach`, { headers, data: { keys: ['1'], values: { price: '12.5', note: 'First' } } })
+  await page.goto(`${server}/admin/suppliers/1`)
+  await button(page, 'Actions for Cast iron skillet').click()
+  await page.getByRole('menuitem', { name: 'Edit link' }).click()
+  const edit = dialog(page, 'Edit the link to Cast iron skillet')
+  const write = (values: object) => page.request.patch(`${api}/1/relations/products/links/1`, { headers, data: { values } })
+
+  return { edit, write }
+}
+
+test('saving a link keeps what someone else changed in the meantime', async ({ page, ownServer }) => {
+  const { edit, write } = await openLink(page, ownServer)
+  const price = edit.getByRole('textbox', { name: 'Supply price (required)', exact: true })
+  await expect(price).toHaveValue('12.5')
+
+  expect((await write({ note: 'Changed elsewhere' })).status()).toBe(204)
+  await price.fill('15')
+  await button(edit, 'Save').click()
+
+  await expect(edit).toHaveCount(0)
+  const row = products(page).locator('tbody').getByRole('row')
+  await expect(row).toContainText('15')
+  await expect(row).toContainText('Changed elsewhere')
+})
+
+// The sample's join row has no such fields, so the answer is given them.
+test('a link’s field that can’t be edited shows what is stored', async ({ page, ownServer }) => {
+  await page.route('**/resources/suppliers', async (route) => {
+    const response = await route.fetch()
+    const resource = (await response.json()) as { tables: { pivot_form: { fields: { name: string; read_only: boolean; only_on_create: boolean }[] } }[] }
+    for (const field of resource.tables[0]!.pivot_form.fields) {
+      if (field.name === 'price') field.only_on_create = true
+      if (field.name === 'note') field.read_only = true
+    }
+    await route.fulfill({ response, json: resource })
+  })
+  const { edit } = await openLink(page, ownServer)
+
+  await expect(edit.getByRole('definition')).toHaveText(['12.5', 'First'])
+  await expect(edit.getByRole('textbox')).toHaveCount(0)
+  await expectAccessible(page)
+})
