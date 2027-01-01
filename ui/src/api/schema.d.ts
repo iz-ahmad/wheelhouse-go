@@ -868,7 +868,7 @@ export interface components {
             default?: null | string;
             help: string;
             /** @enum {string} */
-            kind: "text" | "textarea" | "email" | "number" | "decimal" | "money" | "select" | "toggle" | "date" | "datetime" | "belongs_to";
+            kind: "text" | "textarea" | "email" | "number" | "decimal" | "money" | "select" | "toggle" | "date" | "datetime" | "belongs_to" | "belongs_to_many";
             label: string;
             max?: null | number;
             min?: null | number;
@@ -897,11 +897,18 @@ export interface components {
             hidden?: boolean;
             /** @description The related record's title. */
             label?: string;
+            /** @description The records of those keys, by their titles. */
+            options?: components["schemas"]["ApiChoice"][];
+            /** @description It holds too many to change in the form. */
+            over?: boolean;
             /** @description Null when the field is empty. */
             value: null | string;
+            /** @description The keys it holds, among the records the user may see. */
+            values?: string[];
         };
+        ApiInput: (string | null) | string[];
         ApiInputs: {
-            [key: string]: null | string;
+            [key: string]: components["schemas"]["ApiInput"];
         };
         ApiLinkInput: {
             /** @description The inputs to change, by name. */
