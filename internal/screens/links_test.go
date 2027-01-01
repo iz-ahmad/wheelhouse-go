@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"go.laravel.com/model"
+
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
 	"github.com/iz-ahmad/wheelhouse-go/relation"
@@ -59,4 +61,39 @@ func TestEveryMistakeInAJoinRowsFormSaysHowToFixIt(t *testing.T) {
 			refusedTogether(t, []resource.Resource{joinFields{fields: []field.Field{tt.field}}, resource.Of[testapp.Role]()}, tt.want...)
 		})
 	}
+}
+
+type seatCard struct {
+	Card  string
+	Level string `db:",default"`
+}
+
+type seatedRole struct {
+	testapp.Role
+	Join seatCard `model:"join"`
+}
+
+type seatingMember struct {
+	model.Model
+	ID    int64
+	Name  string
+	Roles []seatedRole `model:"belongs_to_many,table=member_role,parent_column=member_id,related_column=role_id"`
+}
+
+type seating struct {
+	resource.Base[seatingMember]
+	roles relation.Relation
+}
+
+func (s seating) Relations() []relation.Relation { return []relation.Relation{s.roles} }
+
+func TestAJoinRowsFormHasWhatANewLinkNeeds(t *testing.T) {
+	t.Parallel()
+
+	roles := resource.Of[testapp.Role]()
+	refusedTogether(t, []resource.Resource{seating{roles: relation.Of("roles").Pivot(field.Text("level"))}, roles},
+		"Relations: roles", "card", "Add it to Pivot")
+	// Without Attach nothing has to be filled.
+	build(t, seating{roles: relation.Of("roles").Pivot(field.Text("level")).ReadOnly()}, roles)
+	build(t, seating{roles: relation.Of("roles").Pivot(field.Text("card").Required())}, roles)
 }
