@@ -1,4 +1,4 @@
-import { PlusIcon } from 'lucide-react'
+import { Link2Icon, PlusIcon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'wouter'
 import { RowActions } from '../actions/RowActions'
@@ -35,9 +35,14 @@ interface Props {
   remove: ReturnType<typeof useRowDelete>
   /** Opens the dialog of a new record, or of the one called key. */
   onDialog: (key: string | undefined, returnTo: () => HTMLElement | null) => void
+  /** Set where the user may change the parent's links. */
+  onLink?: ((change: LinkChange, returnTo: () => HTMLElement | null) => void) | undefined
 }
 
-export function RelationTable({ table, via, state, tabbed, locale, actions, remove, onDialog }: Props) {
+/** Attaching, or changing or removing the link to one record. */
+export type LinkChange = { related?: { key: string; title: string }; detaching?: boolean }
+
+export function RelationTable({ table, via, state, tabbed, locale, actions, remove, onDialog, onLink }: Props) {
   const { slug } = table
   const [path, navigate] = useLocation()
   const resource = useResource(slug)
@@ -77,9 +82,12 @@ export function RelationTable({ table, via, state, tabbed, locale, actions, remo
   const passing = status === 0 || status === 429 || status >= 500
   const kept = failure && passing && resource.data && page && !records.isPlaceholderData ? failure : null
   const error = kept ? null : failure
-  const columns = resource.data?.columns
-    .filter((column) => !table.hidden.includes(column.name))
-    .filter((column, index) => shownColumn(column, index, {}))
+  const columns = resource.data && [
+    ...resource.data.columns
+      .filter((column) => !table.hidden.includes(column.name))
+      .filter((column, index) => shownColumn(column, index, {})),
+    ...table.pivot_columns,
+  ]
   const cursors = resource.data?.paging === 'cursor'
   const later = cursors ? state.cursor !== '' : state.page > 1
   const none = page !== undefined && page.data.length === 0 && !records.isPlaceholderData
@@ -99,7 +107,7 @@ export function RelationTable({ table, via, state, tabbed, locale, actions, remo
   const address = (key: string) => `/${slug}/${encodeURIComponent(key)}`
   const opens = resource.data?.can_view === true
   const menu =
-    resource.data && opens && (editable || resource.data.actions.length > 0 || resource.data.can_delete)
+    resource.data && opens && (editable || onLink !== undefined || resource.data.actions.length > 0 || resource.data.can_delete)
       ? (key: string, name: string) => {
           // The row may have left by the time there is focus to give back.
           const back = (from: HTMLElement | null) => () => (from?.isConnected ? from : (list.current ?? heading.current))
@@ -113,6 +121,13 @@ export function RelationTable({ table, via, state, tabbed, locale, actions, remo
               onPick={(action, of, from) => actions.start(action, { kind: 'record', key, title: of }, back(from))}
               onDelete={(of, from, restorable) => remove.ask(key, of, back(from), restorable)}
               onEdit={editable ? (from) => onDialog(key, back(from)) : undefined}
+              link={
+                onLink && {
+                  onEdit:
+                    table.pivot_form.fields.length > 0 ? (title, from) => onLink({ related: { key, title } }, back(from)) : undefined,
+                  onDetach: (title, from) => onLink({ related: { key, title }, detaching: true }, back(from)),
+                }
+              }
               onLost={toTable}
             />
           )
@@ -121,7 +136,7 @@ export function RelationTable({ table, via, state, tabbed, locale, actions, remo
 
   // One that holds a single record offers another only once it has none.
   const creates = table.creates && (!table.one || (page?.data.length === 0 && state.q === ''))
-  const bare = tabbed && !resource.data?.searchable && !creates
+  const bare = tabbed && !resource.data?.searchable && !creates && !onLink
 
   return (
     <div>
@@ -130,10 +145,22 @@ export function RelationTable({ table, via, state, tabbed, locale, actions, remo
           {table.label}
         </h2>
         {resource.data?.searchable && <SearchBox ref={search} shortcut={undefined} value={state.q} onSearch={(q) => go({ q, page: 1 }, true)} />}
+        {onLink && (
+          <Button
+            className="ms-auto"
+            onClick={(event) => {
+              const from = event.currentTarget
+              onLink({}, () => from)
+            }}
+          >
+            <Link2Icon aria-hidden="true" className="size-4" />
+            {m('attachOne', { name: noun.many })}
+          </Button>
+        )}
         {creates && (
           <Button
             variant="primary"
-            className="ms-auto"
+            className={onLink ? undefined : 'ms-auto'}
             onClick={(event) => {
               const from = event.currentTarget
               // A single record takes the button away with it.

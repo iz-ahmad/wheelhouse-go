@@ -1,7 +1,8 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
-import { useCheck, useCreate, useFormSchema, useRecord, useSave } from '../api/queries'
+import { useApi, useCheck, useCreate, useFormSchema, useRecord, useSave } from '../api/queries'
+import type { Option } from '../form/fields/BelongsTo'
 import { FormView, recordBase } from '../form/FormView'
 import type { Values } from '../form/state'
 import { initialValues } from '../form/values'
@@ -12,17 +13,21 @@ import { useNotice } from '../shell/Notices'
 import { Button, buttonClass } from '../ui/Button'
 import Confirm, { backdropClass } from '../ui/Confirm'
 import { useArrived } from '../ui/motion'
+import { popup } from './popup'
 
 interface Props {
   /** The related resource's. */
   slug: string
-  singular: string
+  /** Absent where the form says it. */
+  singular?: string | undefined
   /** Absent while creating. */
   recordKey?: string | undefined
   /** The parent's relationship, as the API takes it. */
-  via: string
+  via?: string | undefined
   /** Fields that name the parent. */
-  fixed: readonly string[]
+  fixed?: readonly string[] | undefined
+  /** Given where a picker asks for the record, which it then picks. */
+  onMade?: ((option: Option) => void) | undefined
   /** What a new record holds from the start: the parent's key. */
   given?: Values | undefined
   locale: string
@@ -33,15 +38,16 @@ interface Props {
   onClosed: () => void
 }
 
-const popup =
-  'card pop fixed inset-x-4 top-10 z-30 mx-auto flex max-h-[calc(100dvh-5rem)] max-w-3xl flex-col gap-4 overflow-y-auto bg-page p-5 shadow-pop [--pop:var(--wh-slow)]'
-
 /** A related record's form, over the parent's page. */
-export default function RecordDialog({ slug, singular, recordKey, via, fixed, given, locale, open, returnTo, onClose, onClosed }: Props) {
+export default function RecordDialog({ slug, singular: named, recordKey, via, fixed, given, onMade, locale, open, returnTo, onClose, onClosed }: Props) {
   const creating = recordKey === undefined
+  const api = useApi()
+  // A picker in this form may open another of these over it.
+  const ids = useId()
   const arrived = useArrived()
   const notice = useNotice()
   const form = useFormSchema(slug)
+  const singular = named ?? form.data?.singular ?? ''
   const dirty = useRef(false)
   const keep = useRef<() => boolean>(undefined)
   const [held, setHeld] = useState(false)
@@ -83,13 +89,14 @@ export default function RecordDialog({ slug, singular, recordKey, via, fixed, gi
     <AlertDialog.Root open={arrived && open} onOpenChange={(next) => !next && close()} onOpenChangeComplete={(next) => !next && onClosed()}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdropClass} />
-        <AlertDialog.Popup finalFocus={() => returnTo() ?? true} className={popup}>
+        {/* A form's submit would reach the form this one is over. */}
+        <AlertDialog.Popup finalFocus={() => returnTo() ?? true} className={popup} onSubmit={(event) => event.stopPropagation()}>
           <AlertDialog.Title className="text-base font-semibold wrap-anywhere">{title}</AlertDialog.Title>
           {ready && (creating || record.data?.can_update || held) ? (
             <div ref={first}>
               <FormView
                 slug={slug}
-                idPrefix="d"
+                idPrefix={ids}
                 draftKey={draftKey}
                 form={form.data}
                 record={record.data}
@@ -100,10 +107,19 @@ export default function RecordDialog({ slug, singular, recordKey, via, fixed, gi
                 check={check}
                 onDirty={onDirty}
                 onCancel={close}
+                once={onMade !== undefined}
                 save={async (values, another) => {
                   if (creating) {
-                    await create.mutateAsync(values)
+                    const { key } = await create.mutateAsync(values)
                     notice(m('created', { name: singular }))
+                    if (onMade) {
+                      // One the user can't read back is still picked.
+                      const label = await api.get('/resources/{resource}/records/{key}', { params: { resource: slug, key } }).then(
+                        (made) => made.title,
+                        () => key,
+                      )
+                      onMade({ value: key, label })
+                    }
                     if (another) return { values: { ...initialValues(form.data.fields), ...given }, version: null }
                     onClose()
 

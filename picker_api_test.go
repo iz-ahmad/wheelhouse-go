@@ -322,3 +322,26 @@ func TestTooManyLinksAreReadOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestAPickerNamesWhereToCreate(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		roles resource.Resource
+		want  string
+	}{
+		"may create":     {makingRoles{}, "roles"},
+		"may not create": {linkedRoles{}, ""},
+	} {
+		client := panelOf(t, []resource.Resource{pickingMembers{}, tt.roles}, unlimited())
+		for _, f := range get[api.Form](t, client, "/resources/members/form").Fields {
+			want := tt.want
+			if f.Name != "roles" {
+				want = ""
+			}
+			if f.Create != want {
+				t.Errorf("%s: %s creates %q, want %q", name, f.Name, f.Create, want)
+			}
+		}
+	}
+}

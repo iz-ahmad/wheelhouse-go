@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { ApiError } from '../api/client'
 import type { components } from '../api/schema'
-import type { FormField, FormSchema, RecordDetail } from '../api/queries'
+import type { FormField, FormSchema, OptionSource, RecordDetail } from '../api/queries'
 import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
 import { useOnDemand } from '../shell/onDemand'
@@ -16,12 +16,13 @@ import { DraftOffer } from './DraftOffer'
 import { Field } from './Field'
 import type { Option } from './fields/BelongsTo'
 import { Layout, tabsHolding } from './Layout'
+import { asList, listOf } from './list'
 import { merge } from './merge'
 import { ReadRow } from './ReadRow'
 import { ReadValue } from './ReadValue'
 import { useDraft } from './useDraft'
 import { changes } from './draft'
-import { inputNames, isDirty, payload, reduce, sameValue, start, type Values } from './state'
+import { inputNames, isDirty, payload, reduce, sameValue, start, type Sent, type Values } from './state'
 import { initialValues } from './values'
 
 export interface Base {
@@ -42,7 +43,7 @@ interface Clash {
 }
 
 export const recordBase = (record: RecordDetail): Base => ({
-  values: Object.fromEntries(Object.entries(record.values).map(([name, input]) => [name, input.value])),
+  values: Object.fromEntries(Object.entries(record.values).map(([name, input]) => [name, input.values ? asList(input.values) : input.value])),
   version: record.version,
 })
 
@@ -54,15 +55,21 @@ interface Props {
   /** Where Cancel leads while creating, unless the form closes instead. */
   listHref: string
   locale: string
-  check: (values: Values, name: string, signal: AbortSignal) => Promise<void>
+  check: (values: Sent, name: string, signal: AbortSignal) => Promise<void>
   /** Answers with what the form holds next, or nothing when the page moves on. */
-  save: (values: Values, another: boolean) => Promise<Base | undefined>
+  save: (values: Sent, another: boolean) => Promise<Base | undefined>
   /** keep stores a draft of what is typed, and answers whether there now is one. */
   onDirty?: (dirty: boolean, keep: () => boolean) => void
   /** Where what is typed is kept, or undefined to keep nothing. */
   draftKey?: string | undefined
   /** Given where the form is in a dialog, which this closes. */
   onCancel?: () => void
+  /** Offers no second record after the first. */
+  once?: boolean
+  /** In place of "Create" or "Save". */
+  submitLabel?: string
+  /** Where a field's picker gets its records, if not from the form's resource. */
+  sourceOf?: (name: string) => OptionSource | undefined
   /** Fields the server fills in, which the form neither shows nor sends. */
   fixed?: readonly string[]
   /** What a new record holds from the start, for its conditions to read. */
@@ -71,7 +78,7 @@ interface Props {
   idPrefix?: string
 }
 
-export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey, onCancel, fixed = [], given, idPrefix = 'f' }: Props) {
+export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey, onCancel, once, submitLabel, sourceOf, fixed = [], given, idPrefix = 'f' }: Props) {
   const creating = record === undefined
   const mode = creating ? 'create' : 'update'
   const [state, dispatch] = useReducer(reduce, undefined, () => {
@@ -90,18 +97,31 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   const checked = useRef<Values>(state.base)
   const checking = useRef<{ name: string; controller: AbortController }>(undefined)
   const [picked, setPicked] = useState<Record<string, Option>>({})
+  // The names of records in many-to-many fields, by field and key.
+  const [names, setNames] = useState<Record<string, Record<string, string>>>({})
   const [clash, setClash] = useState<Clash>()
   const [Conflict, fetchConflict] = useOnDemand(loadConflict)
   const notice = useNotice()
   const dirty = isDirty(state)
   const together = form.fields.flatMap((field) => (field.currency_input ? [[field.name, field.currency_input]] : []))
+  const lists = form.fields.filter((field) => field.kind === 'belongs_to_many').map((field) => field.name)
+  // A list too long to show is changed in its table.
+  const tooLong = lists.filter((name) => record?.values[name]?.over)
+  const unsent = [...fixed, ...tooLong]
+  const labelOf = (name: string, key: string) =>
+    names[name]?.[key] ?? record?.values[name]?.options?.find((option) => option.value === key)?.label ?? key
+  const chosenIn = (values: Values, name: string): Option[] => listOf(values[name]).map((key) => ({ value: key, label: labelOf(name, key) }))
 
   const draft = useDraft({
     draftKey,
     state,
     together,
+    // A field's name has no colon, so one marks a key of a list.
     labels: (values) =>
-      Object.fromEntries(Object.entries(picked).flatMap(([name, option]) => (values[name] === option.value ? [[name, option.label]] : []))),
+      Object.fromEntries([
+        ...Object.entries(picked).flatMap(([name, option]) => (values[name] === option.value ? [[name, option.label]] : [])),
+        ...lists.flatMap((name) => chosenIn(values, name).map((option) => [`${name}:${option.value}`, option.label])),
+      ]),
   })
 
   useUnsaved(dirty, draft.keep)
@@ -132,7 +152,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
 
   const shown = visible(form.fields, state.values)
   for (const name of fixed) shown.delete(name)
-  const editable = (field: FormField) => !field.read_only && (creating || !field.only_on_create) && !fixed.includes(field.name)
+  const editable = (field: FormField) => !field.read_only && (creating || !field.only_on_create) && !unsent.includes(field.name)
   const holder = (name: string) => form.fields.find((field) => inputNames(field).includes(name))
   const idOf = (name: string) => {
     const field = holder(name)
@@ -167,7 +187,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     checking.current?.controller.abort()
     const controller = new AbortController()
     checking.current = { name, controller }
-    check(payload(state, form.fields, mode, fixed), name, controller.signal).then(
+    check(payload(state, form.fields, mode, unsent), name, controller.signal).then(
       () => dispatch({ type: 'checked', names: [name], errors: {} }),
       (error: unknown) => {
         // Saving is what counts, so a check that couldn't run says nothing.
@@ -196,8 +216,8 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   const bring = (base: Values, mine: Values, theirs: Base, values: Clash['values'], restoring: boolean) => {
     const merged = merge(base, mine, theirs.values, together)
     const onPage = visible(form.fields, merged.values)
-    const names = merged.conflicts.filter((name) => onPage.has(holder(name)?.name ?? ''))
-    if (names.length === 0) {
+    const clashing = merged.conflicts.filter((name) => onPage.has(holder(name)?.name ?? ''))
+    if (clashing.length === 0) {
       rebase(theirs, merged.values)
       if (restoring) {
         draft.taken()
@@ -208,12 +228,19 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
 
       return
     }
-    setClash({ theirs, mine: merged.values, names, values, restoring })
+    setClash({ theirs, mine: merged.values, names: clashing, values, restoring })
     void fetchConflict().then((arrived) => arrived || setFailure(m('conflictUnavailable')))
   }
 
   const shownAs = (values: Values, label: (name: string) => string | undefined): RecordDetail['values'] =>
-    Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, label: label(name) ?? '' }]))
+    Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [
+        name,
+        lists.includes(name)
+          ? { value: null, values: listOf(value), options: chosenIn(values, name) }
+          : { value, label: label(name) ?? '' },
+      ]),
+    )
 
   const resolve = (current: RecordDetail) => {
     const mine = shownAs(state.values, (name) => relatedTo(name)?.label)
@@ -230,10 +257,20 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     const typed = changes(state.base, state.values, together).values
     const mine = { ...state.base, ...known(kept.values), ...typed }
     const labels = kept.labels ?? {}
+    const single = Object.entries(labels).filter(([name]) => !name.includes(':'))
     setPicked((now) => ({
-      ...Object.fromEntries(Object.entries(labels).map(([name, label]) => [name, { value: mine[name] ?? '', label }])),
+      ...Object.fromEntries(single.map(([name, label]) => [name, { value: mine[name] ?? '', label }])),
       ...now,
     }))
+    setNames((now) => {
+      const next = { ...now }
+      for (const [marked, label] of Object.entries(labels)) {
+        const [name = '', key] = marked.split(/:(.*)/)
+        if (key !== undefined) next[name] = { [key]: label, ...next[name] }
+      }
+
+      return next
+    })
     bring(
       { ...state.base, ...known(kept.base) },
       mine,
@@ -256,7 +293,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
     const another = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'another'
 
     try {
-      const next = await save(payload(state, form.fields, mode, fixed), another)
+      const next = await save(payload(state, form.fields, mode, unsent), another)
       draft.forget()
       if (next) {
         setRefused(false)
@@ -336,6 +373,13 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
           }
           change(name, option?.value ?? '')
         }}
+        chosen={field.kind === 'belongs_to_many' ? chosenIn(state.values, name) : undefined}
+        onPickMany={(options) => {
+          setNames((now) => ({ ...now, [name]: { ...now[name], ...Object.fromEntries(options.map((one) => [one.value, one.label])) } }))
+          change(name, asList(options.map((one) => one.value)) ?? '')
+        }}
+        locale={locale}
+        source={sourceOf?.(name)}
         errorOf={(input) => state.errors[input]}
         onChange={change}
         onLeave={leave}
@@ -415,9 +459,9 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
                 <LoaderCircleIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
               </span>
             )}
-            {m(creating ? 'create' : 'save')}
+            {submitLabel ?? m(creating ? 'create' : 'save')}
           </button>
-          {creating && (
+          {creating && !once && (
             <button type="submit" name="another" aria-disabled={busy || undefined} className={buttonClass()}>
               {m('createAnother')}
             </button>

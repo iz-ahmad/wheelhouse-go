@@ -2,6 +2,7 @@ import { CircleAlertIcon } from 'lucide-react'
 import type { OptionSource } from '../api/queries'
 import { m } from '../messages'
 import { BelongsTo, type Option, type Related } from './fields/BelongsTo'
+import { BelongsToMany } from './fields/BelongsToMany'
 import type { ControlProps } from './fields/control'
 import { DateTime } from './fields/DateTime'
 import { Money } from './fields/Money'
@@ -17,6 +18,10 @@ export type InputProps = ControlProps & {
   /** What is known of the record a relationship points at. */
   related: Related | undefined
   onPick: (option: Option | null) => void
+  /** The records a many-to-many field holds. */
+  chosen?: Option[] | undefined
+  onPickMany?: ((options: Option[]) => void) | undefined
+  locale?: string | undefined
   /** Where a picker's records come from. */
   source?: OptionSource | undefined
 }
@@ -31,6 +36,8 @@ export function Control(props: InputProps) {
       return <Money {...props} />
     case 'belongs_to':
       return <BelongsTo {...props} />
+    case 'belongs_to_many':
+      return <BelongsToMany {...props} chosen={props.chosen ?? []} onPickMany={props.onPickMany ?? (() => {})} />
     case 'select':
       return <Select {...props} />
     case 'toggle':

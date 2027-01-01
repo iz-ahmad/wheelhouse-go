@@ -25,7 +25,14 @@ export type DetailSchema = components['schemas']['ApiDetail']
 export type ApiExport = components['schemas']['ApiExport']
 export type ApiRun = components['schemas']['ApiRun']
 /** Where a picker's records come from: a form, a filter or an action's form. */
-export type OptionSource = 'options' | 'filters' | { action: string }
+export type OptionSource = 'options' | 'filters' | { action: string } | { link: LinkedTo }
+
+/** A parent's relationship, whose links are changed. */
+export interface LinkedTo {
+  resource: string
+  key: string
+  relation: string
+}
 
 export function createQueryClient(onSessionEnd: () => void): QueryClient {
   const onError = (error: Error) => {
@@ -534,8 +541,12 @@ export function useOptions(slug: string, name: string, search: string, enabled: 
         return api.get('/resources/{resource}/filters/{filter}/options', { params: { resource: slug, filter: name }, query, signal })
       }
 
-      return source === 'options'
-        ? api.get('/resources/{resource}/options/{field}', { params: { resource: slug, field: name }, query, signal })
+      if (source === 'options') {
+        return api.get('/resources/{resource}/options/{field}', { params: { resource: slug, field: name }, query, signal })
+      }
+
+      return 'link' in source
+        ? api.get('/resources/{resource}/records/{key}/relations/{relation}/options', { params: source.link, query, signal })
         : api.get('/resources/{resource}/actions/{action}/options/{field}', {
             params: { resource: slug, action: source.action, field: name },
             query,
@@ -630,4 +641,53 @@ export function useColumnChoice(slug: string, saved: ColumnChoice | undefined, o
   }
 
   return [{ ...saved, ...here } as ColumnChoice, choose] as const
+}
+
+export function useAttach(parent: LinkedTo) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: components['schemas']['ApiAttachInput']) =>
+      api.post('/resources/{resource}/records/{key}/relations/{relation}/attach', input, { params: parent }),
+    // A refused one too: what is on screen may be out of date.
+    onSettled: () => changed(queries),
+  })
+}
+
+export function useDetach(parent: LinkedTo) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (keys: string[]) => api.post('/resources/{resource}/records/{key}/relations/{relation}/detach', { keys }, { params: parent }),
+    onSettled: () => changed(queries),
+  })
+}
+
+/** What the join row of one link holds, asked for as its dialog opens. */
+export function useLinkValues(parent: LinkedTo, related: string | undefined) {
+  const api = useApi()
+
+  return useQuery({
+    queryKey: ['link', parent, related],
+    enabled: related !== undefined,
+    queryFn: ({ signal }) =>
+      api.get('/resources/{resource}/records/{key}/relations/{relation}/links/{related}', { params: { ...parent, related: related ?? '' }, signal }),
+    // The dialog starts from what is stored now.
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+}
+
+export function useEditLink(parent: LinkedTo, related: string) {
+  const api = useApi()
+  const queries = useQueryClient()
+
+  return useMutation({
+    mutationFn: (values: Inputs) =>
+      api.patch('/resources/{resource}/records/{key}/relations/{relation}/links/{related}', { values }, { params: { ...parent, related } }),
+    onSettled: () => changed(queries),
+  })
 }

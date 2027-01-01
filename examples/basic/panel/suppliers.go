@@ -2,7 +2,9 @@ package panel
 
 import (
 	"github.com/iz-ahmad/wheelhouse-go/column"
+	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
+	"github.com/iz-ahmad/wheelhouse-go/relation"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 
 	"app/models"
@@ -19,6 +21,16 @@ func (Suppliers) Table() []column.Column {
 		column.Text("country").Sortable(),
 		column.Boolean("active").Sortable().Editable(),
 		column.DateTime("created_at").Since().Sortable(),
+	}
+}
+
+// Relations keeps what is asked for each product on its link.
+func (Suppliers) Relations() []relation.Relation {
+	return []relation.Relation{
+		relation.Of("products").Pivot(
+			field.Decimal("price").Label("Supply price").Required().Min(0),
+			field.Text("note").Max(200),
+		),
 	}
 }
 

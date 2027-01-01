@@ -54,6 +54,7 @@ func configure(cfg *wheelhouse.Config[models.User]) {
 		resource.Of[models.Category](),
 		panel.Customers{},
 		panel.Suppliers{},
+		panel.Tags{},
 		panel.Users{},
 		panel.Events{},
 	}

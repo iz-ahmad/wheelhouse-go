@@ -281,7 +281,7 @@ func (r *Resource) route(name string, params ...any) string {
 }
 
 // sent is an action's inputs as its form sends them.
-func (r *Resource) sent(name string, values Values) map[string]*string {
+func (r *Resource) sent(name string, values Values) map[string]any {
 	p := r.panel
 	p.t.Helper()
 	var asked form

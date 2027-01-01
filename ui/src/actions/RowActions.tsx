@@ -1,4 +1,4 @@
-import { EllipsisVerticalIcon, PencilIcon, RotateCcwIcon, Trash2Icon } from 'lucide-react'
+import { EllipsisVerticalIcon, Link2Icon, PencilIcon, RotateCcwIcon, Trash2Icon, UnlinkIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { type ApiAction, useRecord, useTrashed } from '../api/queries'
@@ -19,6 +19,13 @@ interface Props {
   onDelete: (title: string, from: HTMLElement | null, restorable: boolean) => void
   /** Set where a record can be edited from its row. */
   onEdit?: ((from: HTMLElement | null) => void) | undefined
+  /** Set for a row of a parent whose links the user may change. */
+  link?:
+    | {
+        onEdit: ((title: string, from: HTMLElement | null) => void) | undefined
+        onDetach: (title: string, from: HTMLElement | null) => void
+      }
+    | undefined
   /** Set for a row of the trash, which only restoring and deleting apply to. */
   trash?: { onRestore: (title: string) => void } | undefined
   /** Called when the row leaves with the focus. */
@@ -26,7 +33,7 @@ interface Props {
 }
 
 /** What may be done to a row's record, read when the menu is pointed at or opened. */
-export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, onEdit, trash, onLost }: Props) {
+export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, onEdit, link, trash, onLost }: Props) {
   const [wanted, setWanted] = useState(false)
   const live = useRecord(slug, recordKey, !wanted || trash !== undefined)
   const binned = useTrashed(slug, recordKey, !wanted || trash === undefined)
@@ -78,6 +85,17 @@ export function RowActions({ slug, recordKey, name, actions, onPick, onDelete, o
     allowed.push(
       ...actions.filter((action) => found.actions.includes(action.name)).map((action) => entry(action, (from) => onPick(action, found.title, from))),
     )
+    if (link) {
+      const edit = link.onEdit
+      if (edit) {
+        allowed.push({ label: m('editLink'), icon: <Link2Icon aria-hidden="true" className="size-4 shrink-0" />, pick: (from) => edit(found.title, from) })
+      }
+      allowed.push({
+        label: m('detach'),
+        icon: <UnlinkIcon aria-hidden="true" className="size-4 shrink-0" />,
+        pick: (from) => link.onDetach(found.title, from),
+      })
+    }
     if (found.can_delete) {
       allowed.push({
         label: m('delete'),

@@ -18,7 +18,37 @@ func (p *Panel[U]) form(r *web.Request) *web.Response {
 		return refused
 	}
 
-	return web.JSON(described(r, s, s.Form, !s.NoDrafts))
+	out := described(r, s, s.Form, !s.NoDrafts)
+	if err := pickable(r, s.Form, out.Fields); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(out)
+}
+
+// pickable names, for each picker, the resource its user may add a record to.
+func pickable(r *web.Request, form *screens.Form, fields []api.FormField) error {
+	if form == nil {
+		return nil
+	}
+	for i, f := range form.Fields {
+		if f.Related == nil || f.Related.Form == nil {
+			continue
+		}
+		seen, err := may(f.Related.MayViewAny(r))
+		if err != nil {
+			return err
+		}
+		creates, err := may(f.Related.MayCreate(r))
+		if err != nil {
+			return err
+		}
+		if seen && creates {
+			fields[i].Create = f.Related.Slug
+		}
+	}
+
+	return nil
 }
 
 func described(r *web.Request, s *screens.Screen, form *screens.Form, drafts bool) api.Form {

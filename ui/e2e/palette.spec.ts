@@ -46,6 +46,7 @@ test('with nothing typed it lists the pages, in the menu’s order', async ({ pa
   await expect(palette(page).getByRole('group', { name: 'Pages' }).getByRole('option')).toHaveText([
     'Categories',
     'Suppliers',
+    'Tags',
     'Users',
     'Products',
     'Customers',

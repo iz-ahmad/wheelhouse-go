@@ -6,7 +6,7 @@ import { visible } from '../form/conditions'
 import { Field } from '../form/Field'
 import type { Option } from '../form/fields/BelongsTo'
 import { Layout, tabsHolding } from '../form/Layout'
-import { inputNames, isDirty, payload, reduce, start, type Values } from '../form/state'
+import { inputNames, isDirty, payload, reduce, start, type Sent } from '../form/state'
 import { initialValues } from '../form/values'
 import { m } from '../messages'
 import { useUnsaved } from '../shell/unsaved'
@@ -39,7 +39,7 @@ interface Props {
   open: boolean
   returnTo: () => HTMLElement | null
   /** Rejects with what kept it from running. What it answers is called once what was typed is let go. */
-  onSubmit: (values: Values) => Promise<void | (() => void)>
+  onSubmit: (values: Sent) => Promise<void | (() => void)>
   onClose: () => void
   /** Called once it has moved out. */
   onClosed: () => void

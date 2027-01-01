@@ -12,6 +12,7 @@ import (
 	"github.com/iz-ahmad/wheelhouse-go/filter"
 	"github.com/iz-ahmad/wheelhouse-go/layout"
 	"github.com/iz-ahmad/wheelhouse-go/policy"
+	"github.com/iz-ahmad/wheelhouse-go/relation"
 	"github.com/iz-ahmad/wheelhouse-go/resource"
 	"github.com/iz-ahmad/wheelhouse-go/tab"
 
@@ -43,6 +44,9 @@ func (Products) Policy() policy.Policy {
 		AllRecords:  true,
 	}
 }
+
+// Relations leaves the tags to the form, which picks them.
+func (Products) Relations() []relation.Relation { return []relation.Relation{} }
 
 func (Products) Table() []column.Column {
 	return []column.Column{
@@ -133,6 +137,7 @@ func (Products) Form() layout.Node {
 			field.Select("status").Options(models.Draft, models.Live, models.Archived),
 			field.Date("available_on").Label("Available from").
 				VisibleWhen(cond.Eq("status", models.Draft)),
+			field.BelongsToMany("tags"),
 		),
 	)
 }

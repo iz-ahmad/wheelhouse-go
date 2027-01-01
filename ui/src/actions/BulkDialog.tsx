@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { type ApiAction, useRunSelection } from '../api/queries'
-import type { Values } from '../form/state'
+import type { Sent } from '../form/state'
 import { inSentence } from '../form/words'
 import { m } from '../messages'
 import { useNotice } from '../shell/Notices'
@@ -97,7 +97,7 @@ export default function BulkDialog(props: Props) {
     if (!sessionEnded(error)) elsewhere(said(error))
   }
 
-  const later = async (values: Values) => {
+  const later = async (values: Sent) => {
     let id: number
     try {
       id = (await queue(action.name, values, { ...matching, count: total, left: total })).id
@@ -116,7 +116,7 @@ export default function BulkDialog(props: Props) {
     }
   }
 
-  const run = async (values: Values) => {
+  const run = async (values: Sent) => {
     stop.current = new AbortController()
     setStopping(false)
     setHeld(true)
