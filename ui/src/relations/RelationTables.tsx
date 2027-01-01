@@ -42,8 +42,9 @@ export default function RelationTables({ slug, recordKey, locale }: Props) {
   const [dialog, setDialog] = useState<Dialog>()
   const [RecordDialog, , askDialog] = useOnDemand(loadDialog)
   const [AttachDialog, , askLinks] = useOnDemand(loadLinks)
-  // Changing a link changes the parent.
-  const parent = useRecord(slug, recordKey, false).data
+  // Changing a link changes the parent. Only read from the cache: the page
+  // decides when the record is fetched, and doesn't under a changed form.
+  const parent = useRecord(slug, recordKey, true).data
   const show = (one: Omit<Dialog, 'id' | 'open'>) => setDialog((now) => ({ ...one, id: (now?.id ?? 0) + 1, open: true }))
   const close = () => setDialog((now) => now && { ...now, open: false })
 
