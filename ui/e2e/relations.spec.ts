@@ -391,9 +391,9 @@ async function describesKitchenOnly(page: Page) {
   })
 }
 
-test('a new record’s conditions read the parent it is made under', async ({ page }) => {
+test('a new record’s conditions read the parent it is made under', async ({ page, ownServer }) => {
   await describesKitchenOnly(page)
-  await open(page)
+  await open(page, ownServer)
   await newProduct(page).click()
 
   await expect(field(page, 'Name (required)')).toBeVisible()
