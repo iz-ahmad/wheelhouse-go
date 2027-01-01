@@ -470,12 +470,16 @@ func TestAResourceSaysWhichTablesItHas(t *testing.T) {
 	if len(tables) != 2 {
 		t.Fatalf("got %+v", tables)
 	}
-	want := api.Table{Name: "environments", Label: "Environments", Slug: "environments", Singular: "Environment", Creates: true, Hidden: []string{}, Fixed: []string{"project_id"}}
+	want := api.Table{Name: "environments", Label: "Environments", Slug: "environments", Singular: "Environment", Creates: true, Hidden: []string{}, Fixed: []string{"project_id"}, KeyField: "project_id"}
 	if got := tables[0]; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	if got := tables[1]; got.Name != "deployments" || got.Creates {
 		t.Errorf("got %+v", got)
+	}
+	// The type of a polymorphic parent is filled in too, but isn't its key.
+	if clips := get[api.Resource](t, r.client, "/resources/videos").Tables; len(clips) != 2 || clips[0].KeyField != "attachable_id" || clips[1].KeyField != "attachable_id" {
+		t.Errorf("got %+v", clips)
 	}
 	if one := get[api.Resource](t, r.client, "/resources/users").Tables; len(one) != 1 || !one[0].One || one[0].Slug != "profiles" {
 		t.Errorf("got %+v", one)
