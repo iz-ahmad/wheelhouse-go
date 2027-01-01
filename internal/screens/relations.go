@@ -306,6 +306,14 @@ func (b builder) tabled() []string {
 	return names
 }
 
+// unfilled are the columns a new link needs that the join row's form doesn't
+// write.
+func unfilled(columns []string, pivot *Screen) []string {
+	return slices.DeleteFunc(columns, func(column string) bool {
+		return pivot != nil && slices.ContainsFunc(pivot.Form.Fields, func(f Field) bool { return f.Column.Name == column && !f.ReadOnly })
+	})
+}
+
 func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, builders []builder) (Table, error) {
 	link, err := meta.LinkOf(b.model, r.Name)
 	if err != nil {
@@ -358,6 +366,10 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		columns, err := needed(link)
 		if err != nil {
 			return Table{}, fmt.Errorf("%s: %w", r.Name, err)
+		}
+		if missing := unfilled(columns, table.Pivot); table.Links && len(missing) > 0 {
+			return Table{}, fmt.Errorf("%s: a new link has no value for %s: Add it to Pivot, give the column a default, or make the table ReadOnly",
+				r.Name, strings.Join(missing, ", "))
 		}
 		linked = len(columns) == 0 &&
 			(table.Pivot == nil || !slices.ContainsFunc(table.Pivot.Form.Fields, func(f Field) bool { return f.Required }))
