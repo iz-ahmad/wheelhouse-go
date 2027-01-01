@@ -34,7 +34,8 @@ import (
 )
 
 // Values are what a form sends, by field name. A nil empties the field. Write a
-// date or a time as text, as the form does.
+// date or a time as text, as the form does, and the records of a many-to-many
+// as a slice of their keys.
 type Values map[string]any
 
 // Panel is the panel as one user finds it.
@@ -780,20 +781,47 @@ func (r *Resource) AssertTrashed(keys ...any) *Resource {
 	return r
 }
 
-func (p *Panel) inputs(inputs map[string]*string, values Values) map[string]*string {
+func (p *Panel) inputs(inputs map[string]*string, values Values) map[string]any {
 	p.t.Helper()
+	sent := map[string]any{}
+	for name, text := range inputs {
+		sent[name] = text
+	}
 	for name, value := range values {
 		text, ok := written(value)
 		if !ok {
+			if keys, is := listed(value); is {
+				sent[name] = keys
+
+				continue
+			}
 			if _, is := dereferenced(value).(time.Time); is {
 				p.t.Fatalf("the value of %q is a time.Time: write it as text, \"2006-01-02\" for a date or \"2006-01-02T15:04:05Z\" for a date and time", name)
 			}
 			p.t.Fatalf("the value of %q is a %T: use a string, a boolean, an integer, a fmt.Stringer or nil", name, value)
 		}
-		inputs[name] = text
+		sent[name] = text
 	}
 
-	return inputs
+	return sent
+}
+
+// listed are the keys of a many-to-many field, written from a slice of them.
+func listed(value any) ([]string, bool) {
+	list := reflect.ValueOf(dereferenced(value))
+	if list.Kind() != reflect.Slice || list.Type().Elem().Kind() == reflect.Uint8 {
+		return nil, false
+	}
+	keys := make([]string, 0, list.Len())
+	for i := range list.Len() {
+		text, ok := written(list.Index(i).Interface())
+		if !ok || text == nil {
+			return nil, false
+		}
+		keys = append(keys, *text)
+	}
+
+	return keys, true
 }
 
 func (p *Panel) key(key any) string {
