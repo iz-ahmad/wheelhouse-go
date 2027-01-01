@@ -157,7 +157,7 @@ test('a table that couldn’t load says so and tries again', async ({ page, prob
 })
 
 // The sample has no record with two tables, so the answers are given a second.
-test('more than one table shows as tabs', async ({ page }) => {
+async function secondTable(page: Page) {
   await page.route('**/resources/categories', async (route) => {
     const response = await route.fetch()
     const resource = (await response.json()) as { tables: { name: string; label: string }[] }
@@ -165,6 +165,10 @@ test('more than one table shows as tabs', async ({ page }) => {
     await route.fulfill({ response, json: resource })
   })
   await page.route('**/resources/products/records?**', (route) => route.continue({ url: route.request().url().replace('again', 'products') }))
+}
+
+test('more than one table shows as tabs', async ({ page }) => {
+  await secondTable(page)
   await open(page, '', `${kitchen}?page=2`)
   const tabs = page.getByRole('navigation', { name: 'Related records' })
 
@@ -334,4 +338,85 @@ test('a table that holds one record offers another only once it is empty', async
   await page.reload()
 
   await expect(newProduct(page)).toBeVisible()
+})
+
+test('Back to another table keeps an action’s dialog and what is typed in it', async ({ page }) => {
+  await secondTable(page)
+  await open(page)
+  await page.getByRole('navigation', { name: 'Related records' }).getByRole('link', { name: 'Again' }).click()
+  await page.getByRole('table', { name: 'Again' }).getByRole('button', { name: /^Actions for/ }).first().click()
+  await page.getByRole('menuitem', { name: 'Restock' }).click()
+  const arrived = page.getByRole('alertdialog').getByRole('textbox', { name: /^How many arrived/ })
+  await arrived.fill('42')
+
+  await page.goBack()
+
+  await expect.poll(() => at(page)).toBe(kitchen)
+  await expect(arrived).toHaveValue('42')
+})
+
+test('a dialog stays while its save is on the way', async ({ page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route('**/resources/products/records?**', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.fulfill({ status: 201, json: { key: '999' } })
+  })
+  await open(page)
+  await newProduct(page).click()
+  await field(page, 'Name (required)').fill('Ladle')
+  await inDialog(page, 'Create').click()
+
+  await page.keyboard.press('Escape')
+  await inDialog(page, 'Cancel').click()
+
+  await expect(page.getByRole('alertdialog', { name: 'Close without saving?' })).toHaveCount(0)
+  await expect(field(page, 'Name (required)')).toHaveValue('Ladle')
+  answer()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+// The sample has no field that depends on the parent, so the form is given one.
+async function describesKitchenOnly(page: Page) {
+  await page.route('**/resources/products/form', async (route) => {
+    const response = await route.fetch()
+    const form = (await response.json()) as { fields: { name: string }[] }
+    form.fields = form.fields.map((one) =>
+      one.name === 'description' ? { ...one, visible_when: { op: 'eq', field: 'category', values: ['1'] } } : one,
+    )
+    await route.fulfill({ response, json: form })
+  })
+}
+
+test('a new record’s conditions read the parent it is made under', async ({ page }) => {
+  await describesKitchenOnly(page)
+  await open(page)
+  await newProduct(page).click()
+
+  await expect(field(page, 'Name (required)')).toBeVisible()
+  await expect(field(page, 'Description')).toBeVisible()
+  await field(page, 'Name (required)').fill('Ladle')
+  await inDialog(page, 'Create & create another').click()
+  await expect(field(page, 'Name (required)')).toHaveValue('')
+  await expect(field(page, 'Description')).toBeVisible()
+})
+
+test('a draft from elsewhere doesn’t bring another parent into the dialog', async ({ page, ownServer }) => {
+  await describesKitchenOnly(page)
+  await open(page, ownServer, '/admin/products/new')
+  await page.getByRole('combobox', { name: /^Category/ }).click()
+  await page.getByRole('option', { name: 'Living room', exact: true }).click()
+  await page.getByRole('textbox', { name: /^Name/ }).fill('Doormat')
+  await expect(page.getByText('Draft saved')).toBeVisible()
+  page.once('dialog', (asked) => void asked.accept())
+  await page.goto(ownServer + kitchen)
+
+  await newProduct(page).click()
+  await dialog(page).getByRole('button', { name: 'Restore' }).click()
+
+  await expect(field(page, 'Name (required)')).toHaveValue('Doormat')
+  await expect(field(page, 'Description')).toBeVisible()
 })
