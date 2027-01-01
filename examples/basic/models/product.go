@@ -41,4 +41,5 @@ type Product struct {
 	UpdatedAt   time.Time
 	DeletedAt   *time.Time
 	Category    *Category `model:"belongs_to"`
+	Tags        []Tag     `model:"belongs_to_many"`
 }
