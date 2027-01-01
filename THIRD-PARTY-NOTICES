@@ -174,7 +174,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------
-@fontsource-variable/inter 6.0.0 (OFL-1.1)
+@fontsource-variable/inter 6.0.1 (OFL-1.1)
 
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
 
@@ -271,7 +271,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ------------------------------------------------------------------------
-@tanstack/query-core 5.108.9 (MIT)
+@tanstack/query-core 5.109.0 (MIT)
 
 MIT License
 
@@ -296,7 +296,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------
-@tanstack/react-query 5.108.9 (MIT)
+@tanstack/react-query 5.109.0 (MIT)
 
 MIT License
 
@@ -4157,7 +4157,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------
-vite 8.4.5 (MIT)
+vite 8.4.6 (MIT)
 
 # Vite core license
 Vite is released under the MIT license:
