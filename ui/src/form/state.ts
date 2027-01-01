@@ -1,4 +1,5 @@
 import { type Conditional, visible } from './conditions'
+import { listOf } from './list'
 
 export type Values = Record<string, string | null>
 export type Errors = Record<string, string[]>
@@ -50,7 +51,11 @@ export const sameValue = (a: string | null | undefined, b: string | null | undef
 export const isDirty = (state: FormState): boolean =>
   Object.keys({ ...state.base, ...state.values }).some((name) => !sameValue(state.values[name], state.base[name]))
 
+/** What a save sends, by input name. */
+export type Sent = Record<string, string | string[] | null>
+
 export interface Sendable extends Conditional {
+  kind?: string
   read_only: boolean
   only_on_create: boolean
   currency_input?: string
@@ -63,11 +68,16 @@ export const inputNames = (field: { name: string; currency_input?: string }): st
  * What a save sends: the shown fields that can be written, and the version on an
  * edit. fixed are fields the server fills in, such as a parent's key.
  */
-export function payload(state: FormState, fields: readonly Sendable[], mode: 'create' | 'update', fixed: readonly string[] = []): Values {
+export function payload(state: FormState, fields: readonly Sendable[], mode: 'create' | 'update', fixed: readonly string[] = []): Sent {
   const shown = visible(fields, state.values)
-  const out: Values = state.version === null ? {} : { _version: state.version }
+  const out: Sent = state.version === null ? {} : { _version: state.version }
   for (const field of fields) {
     if (field.read_only || (mode === 'update' && field.only_on_create) || !shown.has(field.name) || fixed.includes(field.name)) {
+      continue
+    }
+    if (field.kind === 'belongs_to_many') {
+      out[field.name] = listOf(state.values[field.name])
+
       continue
     }
     for (const name of inputNames(field)) {

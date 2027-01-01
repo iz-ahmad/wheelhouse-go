@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { ApiError } from '../api/client'
 import { type ActionResult, type ApiAction, useRunAction } from '../api/queries'
-import type { Values } from '../form/state'
+import type { Sent } from '../form/state'
 import { m } from '../messages'
 import { useStillHere } from '../shell/context'
 import { useNotice } from '../shell/Notices'
@@ -65,7 +65,7 @@ export function useAction(slug: string, page?: RecordPage) {
     setBusy(running.current.size > 0)
   }
 
-  const send = (action: ApiAction, target: Target, values: Values) =>
+  const send = (action: ApiAction, target: Target, values: Sent) =>
     run.mutateAsync({ action: action.name, key: target.kind === 'record' ? target.key : undefined, values })
 
   // Says what happened, and goes where the answer points.
