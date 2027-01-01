@@ -870,7 +870,7 @@ export interface components {
             default?: null | string;
             help: string;
             /** @enum {string} */
-            kind: "text" | "textarea" | "email" | "number" | "decimal" | "money" | "select" | "toggle" | "date" | "datetime" | "belongs_to" | "belongs_to_many";
+            kind: "text" | "textarea" | "email" | "number" | "decimal" | "money" | "select" | "toggle" | "date" | "datetime" | "belongs_to" | "belongs_to_many" | "morph_to";
             label: string;
             max?: null | number;
             min?: null | number;
@@ -881,6 +881,8 @@ export interface components {
             placeholder: string;
             read_only: boolean;
             required: boolean;
+            /** @description The resources whose records a morph_to field takes, by slug. */
+            types?: components["schemas"]["ApiChoice"][];
             visible_when?: components["schemas"]["SpecCondition"];
         };
         ApiFormNode: {
@@ -2361,6 +2363,8 @@ export interface operations {
     options: {
         parameters: {
             query?: {
+                /** @description For a morph_to field, the resource whose records to search. */
+                type?: string;
                 search?: string;
             };
             header?: never;

@@ -801,7 +801,8 @@
               "date",
               "datetime",
               "belongs_to",
-              "belongs_to_many"
+              "belongs_to_many",
+              "morph_to"
             ],
             "type": "string"
           },
@@ -841,6 +842,13 @@
           },
           "required": {
             "type": "boolean"
+          },
+          "types": {
+            "description": "The resources whose records a morph_to field takes, by slug.",
+            "items": {
+              "$ref": "#/components/schemas/ApiChoice"
+            },
+            "type": "array"
           },
           "visible_when": {
             "$ref": "#/components/schemas/SpecCondition"
@@ -3464,6 +3472,16 @@
       "get": {
         "operationId": "options",
         "parameters": [
+          {
+            "description": "For a morph_to field, the resource whose records to search.",
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "description": "For a morph_to field, the resource whose records to search.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "search",
