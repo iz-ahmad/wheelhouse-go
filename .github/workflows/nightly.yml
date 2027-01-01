@@ -147,6 +147,8 @@ jobs:
           cache: false
       - name: Fuzz
         run: go test -run '^$' -fuzz=FuzzListParameters -fuzztime=2m .
+      - name: Fuzz a table's parent
+        run: go test -run '^$' -fuzz=FuzzVia -fuzztime=2m .
 
   browsers:
     name: browsers, Laravel Go ${{ matrix.ref }}
