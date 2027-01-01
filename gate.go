@@ -242,6 +242,12 @@ func (p *Panel[U]) web(route *routing.Router, app *config.Config, stacks *larave
 		"forceDelete":  p.change(p.forceDelete),
 		"options":      p.find(p.options),
 
+		"attach":      p.change(p.attach),
+		"detach":      p.change(p.detach),
+		"linkValues":  p.linkValues,
+		"editLink":    p.change(p.editLink),
+		"linkOptions": p.find(p.linkOptions),
+
 		"actionForm":    p.actionForm,
 		"actionOptions": p.find(p.actionOptions),
 		"runAction":     p.change(p.runAction),

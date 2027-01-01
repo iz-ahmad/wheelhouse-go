@@ -470,7 +470,8 @@ func TestAResourceSaysWhichTablesItHas(t *testing.T) {
 	if len(tables) != 2 {
 		t.Fatalf("got %+v", tables)
 	}
-	want := api.Table{Name: "environments", Label: "Environments", Slug: "environments", Singular: "Environment", Creates: true, Hidden: []string{}, Fixed: []string{"project_id"}, KeyField: "project_id"}
+	want := api.Table{Name: "environments", Label: "Environments", Slug: "environments", Singular: "Environment", Creates: true, Hidden: []string{}, Fixed: []string{"project_id"}, KeyField: "project_id",
+		PivotColumns: []api.Column{}, PivotForm: api.Form{Singular: "Environment", Fields: []api.FormField{}, Layout: api.FormNode{Kind: "stack"}}}
 	if got := tables[0]; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
