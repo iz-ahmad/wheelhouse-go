@@ -479,3 +479,81 @@ func TestAnOptionFoundByItsKeyIsLeftOutOnceLinked(t *testing.T) {
 		t.Errorf("offers %v", got)
 	}
 }
+
+type makingRoles struct{ linkedRoles }
+
+func (makingRoles) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.Role]{
+		ViewAny: everyone,
+		View:    func(*testapp.Role) auth.Ability[testapp.User] { return everyone() },
+		Create:  everyone,
+		Scope: func(_ context.Context, q *model.Builder[testapp.Role]) *model.Builder[testapp.Role] {
+			return q.Where("roles.name", "<>", "secret")
+		},
+	}
+}
+
+// annotated asks for a note, which a new record's dialog has no place for.
+type annotated struct{ linkedMembers }
+
+func (annotated) Relations() []relation.Relation {
+	return []relation.Relation{relation.Of("roles").Pivot(field.Text("level").Required())}
+}
+
+func TestNewUnderAManyToManyCreatesAndLinks(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{linkedMembers{}, makingRoles{}}, unlimited())
+	ana, hidden, frozen := testapp.Member{Name: "ana"}, testapp.Member{Name: "hidden"}, testapp.Member{Name: "frozen"}
+	seed(t, client, &ana, &hidden, &frozen)
+	under := func(member int64) string {
+		return "/admin/api/v1/resources/roles/records?via=members/roles/" + id(member)
+	}
+	roles := func() int {
+		n, err := db.Table("roles").Count(client.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return n
+	}
+
+	if tables := get[api.Resource](t, client, "/resources/members").Tables; !tables[0].Creates {
+		t.Errorf("got %+v", tables[0])
+	}
+	client.PostJSON(under(ana.ID), map[string]any{"name": "new"}).AssertStatus(http.StatusCreated)
+	if got := held(t, client, ana.ID); len(got) != 1 || got[0].Level != "member" || roles() != 1 {
+		t.Fatalf("holds %v of %d roles", got, roles())
+	}
+
+	client.PostJSON(under(frozen.ID), map[string]any{"name": "other"}).AssertStatus(http.StatusForbidden)
+	// Refused before its values are looked at.
+	client.PostJSON(under(frozen.ID), map[string]any{}).AssertStatus(http.StatusForbidden)
+	client.PostJSON(under(hidden.ID), map[string]any{"name": "other"}).AssertStatus(http.StatusNotFound)
+	// A role the user couldn't see is neither made nor linked.
+	client.PostJSON(under(ana.ID), map[string]any{"name": "secret"}).AssertStatus(http.StatusForbidden)
+	if n := roles(); n != 1 {
+		t.Errorf("%d roles", n)
+	}
+	for _, member := range []int64{hidden.ID, frozen.ID} {
+		if got := held(t, client, member); len(got) != 0 {
+			t.Errorf("member %d holds %v", member, got)
+		}
+	}
+}
+
+func TestNoNewWhereALinkNeedsMoreThanTheRecord(t *testing.T) {
+	t.Parallel()
+
+	for name, members := range map[string]resource.Resource{"a required note": annotated{}, "read only": unlinkable{}} {
+		client := panelOf(t, []resource.Resource{members, makingRoles{}}, unlimited())
+		ana := testapp.Member{Name: "ana"}
+		seed(t, client, &ana)
+		tables := get[api.Resource](t, client, "/resources/members").Tables
+		if len(tables) != 1 || tables[0].Creates {
+			t.Errorf("%s: got %+v", name, tables)
+		}
+		client.PostJSON("/admin/api/v1/resources/roles/records?via=members/roles/"+id(ana.ID), map[string]any{"name": "new"}).
+			AssertStatus(http.StatusForbidden)
+	}
+}
