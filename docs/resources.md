@@ -232,6 +232,8 @@ A list can be narrowed by the columns of its table, without any code:
 | A column of a relationship, such as `category.name` | One or more related records, when that model has a resource. Its policy decides which are offered |
 | A date, or a date and time | From one day to another |
 
+A column with `Display` gets no filter, nor does a relationship that has such a column, because matching it would tell what the mask hides.
+
 `Filters` chooses them yourself. It replaces the derived ones, and an empty list means none.
 
 ```go

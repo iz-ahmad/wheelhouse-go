@@ -1,6 +1,7 @@
 package screens_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -108,6 +109,26 @@ func TestFiltersAreDerivedFromTheTable(t *testing.T) {
 	seats := build(t, tabled[testapp.Meeting]{columns: []column.Column{column.Badge("seats").Labels(map[any]string{2: "Pair", 1: "Solo"})}})[0].Filters[0]
 	if got := seats.Choices(); len(got) != 2 || got[0].Value != "1" || got[0].Label != "Solo" || got[1].Label != "Pair" {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestNoFilterIsDerivedFromAMaskedColumn(t *testing.T) {
+	t.Parallel()
+
+	hide := func(context.Context, any) string { return "***" }
+	columns := []column.Column{
+		column.Badge("status").Display(hide), column.Date("released_on").Display(hide), column.Boolean("active"),
+		column.Text("category.name"), column.Number("category.team_id").Display(hide),
+	}
+	built := build(t, tabled[testapp.Product]{columns: columns}, resource.Of[testapp.Category]())
+
+	if got := kinds(built[0]); !slices.Equal(got, []string{"active(boolean)"}) {
+		t.Errorf("got %v", got)
+	}
+
+	written := build(t, listing{columns: columns, filters: []filter.Filter{filter.DateRange("released_on")}}, resource.Of[testapp.Category]())
+	if got := kinds(written[0]); !slices.Equal(got, []string{"released_on(date_range)"}) {
+		t.Errorf("a filter the application names stays: got %v", got)
 	}
 }
 

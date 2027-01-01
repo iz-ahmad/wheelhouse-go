@@ -100,7 +100,8 @@ func (b builder) filters(s *Screen, built []*Screen) {
 	}
 }
 
-// The filters of a table's columns: those whose values the panel knows.
+// The filters of a table's columns: those whose values the panel knows. A column
+// masked with Display gets none: matching it would tell what the mask hides.
 func derivedFilters(model *meta.Model, columns []Column) []spec.Filter {
 	var out []spec.Filter
 	related := map[string]bool{}
@@ -133,7 +134,9 @@ func derivedFilters(model *meta.Model, columns []Column) []spec.Filter {
 				continue
 			}
 		}
-		out = append(out, f)
+		if !masked(columns, f.Name) {
+			out = append(out, f)
+		}
 	}
 
 	return out
