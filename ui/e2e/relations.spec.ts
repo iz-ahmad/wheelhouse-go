@@ -177,7 +177,7 @@ test('more than one table shows as tabs', async ({ page }) => {
   await expectAccessible(page)
 })
 
-// Product 9 is the French press.
+// Product 41 is the French press.
 const dialog = (page: Page) => page.getByRole('alertdialog', { name: /^(New product|Edit .*)$/ })
 const field = (page: Page, name: string) => dialog(page).getByRole('textbox', { name, exact: true })
 const newProduct = (page: Page) => button(page, 'New product')
@@ -273,7 +273,7 @@ test('a save over someone else’s change shows both', async ({ page, ownServer,
   await button(page, 'Actions for French press').click()
   await page.getByRole('menuitem', { name: 'Edit' }).click()
   await field(page, 'Name (required)').fill('Mine')
-  const record = `${ownServer}/admin/api/v1/resources/products/records/9`
+  const record = `${ownServer}/admin/api/v1/resources/products/records/41`
   const read = (await (await page.request.get(record)).json()) as { values: Record<string, { value: string | null }>; version: string }
   const values = Object.fromEntries(Object.entries(read.values).map(([name, input]) => [name, input.value]))
   const theirs = await page.request.put(record, {
@@ -286,15 +286,44 @@ test('a save over someone else’s change shows both', async ({ page, ownServer,
   await expect(page.getByRole('alertdialog', { name: 'Someone else changed this record' })).toBeVisible()
 })
 
-test('an ended session keeps what is typed in the dialog', async ({ page, context, problems }) => {
+test('an ended session keeps what is typed in the dialog', async ({ page, context, ownServer, problems }) => {
   problems.allowConsole(/status of 4(01|19)/)
-  await open(page)
+  await open(page, ownServer)
   await newProduct(page).click()
   await field(page, 'Name (required)').fill('Ladle')
   await context.clearCookies()
 
   await inDialog(page, 'Create').click()
 
-  await expect(page.getByRole('alertdialog', { name: 'Your session ended' })).toBeVisible()
-  await expect(page.locator('input[value="Ladle"]')).toHaveCount(1)
+  const ended = page.getByRole('dialog', { name: 'Your session ended' })
+  await expect(ended).toBeVisible()
+  await signIn(page, 'admin', ownServer)
+  await ended.getByRole('button', { name: 'Continue' }).click()
+
+  await expect(ended).toHaveCount(0)
+  await expect(field(page, 'Name (required)')).toHaveValue('Ladle')
+  await inDialog(page, 'Create').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(range(page, '1–10 of 17', { exact: true })).toBeVisible()
+})
+
+// The sample has no relationship that holds one record, so the answer says so.
+test('a table that holds one record offers another only once it is empty', async ({ page }) => {
+  await page.route('**/resources/categories', async (route) => {
+    const response = await route.fetch()
+    const resource = (await response.json()) as { tables: { one: boolean }[] }
+    resource.tables[0]!.one = true
+    await route.fulfill({ response, json: resource })
+  })
+  await open(page)
+  await expect(rows(page)).toHaveCount(10)
+  await expect(newProduct(page)).toHaveCount(0)
+
+  await page.route('**/resources/products/records?**', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), data: [], total: 0, has_more: false } })
+  })
+  await page.reload()
+
+  await expect(newProduct(page)).toBeVisible()
 })
