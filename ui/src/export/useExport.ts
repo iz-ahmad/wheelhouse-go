@@ -13,7 +13,7 @@ export const mostExported = 100
 
 /** What of a list to write. */
 export interface Wanted {
-  query: { tab: string; search: string; filter: string[]; sort: string }
+  query: { tab: string; search: string; filter: string[]; where?: string; sort: string }
   columns: string[]
   keys?: string[]
   /** What to say once it is saved, or once it is queued. */

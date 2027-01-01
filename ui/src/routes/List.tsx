@@ -26,6 +26,7 @@ import { Pagination } from '../list/Pagination'
 import { SearchBox } from '../list/SearchBox'
 import { Tabs } from '../list/Tabs'
 import { Views } from '../list/Views'
+import { type ApiApplied, type Group, inWords, newGroup, readWhere } from '../list/where'
 import { m } from '../messages'
 import { useHeading } from '../shell/context'
 import { useNotice } from '../shell/Notices'
@@ -44,6 +45,9 @@ interface Props {
 const loadBar = () => import('../actions/SelectionBar')
 const loadBulk = () => import('../actions/BulkDialog')
 const loadEditor = () => import('../edit/CellEditor')
+const loadBuilder = () => import('../list/Builder')
+// More of a sentence than a chip has room for.
+const longestChip = 80
 
 /** A run over picked records. `open` turns false while its dialog moves out. */
 interface Running {
@@ -59,7 +63,7 @@ export default function List({ slug, items, locale }: Props) {
   const [, navigate] = useLocation()
   const state = readState(new URLSearchParams(useSearch()))
   const resource = useResource(slug)
-  const records = useRecords(slug, state, resource.data?.filters)
+  const records = useRecords(slug, state, resource.data)
   const search = useRef<HTMLInputElement>(null)
   const newLink = useRef<HTMLAnchorElement>(null)
   const table = useRef<HTMLElement>(null)
@@ -95,7 +99,7 @@ export default function List({ slug, items, locale }: Props) {
   const columns = views.isFetched ? resource.data?.columns.filter((column, index) => shownColumn(column, index, choice)) : undefined
   // Totals are asked for only while a column that has them is in sight.
   const totalled = columns?.some((column) => column.totals.length > 0) ?? false
-  const totals = useTotals(slug, state, resource.data?.filters, totalled)
+  const totals = useTotals(slug, state, resource.data, totalled)
   // Totals of other rows never stand under these, nor does the last answer
   // stand in for one that didn't come.
   const outdated = records.data?.narrowed !== totals.narrowed || (totals.isFetching && totals.dataUpdatedAt < records.dataUpdatedAt)
@@ -110,12 +114,12 @@ export default function List({ slug, items, locale }: Props) {
       void totals.refetch()
     }
   })
-  const matched = useMatching(state, resource.data?.filters)
+  const matched = useMatching(state, resource.data)
   const exporting = useExport(slug)
   const countMatching = useCountMatching(slug)
   // A selection is for the list it was made on: it lasts across pages and
   // sorting, and ends when the tab, search or filters change.
-  const narrowedTo = JSON.stringify([state.tab, state.search, state.filters])
+  const narrowedTo = JSON.stringify([state.tab, state.search, state.filters, state.where])
   const [picked, setPicked] = useState<{ on: string; selection: Selection; last?: string }>({ on: narrowedTo, selection: nothingPicked })
   const [running, setRunning] = useState<Running>()
   if (picked.on !== narrowedTo) {
@@ -132,6 +136,11 @@ export default function List({ slug, items, locale }: Props) {
   const [Bulk, , askBulk] = useOnDemand(loadBulk)
   const [Editor, , askEditor] = useOnDemand(loadEditor)
   const runs = useRef(0)
+  const [Builder, , askBuilder] = useOnDemand(loadBuilder)
+  // What was being built stays until the list is left, unless the address says otherwise.
+  const [draft, setDraft] = useState<{ on: string; group: Group; named: ApiApplied[] }>()
+  const [building, setBuilding] = useState<{ open: boolean; from: HTMLElement | null; applied?: boolean }>()
+  const builtOn = JSON.stringify([slug, state.where])
 
   const failure = resource.error ?? records.error
   const status = failure instanceof ApiError ? failure.status : 0
@@ -223,6 +232,7 @@ export default function List({ slug, items, locale }: Props) {
   const later = cursors ? state.cursor !== '' : state.page > 1
   const total = page && page.total !== null ? { count: page.total, more: page.total_capped } : null
   const offered = resource.data?.filters ?? []
+  const conditions = resource.data?.conditions ?? []
   // What the server says it used, and the address still asks for.
   const chips = (page?.filters ?? []).flatMap((applied) => {
     const of = offered.find((one) => one.name === applied.name)
@@ -232,6 +242,35 @@ export default function List({ slug, items, locale }: Props) {
       ? [{ name: of.name, label: of.label, text: chipText(of, applied, values, locale, new Date(page?.readAt ?? 0)) }]
       : []
   })
+  const openBuilder = (from: HTMLElement | null) => {
+    if (draft?.on !== builtOn) {
+      const read = readWhere(state.where)
+      setDraft({ on: builtOn, group: read && read.of.length > 0 ? read : newGroup(), named: [] })
+    }
+    setBuilding({ open: true, from })
+    void askBuilder().then((arrived) => arrived || setBuilding(undefined))
+  }
+  const advanced = (() => {
+    if (state.where === '' || !resource.data) return undefined
+    const read = readWhere(state.where)
+    const said = read ? inWords(read, conditions, page?.where ?? [], locale) : ''
+    const full = said === '' ? m('advancedFilter') : m('advancedChip', { words: said })
+    const letters = Array.from(full)
+
+    return {
+      name: 'where',
+      label: m('advancedFilter'),
+      text: letters.length > longestChip ? `${letters.slice(0, longestChip).join('')}…` : full,
+      full,
+      // A list without the builder only clears one that a link carried.
+      ...(conditions.length > 0 && {
+        onOpen: () => openBuilder(document.activeElement instanceof HTMLElement ? document.activeElement : null),
+      }),
+    }
+  })()
+  const inUse = advanced ? [...chips, { ...advanced, name: '' }] : chips
+  // The server refuses an advanced filter it can't apply whole.
+  const refused = records.error instanceof ApiError && records.error.status === 422 && state.where !== ''
   const narrowing = inTrash ? undefined : tabs.find((one) => one.name === page?.tab && one.name !== 'all')
   const none = page !== undefined && page.data.length === 0 && !records.isPlaceholderData
   const waiting = page === undefined || (page.data.length === 0 && records.isPlaceholderData)
@@ -239,7 +278,7 @@ export default function List({ slug, items, locale }: Props) {
   const emptyTitle =
     later
       ? m('pageEmpty')
-      : chips.length > 0
+      : inUse.length > 0
         ? m('noMatchFilters', { name })
         : state.search !== ''
           ? m('noMatch', { name, search: state.search })
@@ -260,8 +299,8 @@ export default function List({ slug, items, locale }: Props) {
         : formatRange(page.page, page.per_page, page.data.length, total, locale)
   // A cursor page says the same as the one before it, so it goes quiet in between to be read out again.
   const turning = cursors && records.isPlaceholderData
-  const announcement = error || !resource.data || turning ? '' : none ? emptyTitle : [range, ...chips.map((chip) => chip.text), about].filter(Boolean).join('. ')
-  const unfilter = () => go({ filters: {}, page: 1 })
+  const announcement = error || !resource.data || turning ? '' : none ? emptyTitle : [range, ...inUse.map((chip) => chip.text), about].filter(Boolean).join('. ')
+  const unfilter = () => go({ filters: {}, where: '', page: 1 })
   const clear = () => {
     go({ search: '', page: 1 }, true)
     search.current?.focus()
@@ -449,14 +488,15 @@ export default function List({ slug, items, locale }: Props) {
             {resource.data.searchable && (
               <SearchBox ref={search} shortcut={searchKey} value={state.search} onSearch={(text) => go({ search: text, page: 1 }, true)} />
             )}
-            {offered.length > 0 && (
+            {(offered.length > 0 || conditions.length > 0) && (
               <Filters
                 ref={filtersButton}
                 slug={slug}
                 filters={offered}
                 values={state.filters}
                 applied={page?.filters ?? []}
-                used={chips.length}
+                used={inUse.length}
+                onAdvanced={conditions.length > 0 ? () => openBuilder(null) : undefined}
                 locale={locale}
                 onChange={filter}
                 // Not on closing: a number being typed still applies after it.
@@ -483,8 +523,14 @@ export default function List({ slug, items, locale }: Props) {
             </div>
           </div>
         )}
-        {chips.length > 0 && (
-          <Chips chips={chips} onRemove={(gone) => go({ filters: withFilter(state.filters, gone, []), page: 1 })} onClear={unfilter} fallback={filtersButton} />
+        {inUse.length > 0 && (
+          <Chips
+            chips={inUse}
+            // The advanced filter's chip has no name of its own.
+            onRemove={(gone) => go(gone === '' ? { where: '', page: 1 } : { filters: withFilter(state.filters, gone, []), page: 1 })}
+            onClear={unfilter}
+            fallback={filtersButton}
+          />
         )}
         {kept && (
           <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line bg-sunken px-4 py-2">
@@ -495,7 +541,25 @@ export default function List({ slug, items, locale }: Props) {
           </div>
         )}
         {about !== '' && !error && <p className="border-b border-line px-4 py-2 text-xs text-muted">{about}</p>}
-        {error ? (
+        {error && refused ? (
+          <State
+            kind="error"
+            title={error.message}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  onClick={() => {
+                    go({ where: '', page: 1 })
+                    heading.current?.focus()
+                  }}
+                >
+                  {m('whereClear')}
+                </Button>
+                {conditions.length > 0 && <Button onClick={(event) => openBuilder(event.currentTarget)}>{m('whereChange')}</Button>}
+              </div>
+            }
+          />
+        ) : error ? (
           <State
             kind="error"
             title={m('listFailed')}
@@ -519,7 +583,7 @@ export default function List({ slug, items, locale }: Props) {
               </Button>
             }
           />
-        ) : none && chips.length > 0 ? (
+        ) : none && inUse.length > 0 ? (
           <State
             kind="missing"
             title={emptyTitle}
@@ -625,6 +689,31 @@ export default function List({ slug, items, locale }: Props) {
       )}
       {/* Said once for a selection, not for each part of a run. */}
       <output className="sr-only">{picks > 0 ? m('selected', { count: new Intl.NumberFormat(locale).format(picks) }) : ''}</output>
+      {building && Builder && draft && resource.data && (
+        <Builder
+          open={building.open}
+          slug={slug}
+          fields={conditions}
+          group={draft.group}
+          named={[...(page?.where ?? []), ...draft.named]}
+          locale={locale}
+          onChange={(group) => setDraft((now) => now && { ...now, group })}
+          onNamed={(justPicked) => setDraft((now) => now && { ...now, named: [...now.named, justPicked] })}
+          onApply={(where) => {
+            // The dialog stays until it has closed, which hands the focus back.
+            setBuilding((now) => now && { ...now, open: false, applied: true })
+            go({ where, page: 1 })
+          }}
+          onClose={() => setBuilding((now) => now && { ...now, open: false })}
+          onClosed={() => {
+            const from = building.from
+            setBuilding(undefined)
+            if (building.applied) setDraft(undefined)
+            if (!from?.isConnected) filtersButton.current?.focus()
+          }}
+          returnTo={() => (building.from?.isConnected ? building.from : null)}
+        />
+      )}
       {actions.dialog}
       {remove.dialog}
       {/* Always there, so that what changes in it is read out. */}

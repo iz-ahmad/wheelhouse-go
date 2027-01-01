@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { changed, firstPage, type ListState, narrowed, nextSort, readState, withFilter, writeState, viewQuery } from './listState'
 
 const read = (query: string) => readState(new URLSearchParams(query))
-const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {}, cursor: '' }
+const fresh: ListState = { page: 1, perPage: 25, sort: '', search: '', tab: '', filters: {}, cursor: '', where: '' }
 
 describe('readState', () => {
   it('starts on the first page of 25', () => {
@@ -18,6 +18,7 @@ describe('readState', () => {
       tab: '',
       filters: {},
       cursor: '',
+      where: '',
     })
   })
 
@@ -58,6 +59,18 @@ describe('readState', () => {
 
 describe('writeState', () => {
   const defaults: ListState = { ...fresh, sort: '-created_at' }
+
+  it('writes the advanced filter last, so that it reads back', () => {
+    const where = '{"all":[["name","contains","50% & a:b #1"],["stock","between","..5"]]}'
+    const state: ListState = { ...fresh, page: 2, search: 'x', filters: { status: ['live'] }, where }
+    const written = writeState(state, defaults)
+
+    expect(written).toMatch(/^\?search=x&filter=status:live&page=2&where=/)
+    expect(read(written)).toEqual(state)
+    expect(viewQuery(state, defaults)).toContain('where=')
+    expect(narrowed({ ...fresh, where })).toBe(true)
+    expect(changed({ ...fresh, cursor: 'abc' }, { where }).cursor).toBe('')
+  })
 
   it('leaves out what is the default', () => {
     expect(writeState(fresh, defaults)).toBe('')
