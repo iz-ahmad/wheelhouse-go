@@ -367,6 +367,10 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 	for _, column := range of.Columns {
 		switch {
 		case column.Reach != nil:
+		case column.TypeColumn != nil:
+			if slices.Contains(filled, column.Field.Name) {
+				table.Hidden = append(table.Hidden, column.Name)
+			}
 		case column.Relation != nil:
 			if column.Relation.Related == b.model.Type && slices.Contains(filled, column.Relation.ForeignKey) {
 				table.Hidden = append(table.Hidden, column.Name)
@@ -379,7 +383,7 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		for _, f := range of.Form.Fields {
 			if slices.Contains(filled, f.Column.Name) {
 				table.Fixed = append(table.Fixed, f.Name)
-				if f.Column.Name == link.Remote && link.Local == b.model.Key.Name {
+				if f.Targets == nil && f.Column.Name == link.Remote && link.Local == b.model.Key.Name {
 					table.KeyField = f.Name
 				}
 			}

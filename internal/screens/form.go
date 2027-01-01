@@ -42,12 +42,17 @@ type Field struct {
 	Related *Screen
 	// Links is set for a many-to-many relationship, which has no column.
 	Links *meta.Link
+	// TypeColumn and Targets are set for a morph_to relationship: the column
+	// that says which model Column holds the key of, and what it may be.
+	TypeColumn *meta.Column
+	Targets    []Target
 }
 
 var fieldConstructors = map[spec.FieldKind]string{
 	spec.TextField: "Text", spec.TextareaField: "Textarea", spec.EmailField: "Email", spec.NumberField: "Number",
 	spec.DecimalField: "Decimal", spec.MoneyField: "Money", spec.SelectField: "Select", spec.ToggleField: "Toggle",
 	spec.DateField: "Date", spec.DateTimeField: "DateTime", spec.BelongsField: "BelongsTo", spec.BelongsToManyField: "BelongsToMany",
+	spec.MorphField: "MorphTo",
 }
 
 // Columns the panel never writes.
@@ -98,7 +103,7 @@ func (b builder) form(s *Screen, built []*Screen) {
 			continue
 		}
 		column := field.Column.Name
-		if field.Links == nil && covered[column] {
+		if field.Links == nil && (covered[column] || field.TypeColumn != nil && covered[field.TypeColumn.Name]) {
 			b.add(fmt.Sprintf("Form: %q is used twice.", field.Name), "Remove one.")
 
 			continue
@@ -111,6 +116,9 @@ func (b builder) form(s *Screen, built []*Screen) {
 		covered[column], named[field.Name] = true, true
 		if field.Currency != nil {
 			covered[field.Currency.Name] = true
+		}
+		if field.TypeColumn != nil {
+			covered[field.TypeColumn.Name] = true
 		}
 		// The layout shows the field as tied.
 		*input = field.Field
@@ -144,12 +152,16 @@ func (b builder) startingFields(s *Screen, built []*Screen) []field.Field {
 		table = s.Columns
 	}
 	fields := derivedFields(b.model, func(t reflect.Type) *Screen {
-		at := slices.IndexFunc(built, func(other *Screen) bool { return other.Model.Type == t })
-		if at < 0 {
+		// A morph_to relationship's interface, which any target satisfies.
+		if t.Kind() == reflect.Interface {
+			if found := targets(t, built); len(found) > 0 {
+				return found[0].Of
+			}
+
 			return nil
 		}
 
-		return built[at]
+		return screenOf(t, built)
 	}, table)
 	if t, ok := b.resource.(trimmed); ok {
 		except, only := t.Trim()
@@ -235,6 +247,10 @@ func (b builder) tieField(f spec.Field, built []*Screen) (Field, bool) {
 		}
 	case spec.BelongsToManyField:
 		if !b.tieLinks(&tied, built) {
+			return Field{}, false
+		}
+	case spec.MorphField:
+		if !b.tieMorph(&tied, built) {
 			return Field{}, false
 		}
 	default:
@@ -355,6 +371,10 @@ func (b builder) resourceOf(from, call string, related *meta.Model, built []*Scr
 
 // Whether the kind of field can edit the column.
 func (b builder) fitField(source string, f Field, moneyStruct bool) bool {
+	// A key can be of any type.
+	if f.Kind == spec.MorphField {
+		return true
+	}
 	family := f.Column.Family
 	fits, needs := true, ""
 	switch f.Kind {
@@ -412,12 +432,12 @@ func (b builder) fitOptions(source string, f *Field, moneyStruct bool) {
 		{"Min", f.Min != nil, sized},
 		{"Max", f.Max != nil, sized},
 		{"Regex", f.Pattern != "", length},
-		{"Unique", f.Unique, f.Kind != spec.ToggleField && f.Kind != spec.MoneyField && f.Kind != spec.BelongsToManyField},
+		{"Unique", f.Unique, f.Kind != spec.ToggleField && f.Kind != spec.MoneyField && f.Kind != spec.BelongsToManyField && f.Kind != spec.MorphField},
 		{"Currency", f.Currencies != nil, f.Kind == spec.MoneyField},
 		{"Cents", f.Cents, f.Kind == spec.MoneyField},
 		{"Options", f.Options != nil, f.Kind == spec.SelectField},
 		{"Labels", f.Labels != nil, f.Kind == spec.SelectField},
-		{"Default", f.Default != nil, f.Kind != spec.BelongsToManyField},
+		{"Default", f.Default != nil, f.Kind != spec.BelongsToManyField && f.Kind != spec.MorphField},
 	} {
 		if option.given && !option.fit {
 			b.add(fmt.Sprintf("Form: %s has %s, which doesn't fit a %s.", source, option.name, strings.ToLower(fieldConstructors[f.Kind])), "Remove it.")
@@ -448,8 +468,8 @@ func (b builder) fitOptions(source string, f *Field, moneyStruct bool) {
 	}
 
 	switch f.Kind {
-	case spec.BelongsToManyField:
-		// A list of keys, with no column whose values to check.
+	case spec.BelongsToManyField, spec.MorphField:
+		// No one column whose values to check.
 		return
 	case spec.MoneyField:
 		for _, code := range f.Currencies {
@@ -584,7 +604,9 @@ func (b builder) conditions(form *Form, inputs []*spec.Field) {
 
 // A value the field read could never have would hide its field for good.
 func (b builder) compared(source string, c spec.Condition, fields map[string]Field) {
-	if target, ok := fields[c.Field]; ok && target.Links != nil {
+	if target, ok := fields[c.Field]; ok && target.Targets != nil {
+		b.add(fmt.Sprintf("Form: %s has a condition on %q, which a condition can't read.", source, c.Field), "Remove it.")
+	} else if ok && target.Links != nil {
 		b.add(fmt.Sprintf("Form: %s has a condition on %q, which is a list that a condition can't read.", source, c.Field), "Remove it.")
 	} else if ok {
 		for _, value := range c.Values {
@@ -755,6 +777,9 @@ func (b builder) createOff(form *Form, derived bool, filled ...string) string {
 			written[f.Column.Name] = true
 			if f.Currency != nil {
 				written[f.Currency.Name] = true
+			}
+			if f.TypeColumn != nil {
+				written[f.TypeColumn.Name] = true
 			}
 		}
 	}

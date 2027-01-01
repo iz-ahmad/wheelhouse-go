@@ -66,6 +66,10 @@ func BelongsTo(name string) Field { return of(spec.BelongsField, name) }
 // user may not see stays linked.
 func BelongsToMany(name string) Field { return of(spec.BelongsToManyField, name) }
 
+// MorphTo picks the record a morph_to relationship points at, of any model
+// that implements its interface and has a resource.
+func MorphTo(name string) Field { return of(spec.MorphField, name) }
+
 // Label replaces the name derived from the column.
 func (f Field) Label(label string) Field {
 	f.spec.Label = label

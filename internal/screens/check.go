@@ -189,6 +189,10 @@ func (b builder) tie(source string, s spec.Column) (Column, bool) {
 	tied := Column{Column: s}
 	call := fmt.Sprintf("column.%s(%q)", constructor(s.Kind), s.Name)
 
+	if r, ok := b.model.Relation(s.Name); ok && r.Kind == meta.MorphTo {
+		return b.tieMorphColumn(source, s, r)
+	}
+
 	owner, name := b.model, s.Name
 	if relation, rest, related := strings.Cut(s.Name, "."); related {
 		r, ok := b.model.Relation(relation)

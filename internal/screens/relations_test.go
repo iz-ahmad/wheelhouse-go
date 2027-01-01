@@ -6,6 +6,7 @@ import (
 
 	"go.laravel.com/model"
 
+	"github.com/iz-ahmad/wheelhouse-go/column"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/screens"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -143,6 +144,7 @@ func TestWhatATableHidesAndFills(t *testing.T) {
 	if !slices.Equal(attachments.Fixed, []string{"attachable_type", "attachable_id"}) {
 		t.Errorf("fixed %v", attachments.Fixed)
 	}
+	// The column that names the parent says nothing under it, however it is written.
 	for _, c := range built[1].Columns {
 		if points := c.Name == "attachable_type" || c.Name == "attachable_id"; points != slices.Contains(attachments.Hidden, c.Name) {
 			t.Errorf("column %s, hidden %v", c.Name, attachments.Hidden)
@@ -150,6 +152,11 @@ func TestWhatATableHidesAndFills(t *testing.T) {
 	}
 	if !attachments.Creates {
 		t.Error("nothing can be attached to a video")
+	}
+
+	derived := tableOf(t, build(t, resource.Of[testapp.Video](), resource.Of[testapp.Attachment]())[0], "attachments")
+	if !slices.Equal(derived.Hidden, []string{"attachable"}) {
+		t.Errorf("hidden %v", derived.Hidden)
 	}
 
 	// A form without the parent's key still makes a record through the table.
@@ -206,4 +213,8 @@ type morphKeys struct {
 
 func (morphKeys) Form() layout.Node {
 	return layout.Stack(field.Text("attachable_type"), field.Number("attachable_id"), field.Text("name"))
+}
+
+func (morphKeys) Table() []column.Column {
+	return []column.Column{column.Text("name"), column.Text("attachable_type"), column.Number("attachable_id")}
 }

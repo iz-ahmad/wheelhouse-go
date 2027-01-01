@@ -100,6 +100,10 @@ type Column struct {
 	Reach *meta.Link
 	// Related is the first resource of the related model, if there is one.
 	Related *Screen
+	// TypeColumn and Morph are set for a column that names a morph_to
+	// relationship's record, whose key Field holds.
+	TypeColumn *meta.Column
+	Morph      []Target
 	// Edits is the form field that changes the value, or empty when the list
 	// can't.
 	Edits string
@@ -206,6 +210,7 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 	}
 
 	for i, b := range builders {
+		built[i].dropTargetless(built)
 		b.relate("Table", built[i].Columns, built)
 	}
 	// After the loop above, because a picker needs the related screen.
@@ -232,10 +237,29 @@ func Build(resources []resource.Resource, opts Options, found *problems.List) []
 	return built
 }
 
+// dropTargetless takes the derived columns of morph_to relationships that no
+// resource is a target of out of the table: there would be nothing to show.
+func (s *Screen) dropTargetless(built []*Screen) {
+	if s.Written.Table {
+		return
+	}
+	empty := func(name string) bool {
+		r, ok := s.Model.Relation(name)
+
+		return ok && r.Kind == meta.MorphTo && len(targets(r.Related, built)) == 0
+	}
+	s.Columns = slices.DeleteFunc(s.Columns, func(c Column) bool { return empty(c.Name) })
+	s.derivedTable = slices.DeleteFunc(s.derivedTable, func(c spec.Column) bool { return empty(c.Name) })
+}
+
 // relate finds whose rules show each related column.
 func (b builder) relate(source string, columns []Column, built []*Screen) {
 	for i, c := range columns {
 		if c.Relation == nil {
+			continue
+		}
+		if c.TypeColumn != nil {
+			columns[i].Morph, _ = b.morphTargets(source, fmt.Sprintf("column.Text(%q)", c.Name), *c.Relation, built)
 			continue
 		}
 		// The first resource of the model decides who sees its names.

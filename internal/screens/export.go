@@ -306,6 +306,13 @@ func headingsOf(ctx context.Context, c Column) []string {
 // from those it is related to.
 func (s *Screen) appendColumn(ctx context.Context, row []sheet.Value, c Column, record reflect.Value, found related) []sheet.Value {
 	switch {
+	case c.TypeColumn != nil:
+		written := s.cellOf(ctx, c, record, found, 0).Value
+		if written == nil {
+			return append(row, sheet.Value{Empty: true})
+		}
+
+		return append(row, sheet.Value{Text: *written})
 	case c.Reach != nil:
 		group := found.reached[c.Relation.Name][keyOf(record, s.Model.Key)]
 		if many(c.Reach) {

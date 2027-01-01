@@ -225,6 +225,8 @@ func (s *Screen) order(requested string) (sort, column string, desc bool) {
 // read is the columns of the listed model that a column needs.
 func read(c Column) []string {
 	switch {
+	case c.TypeColumn != nil:
+		return []string{c.TypeColumn.Name, c.Field.Name}
 	case c.Reach != nil:
 		return []string{c.Reach.Local}
 	case c.Relation != nil:
@@ -244,6 +246,8 @@ type related struct {
 	// reached holds the other relationships' records, by the listed record's
 	// key.
 	reached map[string]map[string]records.Group
+	// morphed holds what morph_to columns name, by the listed record's key.
+	morphed map[string]map[string]pointed
 }
 
 // cells are what the columns show of a record, with the related records read
@@ -259,6 +263,14 @@ func (s *Screen) cells(ctx context.Context, columns []Column, record reflect.Val
 
 func (s *Screen) cellOf(ctx context.Context, c Column, record reflect.Value, found related, longest int) Cell {
 	switch {
+	case c.TypeColumn != nil:
+		to, ok := found.morphed[c.Name][keyOf(record, s.Model.Key)]
+		if !ok {
+			return Cell{}
+		}
+		c.Field = to.title
+
+		return cell(ctx, c, to.record, longest)
 	case c.Reach != nil:
 		group := found.reached[c.Relation.Name][keyOf(record, s.Model.Key)]
 		if many(c.Reach) {
@@ -304,8 +316,16 @@ func several(ctx context.Context, c Column, group records.Group, longest int) Ce
 // related reads the records of each relationship for a page, in as many
 // queries for one record as for many.
 func (s *Screen) related(ctx context.Context, shown []Column, page []any) (related, error) {
-	found := related{pointed: map[string]map[string]reflect.Value{}, reached: map[string]map[string]records.Group{}}
+	found := related{pointed: map[string]map[string]reflect.Value{}, reached: map[string]map[string]records.Group{}, morphed: map[string]map[string]pointed{}}
 	for _, c := range shown {
+		if c.TypeColumn != nil {
+			var err error
+			if found.morphed[c.Name], err = s.morphed(ctx, c, page); err != nil {
+				return related{}, err
+			}
+
+			continue
+		}
 		if c.Relation == nil || found.pointed[c.Relation.Name] != nil || found.reached[c.Relation.Name] != nil {
 			continue
 		}
