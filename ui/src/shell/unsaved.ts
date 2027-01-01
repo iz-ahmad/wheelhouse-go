@@ -19,6 +19,8 @@ interface Holder {
 // One for each part that holds something: a form, a dialog over it, a run.
 const holders = new Set<Holder>()
 let address = ''
+// Pages on screen whose query is about a part of them, not the page itself.
+let parts = 0
 let ask: ((leave: () => void, kept: boolean, why?: Why) => void) | undefined
 
 export const isUnsaved = () => holders.size > 0
@@ -78,10 +80,33 @@ export function onLeaving(asking: typeof ask) {
   ask = asking
 }
 
+/**
+ * Says, while mounted, that the address's query only drives a part of the page,
+ * such as a record's tables, so what the page holds stays through a change of it.
+ */
+export function useQueryOfAPart() {
+  useEffect(() => {
+    parts++
+
+    return () => {
+      parts--
+    }
+  }, [])
+}
+
+const stays = (path: string) => parts > 0 && samePath(path, window.location.pathname)
+
 export const guardNavigation: AroundNavHandler = (navigate, to, options) => {
   const go = () => navigate(to, options)
   if (samePath(to, window.location.pathname)) {
     go()
+
+    return
+  }
+  if (stays(to.replace(/[?#].*/, ''))) {
+    go()
+    // Where Back is answered with a question from.
+    address = window.location.href
 
     return
   }
@@ -98,6 +123,11 @@ window.addEventListener(
   'popstate',
   (event) => {
     if (!atRisk() || !ask) {
+      return
+    }
+    if (parts > 0 && samePath(new URL(address).pathname, window.location.pathname)) {
+      address = window.location.href
+
       return
     }
     // Back has happened by now: the form's address goes back before asking.
