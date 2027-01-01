@@ -208,6 +208,32 @@ test('a supplier’s products are attached with a price, changed and detached', 
   await expect(page.getByRole('heading', { name: 'No products yet', exact: true })).toBeVisible()
 })
 
+test('attaching doesn’t read the parent again under a form with changes', async ({ page, ownServer }) => {
+  await signIn(page, 'admin', ownServer)
+  await page.request.post(`${ownServer}/admin/api/v1/resources/suppliers/records`, {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+    data: { name: 'Acme', contact_email: 'sales@acme.example', country: 'NL', active: 'true' },
+  })
+  await page.goto(`${ownServer}/admin/suppliers/1`)
+  await name(page).fill('Acme Trading')
+  const reads: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/suppliers/records/1')) reads.push(request.url())
+  })
+
+  await button(page, 'Attach products').click()
+  const attach = dialog(page, 'Attach products')
+  await picker(attach, 'Products').click()
+  await page.getByRole('option').first().click()
+  await page.keyboard.press('Escape')
+  await attach.getByRole('textbox', { name: 'Supply price (required)', exact: true }).fill('3')
+  await button(attach, 'Attach').click()
+  await expect(products(page).locator('tbody').getByRole('row')).toHaveCount(1)
+
+  expect(reads).toEqual([])
+  await expect(name(page)).toHaveValue('Acme Trading')
+})
+
 test('closing a filled attach dialog asks first', async ({ page, ownServer }) => {
   await signIn(page, 'admin', ownServer)
   await page.request.post(`${ownServer}/admin/api/v1/resources/suppliers/records`, {
