@@ -31,7 +31,7 @@ test('a category made from the product’s picker is picked, and the rest of the
   await name(made).fill('Cookware')
   await made.getByRole('textbox', { name: 'Slug (required)', exact: true }).fill('cookware')
   await expectAccessible(page)
-  await shot(page, 'links', 'new-category')
+  await shot(page, 'links', 'new_category')
   await button(made, 'Create').click()
 
   await expect(made).toHaveCount(0)
@@ -61,7 +61,7 @@ test('tags are picked and removed with the keyboard', async ({ page, ownServer }
   // The list stays for the next one.
   await expect(search(page, 'Tags')).toBeVisible()
   await expectAccessible(page, '[role="dialog"][aria-label="Tags"]')
-  await shot(page, 'links', 'tag-picker')
+  await shot(page, 'links', 'tag_picker')
   await page.keyboard.press('Escape')
   await expect(chips(page)).toHaveText(['Bestseller', 'Handmade', 'Sale'])
 
@@ -171,7 +171,7 @@ test('a supplier’s products are attached with a price, changed and detached', 
   const price = attach.getByRole('textbox', { name: 'Supply price (required)', exact: true })
   await expect(price).toHaveAttribute('aria-invalid', 'true')
   await expectAccessible(page)
-  await shot(page, 'links', 'attach-invalid')
+  await shot(page, 'links', 'attach_invalid')
 
   await price.fill('12.50')
   await attach.getByRole('textbox', { name: 'Note', exact: true }).fill('By the dozen')
@@ -193,7 +193,7 @@ test('a supplier’s products are attached with a price, changed and detached', 
   const held = edit.getByRole('textbox', { name: 'Supply price (required)', exact: true })
   await expect(held).toHaveValue('12.5')
   await held.fill('15')
-  await shot(page, 'links', 'edit-link')
+  await shot(page, 'links', 'edit_link')
   await button(edit, 'Save').click()
   await expect(edit).toHaveCount(0)
   await expect(row).toContainText('15')
