@@ -1,1 +1,0 @@
-import{A as e,cn as t}from"./inertValue-CUnMpoSM.js";import{d as n}from"./composite-uY0f86Xt.js";function r(r,i){let a=e(r.id),o=n(r,a)||void 0;return t(()=>{if(o!==void 0)return i(o),()=>{i(e=>e===o?void 0:e)}},[o,i]),o}export{r as t};
