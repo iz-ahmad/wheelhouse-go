@@ -490,7 +490,8 @@ func set(target, value reflect.Value) error {
 		target.FieldByName("Valid").SetBool(true)
 
 		return set(target.Field(0), value)
-	case value.Type().ConvertibleTo(t):
+	// Go converts a number to text as the character with that code.
+	case value.Type().ConvertibleTo(t) && (t.Kind() != reflect.String || value.Kind() == reflect.String):
 		target.Set(value.Convert(t))
 	default:
 		scanner, ok := target.Addr().Interface().(sql.Scanner)
