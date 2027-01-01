@@ -1,5 +1,5 @@
 import { PencilIcon } from 'lucide-react'
-import { type ComponentType, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from 'react'
+import { type ComponentType, lazy, type ReactNode, type Ref, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { useAction } from '../actions/useAction'
 import { ApiError } from '../api/client'
@@ -20,6 +20,7 @@ import { buttonClass } from '../ui/Button'
 import { NotFound } from './NotFound'
 import { lookIn, RecordHeading, Unshown } from './RecordHeading'
 
+const RelationTables = lazy(() => import('../relations/RelationTables'))
 const loadEditor = () => import('../edit/CellEditor')
 
 interface Props {
@@ -153,6 +154,11 @@ export default function DetailPage({ slug, recordKey, items, locale }: Props) {
         open={tabs}
         onOpen={(path, tab) => setTabs((chosen) => ({ ...chosen, [path]: tab }))}
       />
+      {(resource.data?.tables.length ?? 0) > 0 && (
+        <Suspense>
+          <RelationTables slug={slug} recordKey={recordKey} locale={locale} />
+        </Suspense>
+      )}
     </div>
   )
 }
