@@ -860,6 +860,8 @@ export interface components {
             blank: boolean;
             /** @description A toggle offers not set for a new record, which the database then fills. */
             blank_on_new: boolean;
+            /** @description The resource a picker's user may make a new record of. */
+            create?: string;
             /** @description What an amount may be in; absent for any. */
             currencies?: components["schemas"]["ApiCurrency"][];
             /** @description The input that takes an amount's currency. */
