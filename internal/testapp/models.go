@@ -318,6 +318,15 @@ type Deployment struct {
 	DeletedAt     *time.Time
 }
 
+// Memo belongs to whatever its type and text key name.
+type Memo struct {
+	model.Model
+	ID        int64
+	OwnerType string
+	OwnerID   string
+	Name      string
+}
+
 // Attachable is what an attachment can belong to.
 type Attachable interface{ AttachableTitle() string }
 

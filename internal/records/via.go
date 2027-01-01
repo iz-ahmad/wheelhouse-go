@@ -83,23 +83,39 @@ func (s source[T]) across(ctx context.Context, b *model.Builder[T], described *m
 	own := func(column string) string { return described.Table + "." + column }
 	between := func(column string) string { return through.Table + "." + column }
 
-	inner := db.Table(through.Table).Where(between(link.Remote), "=", via.Value)
-	if link.Morph != nil {
-		inner = inner.Where(between(link.Morph.Column), "=", link.Morph.Value)
+	// The relationship's own scope may read the table it goes through, so
+	// that table is joined where the scope is. Without one a subquery does,
+	// which also lets a model go through its own table.
+	if link.Scope == "" {
+		inner := db.Table(through.Table).Where(between(link.Remote), "=", via.Value)
+		if link.Morph != nil {
+			inner = inner.Where(between(link.Morph.Column), "=", link.Morph.Value)
+		}
+		if through.Trash {
+			inner = inner.WhereNull(between("deleted_at"))
+		}
+		b = b.WhereIn(through.Remote, inner.Select(between(through.Local)))
+	} else {
+		inner := model.Query[T]().
+			Join(through.Table, between(through.Local), "=", own(through.Remote)).
+			Where(between(link.Remote), "=", via.Value)
+		if link.Morph != nil {
+			inner = inner.Where(between(link.Morph.Column), "=", link.Morph.Value)
+		}
+		if through.Trash {
+			inner = inner.WhereNull(between("deleted_at"))
+		}
+		inner, err := s.relationScope(ctx, inner, link.Element, link.Scope)
+		if err != nil {
+			return nil, err
+		}
+		key := described.Key.Name
+		b = b.WhereIn(key, inner.Select(own(key)))
 	}
-	if through.Trash {
-		inner = inner.WhereNull(between("deleted_at"))
-	}
-	b = b.WhereIn(through.Remote, inner.Select(between(through.Local)))
 	if through.Morph != nil {
 		b = b.Where(own(through.Morph.Column), "=", through.Morph.Value)
 	}
-	b, err := s.relationScope(ctx, b, through.Element, through.Scope)
-	if err != nil {
-		return nil, err
-	}
-
-	return s.relationScope(ctx, b, link.Element, link.Scope)
+	return s.relationScope(ctx, b, through.Element, through.Scope)
 }
 
 // relationScope applies the method a relationship's tag names, as a scope of

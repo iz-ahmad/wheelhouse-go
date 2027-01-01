@@ -34,7 +34,7 @@ func TestLinksFollowTheFrameworksNames(t *testing.T) {
 		memberRows  = &meta.Join{Table: "member_role", Column: "role_id", Row: reflect.TypeFor[testapp.Membership]()}
 	)
 	plain := func(kind meta.Kind, related reflect.Type, remote string) meta.Link {
-		return meta.Link{Kind: kind, Related: related, Element: related, Local: "id", Remote: remote}
+		return meta.Link{Kind: kind, Related: related, Element: related, Local: "id", Remote: remote, Holds: reflect.TypeFor[int64]()}
 	}
 	with := func(link meta.Link, change func(*meta.Link)) meta.Link {
 		change(&link)
@@ -50,7 +50,7 @@ func TestLinksFollowTheFrameworksNames(t *testing.T) {
 		{"profile", linked[testapp.User], plain(meta.HasOne, reflect.TypeFor[testapp.Profile](), "user_id")},
 		{"comments", linked[testapp.Post], plain(meta.HasMany, reflect.TypeFor[testapp.Comment](), "post_id")},
 		{"tags", linked[testapp.Post], with(plain(meta.BelongsToMany, reflect.TypeFor[testapp.Tag](), "post_id"), func(l *meta.Link) {
-			l.Join = &meta.Join{Table: "post_tag", Column: "tag_id"}
+			l.Join, l.Holds = &meta.Join{Table: "post_tag", Column: "tag_id"}, nil
 		})},
 		{"environments", linked[testapp.Project], plain(meta.HasMany, reflect.TypeFor[testapp.Environment](), "project_id")},
 		{"deployments", linked[testapp.Environment], plain(meta.HasMany, deployments, "environment_id")},
@@ -67,16 +67,16 @@ func TestLinksFollowTheFrameworksNames(t *testing.T) {
 			l.Morph = video
 		})},
 		{"labels", linked[testapp.Video], with(plain(meta.MorphToMany, reflect.TypeFor[testapp.Label](), "labelable_id"), func(l *meta.Link) {
-			l.Join, l.Morph = &meta.Join{Table: "labelables", Column: "label_id"}, labelled
+			l.Join, l.Morph, l.Holds = &meta.Join{Table: "labelables", Column: "label_id"}, labelled, nil
 		})},
 		{"videos", linked[testapp.Label], with(plain(meta.MorphedByMany, reflect.TypeFor[testapp.Video](), "label_id"), func(l *meta.Link) {
-			l.Join, l.Morph = &meta.Join{Table: "labelables", Column: "labelable_id"}, labelled
+			l.Join, l.Morph, l.Holds = &meta.Join{Table: "labelables", Column: "labelable_id"}, labelled, nil
 		})},
 		{"roles", linked[testapp.Member], with(plain(meta.BelongsToMany, role, "member_id"), func(l *meta.Link) {
-			l.Element, l.Join = memberRole, memberRows
+			l.Element, l.Join, l.Holds = memberRole, memberRows, nil
 		})},
 		{"leads", linked[testapp.Member], with(plain(meta.BelongsToMany, role, "member_id"), func(l *meta.Link) {
-			l.Element, l.Join, l.Scope = memberRole, memberRows, "Leading"
+			l.Element, l.Join, l.Scope, l.Holds = memberRole, memberRows, "Leading", nil
 		})},
 	} {
 		got, err := c.of(t, c.name)

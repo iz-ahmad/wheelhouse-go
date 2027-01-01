@@ -340,6 +340,20 @@ func (s *Screen) Checked(r *web.Request, current any, fixed db.Values) (db.Value
 		sub.current = s.Values(record)
 		sub.key = fieldOf(record, s.Model.Key.Index).Interface()
 	}
+	// A condition reads what the panel fills in, though the request leaves it out.
+	read := make(map[string]any, len(input)+len(fixed))
+	maps.Copy(read, input)
+	input = read
+	for _, f := range s.Form.Fields {
+		value, ok := fixed[f.Column.Name]
+		switch {
+		case !ok:
+		case sub.creating:
+			input[f.Name] = value
+		case sub.current[f.Name].Value != nil:
+			input[f.Name] = *sub.current[f.Name].Value
+		}
+	}
 	hidden := s.Form.hidden(input, sub)
 	for _, f := range s.Form.Fields {
 		if _, ok := fixed[f.Column.Name]; ok {

@@ -92,6 +92,7 @@ type Table struct {
 	Links    bool     `json:"links" required:"true" description:"Whether existing records can be attached and detached."`
 	Hidden   []string `json:"hidden" required:"true" nullable:"false" description:"Columns that only name the parent."`
 	Fixed    []string `json:"fixed" required:"true" nullable:"false" description:"Form fields the panel fills in itself."`
+	KeyField string   `json:"key_field" required:"true" description:"The form field that holds the parent's key, or empty."`
 }
 
 type Filter struct {

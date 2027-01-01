@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
@@ -22,6 +23,9 @@ type Link struct {
 	// Remote holds that value: a column of the related table, of the join
 	// table, or of the intermediate one.
 	Remote string
+	// Holds is the type of the Remote column, or nil for a join table that
+	// doesn't describe it.
+	Holds reflect.Type
 	// Morph narrows the table that holds Remote to the parent's type.
 	Morph *Morph
 	// Join is the join table between the parent and the related records.
@@ -121,8 +125,17 @@ func LinkOf(parent *Model, name string) (Link, error) {
 		link.Morph = &Morph{morph + "_type", MorphName(r.Related)}
 		link.Join = &Join{Table: cmp.Or(r.Options["table"], db.TableName(morph)), Column: morph + "_id"}
 	}
+	holder := r.Related
 	if link.Join != nil {
 		link.Join.Row = joinRow(link.Element)
+		holder = link.Join.Row
+	}
+	if holder != nil {
+		described, err := Of(holder)
+		if err == nil {
+			column, _ := described.Column(link.Remote)
+			link.Holds = column.Type
+		}
 	}
 
 	return link, nil
@@ -166,6 +179,7 @@ func throughLink(parent *Model, r Relation) (Link, error) {
 		Element: parent.Type.FieldByIndex(r.Index).Type.Elem(),
 		Local:   from.Local,
 		Remote:  from.Remote,
+		Holds:   from.Holds,
 		Morph:   from.Morph,
 		Through: &Through{
 			Table: intermediate.Table, Local: to.Local, Remote: to.Remote,
@@ -174,6 +188,32 @@ func throughLink(parent *Model, r Relation) (Link, error) {
 		Scope:  r.Options["scope"],
 		OfMany: r.Options["of_many"] != "",
 	}, nil
+}
+
+// Held is a parent's value as the Remote column takes it: a number is written
+// out for a column of text.
+func (l Link) Held(value any) any {
+	t := l.Holds
+	if t == nil {
+		return value
+	}
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.PkgPath() == "database/sql" && strings.HasPrefix(t.Name(), "Null") {
+		t = t.Field(0).Type
+	}
+	if t.Kind() != reflect.String {
+		return value
+	}
+	switch v := reflect.ValueOf(value); {
+	case v.CanInt():
+		return strconv.FormatInt(v.Int(), 10)
+	case v.CanUint():
+		return strconv.FormatUint(v.Uint(), 10)
+	default:
+		return value
+	}
 }
 
 func joinRow(element reflect.Type) reflect.Type {

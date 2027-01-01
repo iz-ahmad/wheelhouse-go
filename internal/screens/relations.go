@@ -33,6 +33,9 @@ type Table struct {
 	// Hidden are the related list's columns that only name the parent, and
 	// Fixed the form's fields the panel fills in itself.
 	Hidden, Fixed []string
+	// KeyField is the one of Fixed that holds the parent's key, which the
+	// form's conditions may read before the record exists.
+	KeyField string
 }
 
 // Table returns the table of the relationship called name.
@@ -103,6 +106,13 @@ func (s *Screen) reach(ctx context.Context, text string, lock bool) (reached, er
 		return reached{}, none
 	}
 	parent := s.all[at]
+	// Before a policy reads anything: MySQL fixes what a transaction sees at
+	// its first read without a lock, and what follows has to be as of now.
+	if lock {
+		if _, err := parent.Source.Find(ctx, records.Everything, parts[2], true); err != nil {
+			return reached{}, err
+		}
+	}
 	if err := parent.MayViewAny(ctx); err != nil {
 		return reached{}, err
 	}
@@ -123,7 +133,7 @@ func (s *Screen) reach(ctx context.Context, text string, lock bool) (reached, er
 	}
 	out := reached{table: table, via: records.Via{Link: table.Link}}
 	if value, ok := plain(fieldOf(reflect.ValueOf(record).Elem(), column.Index)); ok {
-		out.via.Value = value.Interface()
+		out.via.Value = table.Link.Held(value.Interface())
 	}
 
 	return out, nil
@@ -321,6 +331,9 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		for _, f := range of.Form.Fields {
 			if slices.Contains(filled, f.Column.Name) {
 				table.Fixed = append(table.Fixed, f.Name)
+				if f.Column.Name == link.Remote && link.Local == b.model.Key.Name {
+					table.KeyField = f.Name
+				}
 			}
 		}
 	}

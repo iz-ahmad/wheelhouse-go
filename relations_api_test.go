@@ -8,13 +8,19 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	wheelhouse "github.com/iz-ahmad/wheelhouse-go"
+	"github.com/iz-ahmad/wheelhouse-go/cond"
 	"github.com/iz-ahmad/wheelhouse-go/field"
 	"github.com/iz-ahmad/wheelhouse-go/internal/api"
 	"github.com/iz-ahmad/wheelhouse-go/internal/testapp"
@@ -280,6 +286,97 @@ func TestAHasOneHoldsOne(t *testing.T) {
 	}
 }
 
+type nosyUsers struct{ resource.Base[testapp.User] }
+
+// A policy that reads the database, as one that looks up the user's team does.
+func (nosyUsers) Policy() policy.Policy {
+	return policy.For[testapp.User, testapp.User]{
+		ViewAny: func() auth.Ability[testapp.User] {
+			return func(ctx context.Context, _ *testapp.User) error {
+				_, err := model.Query[testapp.Project]().Count(ctx)
+
+				return err
+			}
+		},
+		View:       func(*testapp.User) auth.Ability[testapp.User] { return everyone() },
+		AllRecords: true,
+	}
+}
+
+// MySQL fixes what a transaction sees at its first read without a lock, so a
+// count after such a read would miss a record another request has just made.
+func TestTheParentIsLockedBeforeAnythingElseIsRead(t *testing.T) {
+	t.Parallel()
+	if strings.HasPrefix(testapp.DatabaseURL(), "sqlite") {
+		t.Skip("SQLite has one writer at a time and no row locks")
+	}
+
+	var mu sync.Mutex
+	var queries []string
+	client := panelOf(t, []resource.Resource{nosyUsers{}, resource.Of[testapp.Profile]()},
+		laraveltest.OptionFunc(func(_ testing.TB, o *laravel.Options) {
+			o.QueryListener = func(_ context.Context, q db.ExecutedQuery) {
+				mu.Lock()
+				defer mu.Unlock()
+				queries = append(queries, strings.ToLower(q.SQL))
+			}
+		}))
+	me := signedInKey(t, client)
+	queries = nil
+
+	client.PostJSON("/admin/api/v1/resources/profiles/records?via="+url.QueryEscape("users/profile/"+me), map[string]any{"bio": "one"}).AssertStatus(http.StatusCreated)
+	locked := slices.IndexFunc(queries, func(q string) bool { return strings.Contains(q, "for update") })
+	asked := 0
+	for i, q := range queries {
+		if strings.Contains(q, "projects") {
+			asked = i
+		}
+	}
+	if locked < 0 || locked > asked {
+		t.Errorf("the parent was locked at %d, after the policy read at %d:\n%s", locked, asked, strings.Join(queries, "\n"))
+	}
+}
+
+type conditionalEnvironments struct {
+	resource.Base[testapp.Environment]
+}
+
+// A name is asked for once there's a project.
+func (conditionalEnvironments) Form() layout.Node {
+	return layout.Stack(
+		field.Text("name").Required().VisibleWhen(cond.Not(cond.Empty("project_id"))),
+		field.Number("project_id").Required(),
+	)
+}
+
+func TestAConditionReadsTheParentThePanelFillsIn(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{resource.Of[testapp.Project](), conditionalEnvironments{}})
+	project := testapp.Project{TeamID: 1, Name: "mine"}
+	seed(t, client, &project)
+	via := through("projects", "environments", project.ID)
+
+	client.PostJSON(environments+"/records"+via, map[string]any{}).AssertStatus(http.StatusUnprocessableEntity)
+	client.PostJSON(environments+"/records"+via, nil).AssertStatus(http.StatusUnprocessableEntity)
+	res := client.PostJSON(environments+"/records"+via, map[string]any{"name": "before"})
+	res.AssertStatus(http.StatusCreated)
+	key := decode[api.Created](t, res).Key
+	id, err := strconv.ParseInt(key, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made := environment(t, client, id); made.Name != "before" {
+		t.Errorf("made %+v", made)
+	}
+
+	version := get[api.RecordDetail](t, client, "/resources/environments/records/"+key).Version
+	client.PutJSON(environments+"/records/"+key+via, map[string]any{"name": "after", "_version": version}).AssertOK()
+	if saved := environment(t, client, id); saved.Name != "after" {
+		t.Errorf("saved %+v", saved)
+	}
+}
+
 type readOnlyEnvironments struct{ resource.Base[testapp.Project] }
 
 func (readOnlyEnvironments) Relations() []relation.Relation {
@@ -373,15 +470,101 @@ func TestAResourceSaysWhichTablesItHas(t *testing.T) {
 	if len(tables) != 2 {
 		t.Fatalf("got %+v", tables)
 	}
-	want := api.Table{Name: "environments", Label: "Environments", Slug: "environments", Singular: "Environment", Creates: true, Hidden: []string{}, Fixed: []string{"project_id"}}
+	want := api.Table{Name: "environments", Label: "Environments", Slug: "environments", Singular: "Environment", Creates: true, Hidden: []string{}, Fixed: []string{"project_id"}, KeyField: "project_id"}
 	if got := tables[0]; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	if got := tables[1]; got.Name != "deployments" || got.Creates {
 		t.Errorf("got %+v", got)
 	}
+	// The type of a polymorphic parent is filled in too, but isn't its key.
+	if clips := get[api.Resource](t, r.client, "/resources/videos").Tables; len(clips) != 2 || clips[0].KeyField != "attachable_id" || clips[1].KeyField != "attachable_id" {
+		t.Errorf("got %+v", clips)
+	}
 	if one := get[api.Resource](t, r.client, "/resources/users").Tables; len(one) != 1 || !one[0].One || one[0].Slug != "profiles" {
 		t.Errorf("got %+v", one)
+	}
+}
+
+type notedVideo struct {
+	model.Model
+	ID    int64
+	Title string
+	Memos []testapp.Memo `model:"morph_many,name=owner"`
+}
+
+func (notedVideo) TableName() string { return "videos" }
+
+func TestAParentKeyIsWrittenAsTheChildColumnHoldsIt(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{resource.Of[notedVideo](), resource.Of[testapp.Memo]()})
+	video := testapp.Video{Title: "clip"}
+	seed(t, client, &video)
+	path := "/resources/memos/records" + through("noted-videos", "memos", video.ID)
+
+	client.PostJSON("/admin/api/v1"+path, map[string]any{"name": "first"}).AssertStatus(http.StatusCreated)
+	memo, err := model.Query[testapp.Memo]().First(client.Context())
+	if want := strconv.FormatInt(video.ID, 10); err != nil || memo.OwnerID != want {
+		t.Fatalf("owner_id is %q, want %q: %v", memo.OwnerID, want, err)
+	}
+	if listed := get[api.Records](t, client, path); !slices.Equal(cellNames(listed), []string{"first"}) {
+		t.Errorf("listed %v", cellNames(listed))
+	}
+}
+
+type namedDeployment struct {
+	model.Model
+	ID            int64
+	EnvironmentID int64
+	Name          string
+	DeletedAt     *time.Time
+}
+
+func (namedDeployment) TableName() string { return "deployments" }
+
+// Live reads the table the relationship goes through, as the framework allows.
+func (namedDeployment) Live(q *model.Builder[namedDeployment]) *model.Builder[namedDeployment] {
+	return q.Where("environments.name", "=", "live")
+}
+
+type deployingEnvironment struct {
+	model.Model
+	ID          int64
+	ProjectID   int64
+	Name        string
+	DeletedAt   *time.Time
+	Deployments []namedDeployment `model:"has_many,foreign_key=environment_id"`
+}
+
+func (deployingEnvironment) TableName() string { return "environments" }
+
+type liveProject struct {
+	model.Model
+	ID           int64
+	TeamID       int64
+	Name         string
+	Environments []deployingEnvironment `model:"has_many,foreign_key=project_id"`
+	Deployments  []namedDeployment      `model:"has_many_through,through=environments.deployments,scope=Live"`
+}
+
+func (liveProject) TableName() string { return "projects" }
+
+func TestAThroughScopeMayReadTheTableItGoesThrough(t *testing.T) {
+	t.Parallel()
+
+	client := panelOf(t, []resource.Resource{resource.Of[liveProject](), resource.Of[namedDeployment]()})
+	project := testapp.Project{TeamID: 1, Name: "mine"}
+	seed(t, client, &project)
+	for _, name := range []string{"live", "staging"} {
+		env := testapp.Environment{ProjectID: project.ID, Name: name}
+		seed(t, client, &env)
+		seed(t, client, &testapp.Deployment{EnvironmentID: env.ID, Name: "to " + name})
+	}
+
+	listed := get[api.Records](t, client, "/resources/named-deployments/records"+through("live-projects", "deployments", project.ID))
+	if !slices.Equal(cellNames(listed), []string{"to live"}) {
+		t.Errorf("listed %v", cellNames(listed))
 	}
 }
 
