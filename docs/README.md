@@ -5,13 +5,14 @@ Start with the tutorial. The rest is in the order you're likely to need it.
 1. [Your first resource](first-resource.md): from a new application to a tested panel.
 2. [Installing](installation.md): what the installer changes, and doing it by hand.
 3. [Resources](resources.md): lists, forms, policies and the panel's name and color.
-4. [Actions](actions.md): what people do with records besides editing them.
-5. [Search](search.md): searching lists with Meilisearch or Typesense.
-6. [Large tables](large-tables.md): counting and paging when there are very many rows.
-7. [Exports](exports.md): lists as Excel and CSV files.
-8. [Signing in](sign-in.md): who gets in, and how.
-9. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
-10. [Testing your panel](testing.md): what each user sees and may change.
+4. [Relationships](relations.md): tables of related records, pickers and `morph_to`.
+5. [Actions](actions.md): what people do with records besides editing them.
+6. [Search](search.md): searching lists with Meilisearch or Typesense.
+7. [Large tables](large-tables.md): counting and paging when there are very many rows.
+8. [Exports](exports.md): lists as Excel and CSV files.
+9. [Signing in](sign-in.md): who gets in, and how.
+10. [Commands](commands.md): `make-user`, `make-resource` and `doctor`.
+11. [Testing your panel](testing.md): what each user sees and may change.
 
 ## Why it works this way
 
@@ -37,6 +38,7 @@ Decision records, one for each choice that was hard to make:
 - [018. Large tables](adr/018-large-tables.md)
 - [019. Exports](adr/019-exports.md)
 - [020. Advanced filter](adr/020-advanced-filter.md)
+- [021. Relationships](adr/021-relationships.md)
 - [Template](adr/000-template.md) for a new one.
 
 ## What each milestone proved

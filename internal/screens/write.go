@@ -98,6 +98,13 @@ func (s *Screen) describe(ctx context.Context, record any, trashed bool) (Record
 
 	if s.Form != nil {
 		for _, f := range s.Form.Fields {
+			if f.Targets != nil && out.Values[f.Name].Value != nil {
+				input, err := f.morphLinked(ctx, out.Values[f.Name])
+				if err != nil {
+					return Record{}, err
+				}
+				out.Values[f.Name] = input
+			}
 			if f.Relation == nil || out.Values[f.Name].Value == nil {
 				continue
 			}

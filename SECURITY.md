@@ -63,6 +63,8 @@ Every secure default is listed here with the test that proves it.
 | Only records inside the related resource's scope, and not in the trash, can be attached, detached or have their join row changed | `TestAttachingLinksOnlyWhatTheUserSees`, `TestATrashedRecordCantBeAttached`, `TestDetachingTouchesOnlyWhatTheUserSees`, `TestJoinRowValuesAreChecked` |
 | A join row gets only what its form declares, and never a key | `TestJoinRowValuesAreChecked`, `TestEveryMistakeInAJoinRowsFormSaysHowToFixIt` |
 | A relationship with a `scope=` links only what it then lists, and repeats no join row | `TestAttachingThroughAScopeKeepsToIt`, `TestAScopedAttachRepeatsNoJoinRow` |
+| A column of related records names and counts only what the related resource's policy shows | `TestAToOneColumnShowsTheRelatedValue`, `TestAToManyColumnNamesAFewAndCounts` |
+| A `morph_to` field offers and takes only records of a type the user may view, inside its resource's scope and outside the trash | `TestAMorphFieldOffersWhatTheUserMayView`, `TestAMorphFieldTakesARecordTheUserMaySee`, `TestAMorphColumnNamesItsTargetWithOneQueryAType` |
 | Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused`, `TestWritesNeedTheSameSite` |
 | The panel closes if its middleware was removed or CSRF excludes it | `TestAPanelWithoutItsMiddlewareServesNothing`, `TestExcludingThePanelFromCSRFStopsItsWrites` |
 | Source maps are never served | `TestNothingElseIsServed` |

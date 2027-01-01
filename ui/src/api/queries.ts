@@ -24,8 +24,8 @@ type Inputs = components['schemas']['ApiInputs']
 export type DetailSchema = components['schemas']['ApiDetail']
 export type ApiExport = components['schemas']['ApiExport']
 export type ApiRun = components['schemas']['ApiRun']
-/** Where a picker's records come from: a form, a filter or an action's form. */
-export type OptionSource = 'options' | 'filters' | { action: string } | { link: LinkedTo }
+/** Where a picker's records come from: a form, one type of a morph_to field, a filter or an action's form. */
+export type OptionSource = 'options' | 'filters' | { type: string } | { action: string } | { link: LinkedTo }
 
 /** A parent's relationship, whose links are changed. */
 export interface LinkedTo {
@@ -543,6 +543,10 @@ export function useOptions(slug: string, name: string, search: string, enabled: 
 
       if (source === 'options') {
         return api.get('/resources/{resource}/options/{field}', { params: { resource: slug, field: name }, query, signal })
+      }
+
+      if ('type' in source) {
+        return api.get('/resources/{resource}/options/{field}', { params: { resource: slug, field: name }, query: { ...query, type: source.type }, signal })
       }
 
       return 'link' in source

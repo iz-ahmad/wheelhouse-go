@@ -420,3 +420,19 @@ test('a draft from elsewhere doesn’t bring another parent into the dialog', as
   await expect(field(page, 'Name (required)')).toHaveValue('Doormat')
   await expect(field(page, 'Description')).toBeVisible()
 })
+
+test('a column of related records names them, once asked for', async ({ page, ownServer }) => {
+  await open(page, ownServer, '/admin/customers')
+  const customers = page.getByRole('table', { name: 'Customers', exact: true })
+  await expect(customers.getByRole('columnheader', { name: 'Notes' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Columns' }).click()
+  await page.getByRole('dialog', { name: 'Columns' }).getByRole('checkbox', { name: 'Notes', exact: true }).check()
+  await page.keyboard.press('Escape')
+
+  await expect(customers.getByRole('row', { name: /Amélie Laurent/ })).toContainText('Wants gift wrap, Pays by invoice')
+  await expectAccessible(page)
+  // The accessibility check leaves the page scrolled.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shot(page, 'relations', 'column')
+})

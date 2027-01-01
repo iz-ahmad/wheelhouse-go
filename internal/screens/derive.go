@@ -35,6 +35,11 @@ func derived(model *meta.Model) []column.Column {
 			}
 		}
 	}
+	for _, r := range morphs(model) {
+		if !r.Hidden {
+			rest = append(rest, column.Text(r.Name))
+		}
+	}
 	for _, c := range model.Columns {
 		if c.Name == title.Name || c.Name == model.Key.Name || !listed(model, c) {
 			continue
@@ -55,7 +60,7 @@ func derived(model *meta.Model) []column.Column {
 
 	for i, c := range columns {
 		name := c.Spec().Name
-		if !strings.Contains(name, ".") {
+		if _, ok := model.Column(name); ok || !isMorph(model, name) && !strings.Contains(name, ".") {
 			columns[i] = c.Sortable()
 		}
 		if i == 0 && title.Family == meta.Text && !uuidColumn(model, title) {
@@ -80,11 +85,18 @@ func listed(model *meta.Model, c meta.Column) bool {
 }
 
 func reference(model *meta.Model, c meta.Column) bool {
+	if _, ok := morphOf(model, c.Name); ok {
+		return true
+	}
 	if slices.ContainsFunc(model.Relations, func(r meta.Relation) bool { return r.Kind == meta.BelongsTo && r.ForeignKey == c.Name }) {
 		return true
 	}
 
 	return strings.HasSuffix(c.Name, "_id") && (c.Family == meta.Number || c.Family == meta.Enum || c.Family == meta.Other)
+}
+
+func isMorph(model *meta.Model, name string) bool {
+	return slices.ContainsFunc(morphs(model), func(r meta.Relation) bool { return r.Name == name })
 }
 
 // moneyOf says whether c is half of a money struct, and names the pair on its
@@ -268,6 +280,9 @@ func words(name string) string {
 
 // A related title is named by its relationship: category.name is "Category".
 func heading(c Column) string {
+	if c.TypeColumn != nil {
+		return words(c.Relation.Name)
+	}
 	if c.Relation == nil {
 		return words(c.Name)
 	}

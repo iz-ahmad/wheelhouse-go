@@ -82,6 +82,11 @@ func (s *Screen) Values(record reflect.Value) map[string]Value {
 		if f.Links != nil {
 			continue
 		}
+		if f.Targets != nil {
+			values[f.Name] = f.morphValue(record)
+
+			continue
+		}
 		if f.Kind != spec.MoneyField {
 			values[f.Name] = Value{Value: canonical(plain(fieldOf(record, f.Column.Index)))}
 
@@ -166,6 +171,9 @@ func (s *Screen) Version(record reflect.Value) string {
 			continue
 		}
 		write(f.Column)
+		if f.TypeColumn != nil {
+			write(*f.TypeColumn)
+		}
 		if f.Currency != nil {
 			write(*f.Currency)
 		}

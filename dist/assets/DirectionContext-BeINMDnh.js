@@ -1,0 +1,1 @@
+import{In as e,zn as t}from"./main-D7M4cU67.js";var n=t(e(),1),r=n.createContext(void 0);function i(){return n.useContext(r)?.direction??`ltr`}export{i as t};

@@ -23,6 +23,8 @@ const (
 	BelongsField  FieldKind = "belongs_to"
 	// BelongsToMany holds several records, through a join table.
 	BelongsToManyField FieldKind = "belongs_to_many"
+	// MorphField holds one record of any of several models.
+	MorphField FieldKind = "morph_to"
 )
 
 // Field is one input of a form.

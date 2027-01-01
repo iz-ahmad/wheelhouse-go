@@ -189,6 +189,10 @@ func (b builder) tie(source string, s spec.Column) (Column, bool) {
 	tied := Column{Column: s}
 	call := fmt.Sprintf("column.%s(%q)", constructor(s.Kind), s.Name)
 
+	if r, ok := b.model.Relation(s.Name); ok && r.Kind == meta.MorphTo {
+		return b.tieMorphColumn(source, s, r)
+	}
+
 	owner, name := b.model, s.Name
 	if relation, rest, related := strings.Cut(s.Name, "."); related {
 		r, ok := b.model.Relation(relation)
@@ -197,8 +201,8 @@ func (b builder) tie(source string, s spec.Column) (Column, bool) {
 			b.unknown(source, relation, b.model.Type, "relationship", b.belongsTo())
 
 			return Column{}, false
-		case r.Kind != meta.BelongsTo:
-			b.add(fmt.Sprintf("%s: %q uses a %s relationship, and only belongs_to is supported.", source, s.Name, r.Kind), "")
+		case r.Kind == meta.MorphTo:
+			b.add(fmt.Sprintf("%s: %q uses a %s relationship, which a column can't show yet.", source, s.Name, r.Kind), "Remove it.")
 
 			return Column{}, false
 		case strings.Contains(rest, "."):
@@ -212,8 +216,14 @@ func (b builder) tie(source string, s spec.Column) (Column, bool) {
 
 			return Column{}, false
 		}
-		if !b.joins(source, r, model) {
+		if r.Kind == meta.BelongsTo {
+			if !b.joins(source, r, model) {
+				return Column{}, false
+			}
+		} else if tied.Reach, ok = b.reach(source, r); !ok {
 			return Column{}, false
+		} else if many(tied.Reach) && s.Kind != spec.Text {
+			b.add(fmt.Sprintf("%s: %s shows several records, which only column.Text can.", source, call), "Use column.Text.")
 		}
 		owner, name, tied.Relation = model, rest, &r
 
@@ -247,6 +257,34 @@ func (b builder) tie(source string, s spec.Column) (Column, bool) {
 	tied.Column = labelled(tied.Column, tied)
 
 	return tied, true
+}
+
+// reach is how a relationship with its key on the related side is read.
+func (b builder) reach(source string, r meta.Relation) (*meta.Link, bool) {
+	link, err := meta.LinkOf(b.model, r.Name)
+	if err != nil {
+		b.add(fmt.Sprintf("%s: %s.", source, reason(err)), "Fix the model's struct.")
+
+		return nil, false
+	}
+	if _, ok := b.model.Column(link.Local); !ok {
+		b.add(fmt.Sprintf("%s: the relationship %q joins on %s.%s, which isn't a column.", source, r.Name, b.model.Type, link.Local),
+			"Set local_key in the model tag.")
+
+		return nil, false
+	}
+
+	return &link, true
+}
+
+// many reports whether a relationship can reach several records of a parent.
+func many(link *meta.Link) bool {
+	switch link.Kind {
+	case meta.HasOne, meta.MorphOne, meta.HasOneThrough:
+		return false
+	default:
+		return true
+	}
 }
 
 // Both ends of a belongs_to have to be columns, or reading the list fails.

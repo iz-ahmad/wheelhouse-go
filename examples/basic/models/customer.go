@@ -17,4 +17,8 @@ type Customer struct {
 	JoinedOn  date.Date
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	Notes     []Note `model:"morph_many,name=subject"`
 }
+
+// NotableName lets a note be about a customer.
+func (c Customer) NotableName() string { return c.Name }

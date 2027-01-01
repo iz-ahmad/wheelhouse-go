@@ -59,6 +59,10 @@ type Source interface {
 	// Holding is the values of foreignKey that at least atLeast records within
 	// the scope hold, as a query to compare a column with.
 	Holding(ctx context.Context, scope Scope, foreignKey string, atLeast int) (*db.Query, error)
+	// PerParent reads, for each of the values parents hold, the records the
+	// relationship reaches within the scope: the first most of them in key
+	// order, with the columns, and how many there are when most isn't one.
+	PerParent(ctx context.Context, scope Scope, link meta.Link, parents []any, columns []string, most int) ([]Group, error)
 	// Loaded is, for each of the records, the one its relationship of one
 	// picks, or nil, with no policy applied.
 	Loaded(ctx context.Context, records []any, relation string) ([]any, error)
@@ -69,9 +73,12 @@ type Source interface {
 	Detach(ctx context.Context, record any, relation string, keys []any) (int64, error)
 	// UpdateLink writes the join row of one related key.
 	UpdateLink(ctx context.Context, record any, relation string, key any, values db.Values) error
-	// LinkRows reads which of the related keys a parent's join table holds,
-	// whatever the relationship's scope says, each with its join row's
-	// columns. The map is by the key written as text, and no policy applies.
+	// Held is which of the related keys a parent's join table holds, by the key
+	// written as text, whatever the relationship's scope says.
+	Held(ctx context.Context, via Via, keys []any) (map[string]bool, error)
+	// LinkRows reads the join rows the relationship reaches among those of the
+	// related keys, each with its columns, by the key written as text. It is
+	// the related model's to call, whose method a scope is. No policy applies.
 	LinkRows(ctx context.Context, via Via, keys []any) (map[string]reflect.Value, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)

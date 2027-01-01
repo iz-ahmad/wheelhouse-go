@@ -164,6 +164,25 @@ var (
 	plain = strings.NewReplacer(" ", ".", "'", "", "é", "e", "ö", "o")
 )
 
+func notes(ctx context.Context) error {
+	var rows []db.Values
+	for i, note := range []struct {
+		title, about string
+		id           int
+	}{
+		{"Season before first use", "product", 1},
+		{"Wants gift wrap", "customer", 1},
+		{"New blade steel", "product", 2},
+		{"Pays by invoice", "customer", 1},
+	} {
+		rows = append(rows, stamp(ctx, db.Values{
+			"id": i + 1, "title": note.title, "subject_type": note.about, "subject_id": note.id,
+		}, time.Duration(30-i)*24*time.Hour))
+	}
+
+	return insert(ctx, "notes", rows)
+}
+
 func customers(ctx context.Context) error {
 	var rows []db.Values
 	id := 0

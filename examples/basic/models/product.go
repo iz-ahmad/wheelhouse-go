@@ -42,4 +42,8 @@ type Product struct {
 	DeletedAt   *time.Time
 	Category    *Category `model:"belongs_to"`
 	Tags        []Tag     `model:"belongs_to_many"`
+	Notes       []Note    `model:"morph_many,name=subject"`
 }
+
+// NotableName lets a note be about a product.
+func (p Product) NotableName() string { return p.Name }

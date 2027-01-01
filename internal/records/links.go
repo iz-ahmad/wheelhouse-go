@@ -49,18 +49,40 @@ type linkValue[V any] struct {
 	Value V      `db:"link_value"`
 }
 
-func (s source[T]) LinkRows(ctx context.Context, via Via, keys []any) (map[string]reflect.Value, error) {
+func (s source[T]) Held(ctx context.Context, via Via, keys []any) (map[string]bool, error) {
 	link := via.Link
 	if link.Join == nil {
 		return nil, fmt.Errorf("wheelhouse: a %s relationship has no join rows", link.Kind)
+	}
+	held := map[string]bool{}
+	if len(keys) == 0 || absent(via.Value) {
+		return held, nil
+	}
+	rows, err := joinRows(via).WhereIn(link.Join.Column, keys).Select(link.Join.Column + " as link_key").Get[linkValue[*string]](ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wheelhouse: reading %s: %w", link.Join.Table, err)
+	}
+	for _, row := range rows {
+		held[row.Key] = true
+	}
+
+	return held, nil
+}
+
+func (s source[T]) LinkRows(ctx context.Context, via Via, keys []any) (map[string]reflect.Value, error) {
+	link := via.Link
+	if link.Join == nil || link.Related != s.ModelType() {
+		return nil, fmt.Errorf("wheelhouse: %s holds no join rows of a %s relationship to %s", s.ModelType(), link.Kind, link.Related)
 	}
 	found := map[string]reflect.Value{}
 	if len(keys) == 0 || absent(via.Value) {
 		return found, nil
 	}
-	rows := func() *db.Query { return joinRows(via).WhereIn(link.Join.Column, keys) }
-
-	held, err := rows().Select(link.Join.Column + " as link_key").Get[linkValue[*string]](ctx)
+	query, err := s.reachedRows(ctx, via, keys, "")
+	if err != nil {
+		return nil, err
+	}
+	reached, err := query.Get[linkValue[*string]](ctx)
 	if err != nil {
 		return nil, fmt.Errorf("wheelhouse: reading %s: %w", link.Join.Table, err)
 	}
@@ -72,7 +94,7 @@ func (s source[T]) LinkRows(ctx context.Context, via Via, keys []any) (map[strin
 		}
 		columns = described.Columns
 	}
-	for _, row := range held {
+	for _, row := range reached {
 		var value reflect.Value
 		if link.Join.Row != nil {
 			value = reflect.New(link.Join.Row).Elem()
@@ -84,13 +106,41 @@ func (s source[T]) LinkRows(ctx context.Context, via Via, keys []any) (map[strin
 			continue
 		}
 		// One query a column, each value read by the framework as its type.
-		query := rows().Select(link.Join.Column+" as link_key", column.Name+" as link_value")
+		query, err := s.reachedRows(ctx, via, keys, column.Name)
+		if err != nil {
+			return nil, err
+		}
 		if err := readColumn(ctx, query, column, found); err != nil {
 			return nil, fmt.Errorf("wheelhouse: reading %s.%s: %w", link.Join.Table, column.Name, err)
 		}
 	}
 
 	return found, nil
+}
+
+// reachedRows selects the key of each join row the relationship reaches among
+// keys, with one of its columns when named.
+func (s source[T]) reachedRows(ctx context.Context, via Via, keys []any, column string) (*db.Query, error) {
+	link := via.Link
+	own := func(name string) string { return link.Join.Table + "." + name }
+	selected := []string{own(link.Join.Column) + " as link_key"}
+	if column != "" {
+		selected = append(selected, own(column)+" as link_value")
+	}
+	if link.Scope == "" {
+		return joinRows(via).WhereIn(link.Join.Column, keys).Select(selected...), nil
+	}
+	// The scope may read the related table, so it is joined.
+	described, err := meta.Of(s.ModelType())
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.throughJoin(ctx, described, via)
+	if err != nil {
+		return nil, err
+	}
+
+	return b.WhereIn(own(link.Join.Column), keys).Select(selected...), nil
 }
 
 // joinRows are the parent's in the join table.

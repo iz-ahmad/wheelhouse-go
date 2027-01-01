@@ -286,7 +286,7 @@ type Form struct {
 type FormField struct {
 	Name         string     `json:"name" required:"true"`
 	Label        string     `json:"label" required:"true"`
-	Kind         string     `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to,belongs_to_many"`
+	Kind         string     `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to,belongs_to_many,morph_to"`
 	Help         string     `json:"help" required:"true"`
 	Placeholder  string     `json:"placeholder" required:"true"`
 	Required     bool       `json:"required" required:"true"`
@@ -296,6 +296,7 @@ type FormField struct {
 	Max          *float64   `json:"max,omitempty"`
 	Options      []Choice   `json:"options,omitempty" description:"A select's."`
 	Currencies   []Currency `json:"currencies,omitempty" description:"What an amount may be in; absent for any."`
+	Types        []Choice   `json:"types,omitempty" description:"The resources whose records a morph_to field takes, by slug."`
 	// CurrencyInput is absent for an amount in one fixed currency.
 	Create        string          `json:"create,omitempty" description:"The resource a picker's user may make a new record of."`
 	CurrencyInput string          `json:"currency_input,omitempty" description:"The input that takes an amount's currency."`
@@ -405,6 +406,7 @@ type KeyRequest struct {
 type OptionsRequest struct {
 	Resource string `path:"resource" required:"true" description:"A resource's slug."`
 	Field    string `path:"field" required:"true" description:"A relationship field's name."`
+	Type     string `query:"type" maxLength:"100" description:"For a morph_to field, the resource whose records to search."`
 	Search   string `query:"search" maxLength:"100"`
 }
 

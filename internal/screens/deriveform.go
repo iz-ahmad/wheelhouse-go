@@ -63,6 +63,10 @@ func derivedFields(model *meta.Model, related func(reflect.Type) *Screen, table 
 }
 
 func derivedField(model *meta.Model, c meta.Column, related func(reflect.Type) *Screen, table []Column) (field.Field, bool) {
+	if r, ok := morphOf(model, c.Name); ok {
+		// One field for the two columns, where the type's column is.
+		return field.MorphTo(r.Name), c.Name == r.Name+"_type" && !r.Hidden && related != nil && related(r.Related) != nil
+	}
 	// A key of another record can be of any type, so this comes first.
 	for _, r := range model.Relations {
 		if r.Kind == meta.BelongsTo && r.ForeignKey == c.Name {

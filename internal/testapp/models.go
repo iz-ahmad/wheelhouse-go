@@ -339,6 +339,16 @@ type Attachment struct {
 	Attachable     Attachable `model:"morph_to"`
 }
 
+// Reminder may be about something, or about nothing.
+type Reminder struct {
+	model.Model
+	ID          int64
+	Body        string
+	SubjectType *string
+	SubjectID   *int64
+	Subject     Attachable `model:"morph_to"`
+}
+
 type Video struct {
 	model.Model
 	ID          int64
@@ -349,6 +359,10 @@ type Video struct {
 }
 
 func (v Video) AttachableTitle() string { return v.Title }
+
+func (p Post) AttachableTitle() string { return p.Title }
+
+func (d Deployment) AttachableTitle() string { return d.Name }
 
 type Label struct {
 	model.Model

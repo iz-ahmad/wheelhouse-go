@@ -52,6 +52,8 @@ interface Props {
   form: FormSchema
   /** Undefined while creating. */
   record?: RecordDetail
+  /** What is stored, where the form changes something that isn't a record. */
+  stored?: RecordDetail['values'] | undefined
   /** Where Cancel leads while creating, unless the form closes instead. */
   listHref: string
   locale: string
@@ -78,8 +80,8 @@ interface Props {
   idPrefix?: string
 }
 
-export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey, onCancel, once, submitLabel, sourceOf, fixed = [], given, idPrefix = 'f' }: Props) {
-  const creating = record === undefined
+export function FormView({ slug, form, record, stored, listHref, locale, check, save, onDirty, draftKey, onCancel, once, submitLabel, sourceOf, fixed = [], given, idPrefix = 'f' }: Props) {
+  const creating = record === undefined && stored === undefined
   const mode = creating ? 'create' : 'update'
   const [state, dispatch] = useReducer(reduce, undefined, () => {
     const base = record ? recordBase(record) : { values: { ...initialValues(form.fields), ...given }, version: null }
@@ -355,7 +357,7 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
       return null
     }
     if (!editable(field)) {
-      return <ReadRow key={name} field={field} values={record?.values ?? {}} locale={locale} />
+      return <ReadRow key={name} field={field} values={record?.values ?? stored ?? {}} locale={locale} />
     }
 
     return (

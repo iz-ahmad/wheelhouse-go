@@ -39,7 +39,7 @@ func (b builder) pivot(r meta.Relation, link meta.Link, written []spec.Field, re
 	taken := map[string]bool{}
 	for _, f := range written {
 		switch {
-		case f.Kind == spec.BelongsField || f.Kind == spec.BelongsToManyField:
+		case f.Kind == spec.BelongsField || f.Kind == spec.BelongsToManyField || f.Kind == spec.MorphField:
 			on.add(call(f)+" can't be used for a join row.", "Remove it.")
 
 			continue

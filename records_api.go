@@ -26,12 +26,20 @@ func (p *Panel[U]) form(r *web.Request) *web.Response {
 	return web.JSON(out)
 }
 
-// pickable names, for each picker, the resource its user may add a record to.
+// pickable names, for each picker, the resource its user may add a record to,
+// and for each morph_to field the types its user may pick from.
 func pickable(r *web.Request, form *screens.Form, fields []api.FormField) error {
 	if form == nil {
 		return nil
 	}
 	for i, f := range form.Fields {
+		types, err := f.Types(r)
+		if err != nil {
+			return err
+		}
+		for _, of := range types {
+			fields[i].Types = append(fields[i].Types, api.Choice{Value: of.Slug, Label: translated(r, of.Singular)})
+		}
 		if f.Related == nil || f.Related.Form == nil {
 			continue
 		}
@@ -224,7 +232,14 @@ func (p *Panel[U]) options(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
-	options, more, err := s.Options(r, r.PathValue("field"), search)
+	var options []screens.Option
+	var more bool
+	var err error
+	if of := r.URL.Query().Get("type"); of != "" {
+		options, more, err = s.MorphOptions(r, r.PathValue("field"), of, search)
+	} else {
+		options, more, err = s.Options(r, r.PathValue("field"), search)
+	}
 	if err != nil {
 		return web.Fail(err)
 	}

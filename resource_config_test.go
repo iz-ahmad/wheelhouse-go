@@ -117,7 +117,7 @@ func (related) Table() []column.Column {
 	return table{
 		column.Text("author.name").Sortable(),
 		column.Text("author.email").Searchable(),
-		column.Text("tags.name"),
+		column.Number("tags.id"),
 		column.Text("author.profile.bio"),
 		column.Text("title"),
 		column.Text("title"),
@@ -171,7 +171,7 @@ func TestEveryMistakeInAResourceSaysHowToFixIt(t *testing.T) {
 		`Config.Resources[3] (wheelhouse_test.wrongKind): Table: column.Text("weight") has Currency, which is for Money and Decimal. Remove it.`,
 		`Config.Resources[4] (wheelhouse_test.related): Table: column.Text("author.name") can't be sorted by a related column yet. Remove Sortable.`,
 		`Config.Resources[4] (wheelhouse_test.related): Table: column.Text("author.email") can't be searched by a related column yet. Remove Searchable.`,
-		`Config.Resources[4] (wheelhouse_test.related): Table: "tags.name" uses a belongs_to_many relationship, and only belongs_to is supported.`,
+		`Config.Resources[4] (wheelhouse_test.related): Table: column.Number("tags.id") shows several records, which only column.Text can. Use column.Text.`,
 		`Config.Resources[4] (wheelhouse_test.related): Table: "author.profile.bio" goes through more than one relationship. Name one, such as "author.name".`,
 		`Config.Resources[4] (wheelhouse_test.related): Table: "title" is listed twice. Remove one.`,
 		`Config.Resources[5] (wheelhouse_test.empty): Table: it returns no columns. Add one, or remove the method.`,

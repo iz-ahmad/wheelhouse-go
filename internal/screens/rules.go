@@ -79,6 +79,8 @@ func inputType(f Field) reflect.Type {
 	switch f.Kind {
 	case spec.BelongsToManyField:
 		return reflect.TypeFor[[]string]()
+	case spec.MorphField:
+		return reflect.TypeFor[string]()
 	case spec.MoneyField, spec.DecimalField:
 		return reflect.TypeFor[numeric.Decimal]()
 	case spec.DateField:
@@ -121,6 +123,15 @@ func (s *Screen) rules(f Field, creating bool) func(*web.Request) []validation.R
 		}
 
 		var rules []validation.Rule
+		if f.Targets != nil {
+			// A pair of columns, neither of which an empty text fits.
+			if f.Required || !f.Column.Nullable || !f.TypeColumn.Nullable {
+				rules = append(rules, rule.Required)
+			}
+			current := submitted(r).current[f.Name].Value
+
+			return append(append(rules, f.Rules...), morphable{model: s.Model, field: f, current: current}, rule.Bail)
+		}
 		if f.Links != nil {
 			if f.Required {
 				rules = append(rules, rule.Required)
@@ -369,7 +380,8 @@ func (s *Screen) checked(r *web.Request, current any, fixed db.Values) (db.Value
 	for _, f := range s.Form.Fields {
 		value, ok := fixed[f.Column.Name]
 		switch {
-		case !ok:
+		// The panel writes both columns itself, and reads no value for them.
+		case !ok || f.Targets != nil:
 		case sub.creating:
 			input[f.Name] = value
 		case sub.current[f.Name].Value != nil:
@@ -378,7 +390,12 @@ func (s *Screen) checked(r *web.Request, current any, fixed db.Values) (db.Value
 	}
 	hidden := s.Form.hidden(input, sub)
 	for _, f := range s.Form.Fields {
-		if _, ok := fixed[f.Column.Name]; ok {
+		_, keyed := fixed[f.Column.Name]
+		typed := false
+		if f.TypeColumn != nil {
+			_, typed = fixed[f.TypeColumn.Name]
+		}
+		if keyed || typed {
 			hidden = append(hidden, f.Name)
 		}
 		// A save that names no list leaves it, and one too long to show is
@@ -573,6 +590,11 @@ func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map
 		return nil
 	}
 
+	if f.Targets != nil {
+		s.writeMorph(values, f, value, ok, sub)
+
+		return nil
+	}
 	if !ok {
 		s.empty(values, f.Column, f.Name, sub)
 
@@ -589,6 +611,28 @@ func (s *Screen) write(values db.Values, f Field, given reflect.Value, valid map
 	values[f.Column.Name] = stored
 
 	return nil
+}
+
+// writeMorph writes the two columns of a morph_to field, whose value has passed
+// its rule.
+func (s *Screen) writeMorph(values db.Values, f Field, value reflect.Value, given bool, sub submission) {
+	if !given {
+		s.empty(values, *f.TypeColumn, f.Name, sub)
+		s.empty(values, f.Column, f.Name, sub)
+
+		return
+	}
+	text := value.String()
+	if same(sub, f.Name, &text) {
+		return
+	}
+	target, written, _ := f.target(text)
+	key, _ := parseKey(s.Model, f.Column, written)
+	values[f.TypeColumn.Name] = reflect.ValueOf(target.Name).Convert(meta.ValueType(f.TypeColumn.Type)).Interface()
+	if into := meta.ValueType(f.Column.Type); reflect.TypeOf(key).ConvertibleTo(into) {
+		key = reflect.ValueOf(key).Convert(into).Interface()
+	}
+	values[f.Column.Name] = key
 }
 
 // An empty input: NULL where the column takes it, and empty text where it

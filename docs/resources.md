@@ -62,7 +62,7 @@ func (Products) Table() []column.Column {
 }
 ```
 
-A column is named by the database column, by a money struct's prefix (`price` for `price_amount` and `price_currency`), or by a `belongs_to` relationship and a column of it (`category.name`). The icons are listed in [`internal/icons/names.txt`](../internal/icons/names.txt).
+A column is named by the database column, by a money struct's prefix (`price` for `price_amount` and `price_currency`), or by a relationship and a column of the related model (`category.name`, see [columns of related records](#columns-of-related-records)). The icons are listed in [`internal/icons/names.txt`](../internal/icons/names.txt).
 
 ## Columns
 
@@ -81,6 +81,17 @@ Any column takes `Label`, `Help`, `Sortable`, `Display` and `HiddenByDefault`. `
 A badge value without a label is shown as words: `out_of_stock` reads "Out of stock".
 
 `column.Money` on an integer reads it as ISO 4217 minor units: cents for most currencies, whole yen, thousandths of a Kuwaiti dinar. Go's `number.Cents` shows the dinar in hundredths. If that is how you store amounts, add `Cents`: `column.Money("price").Cents()`.
+
+## Columns of related records
+
+A column may read a relationship: `category.name`, `profile.bio`, `latest_deployment.name`, `tags.name`. A `morph_to` is named alone, as `column.Text("subject")`, and shows the title of whatever it points at (see [relationships](relations.md#morph_to)).
+
+- A relationship to one record (`belongs_to`, `has_one`, `morph_one`, `has_one_through`, and one of many) shows its value.
+- A relationship to many names the first five, in key order, and counts the rest: "Go, Web, API, CLI, SQL +2 more". Only `column.Text` shows one.
+
+Both show only what the related resource's policy lets the user see: a hidden record is neither named nor counted, and a record in the trash is left out. Every relationship but `belongs_to` needs a resource for its model. A `belongs_to` also works without one, and names a record in the trash, so that the value doesn't look lost. With one of many (`of_many`), the relationship picks the record, and a hidden pick shows as nothing rather than as the next best.
+
+Such a column can't be sorted, searched or totalled, and only a `belongs_to` can be edited, on a record's page. Lists, records' pages and exports show it, and an export writes what the list does, so it too names five. A page takes the same number of queries for one row as for a hundred.
 
 ## Change the form
 
@@ -112,6 +123,10 @@ func (Products) Form() layout.Node {
 | `field.Toggle` | A bool |
 | `field.Date`, `field.DateTime` | A day, or a moment |
 | `field.BelongsTo` | A `belongs_to` record, picked from those the user may see; its model needs a resource |
+| `field.BelongsToMany` | The records of a many-to-many relationship |
+| `field.MorphTo` | The record a `morph_to` points at: a type, then one of its records |
+
+[Relationships](relations.md) has more on the last three, and on the tables of related records on a record's page.
 
 Any field takes `Label`, `Help`, `Placeholder`, `Required`, `ReadOnly`, `OnlyOnCreate`, `Default`, `Rules` and `VisibleWhen`. Text, numbers and amounts take `Min` and `Max`, text takes `Regex`, and most take `Unique`.
 
@@ -229,7 +244,7 @@ A list can be narrowed by the columns of its table, without any code:
 | --- | --- |
 | A string or number type with an `Options` method, or a badge with `Labels` | One or more of its values |
 | A bool | Yes or no |
-| A column of a relationship, such as `category.name` | One or more related records, when that model has a resource. Its policy decides which are offered |
+| A column of a `belongs_to`, such as `category.name` | One or more related records, when that model has a resource. Its policy decides which are offered |
 | A date, or a date and time | From one day to another |
 
 A column with `Display` gets no filter, nor does a relationship that has such a column, because matching it would tell what the mask hides.

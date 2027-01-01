@@ -99,7 +99,8 @@ func (b builder) filterCondition(f Filter) Condition {
 // A column the application masks with Display is left out: matching it would
 // tell what the mask hides.
 func (b builder) columnCondition(shown Column, built []*Screen) (Condition, bool) {
-	if shown.Display != nil {
+	// A relationship kept on the related side is counted, not picked.
+	if shown.Display != nil || shown.Reach != nil || shown.TypeColumn != nil {
 		return Condition{}, false
 	}
 	if shown.Relation != nil {

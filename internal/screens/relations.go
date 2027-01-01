@@ -306,6 +306,14 @@ func (b builder) tabled() []string {
 	return names
 }
 
+// unfilled are the columns a new link needs that the join row's form doesn't
+// write.
+func unfilled(columns []string, pivot *Screen) []string {
+	return slices.DeleteFunc(columns, func(column string) bool {
+		return pivot != nil && slices.ContainsFunc(pivot.Form.Fields, func(f Field) bool { return f.Column.Name == column && !f.ReadOnly })
+	})
+}
+
 func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, builders []builder) (Table, error) {
 	link, err := meta.LinkOf(b.model, r.Name)
 	if err != nil {
@@ -359,6 +367,10 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		if err != nil {
 			return Table{}, fmt.Errorf("%s: %w", r.Name, err)
 		}
+		if missing := unfilled(columns, table.Pivot); table.Links && len(missing) > 0 {
+			return Table{}, fmt.Errorf("%s: a new link has no value for %s: Add it to Pivot, give the column a default, or make the table ReadOnly",
+				r.Name, strings.Join(missing, ", "))
+		}
 		linked = len(columns) == 0 &&
 			(table.Pivot == nil || !slices.ContainsFunc(table.Pivot.Form.Fields, func(f Field) bool { return f.Required }))
 	}
@@ -366,6 +378,11 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		of.Form != nil && builders[at].createOff(of.Form, !of.Written.Form, filled...) == ""
 	for _, column := range of.Columns {
 		switch {
+		case column.Reach != nil:
+		case column.TypeColumn != nil:
+			if slices.Contains(filled, column.Field.Name) {
+				table.Hidden = append(table.Hidden, column.Name)
+			}
 		case column.Relation != nil:
 			if column.Relation.Related == b.model.Type && slices.Contains(filled, column.Relation.ForeignKey) {
 				table.Hidden = append(table.Hidden, column.Name)
@@ -378,7 +395,7 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		for _, f := range of.Form.Fields {
 			if slices.Contains(filled, f.Column.Name) {
 				table.Fixed = append(table.Fixed, f.Name)
-				if f.Column.Name == link.Remote && link.Local == b.model.Key.Name {
+				if f.Targets == nil && f.Column.Name == link.Remote && link.Local == b.model.Key.Name {
 					table.KeyField = f.Name
 				}
 			}

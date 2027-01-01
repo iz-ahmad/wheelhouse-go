@@ -28,6 +28,7 @@ func Options() laravel.Options {
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: migrations.All,
 		Seeders:    seeders.All,
+		Morphs:     []any{models.Product{}, models.Customer{}},
 		Packages:   []laravel.Package{wheelhouse.New(configure)},
 		Routes:     laravel.Routes{Web: routes.Web},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
@@ -57,6 +58,7 @@ func configure(cfg *wheelhouse.Config[models.User]) {
 		panel.Tags{},
 		panel.Users{},
 		panel.Events{},
+		panel.Notes{},
 	}
 }
 

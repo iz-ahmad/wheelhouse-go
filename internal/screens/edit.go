@@ -185,6 +185,7 @@ var listEdits = []spec.FieldKind{
 var kindNames = map[spec.FieldKind]string{
 	spec.TextareaField: "a textarea", spec.MoneyField: "money", spec.DateField: "a date",
 	spec.DateTimeField: "a date and time", spec.BelongsField: "a relationship", spec.BelongsToManyField: "a relationship",
+	spec.MorphField: "a relationship",
 }
 
 var fieldFor = map[spec.Kind]spec.FieldKind{
@@ -205,6 +206,11 @@ func (b builder) edits(s *Screen, source string, columns []Column, inList bool) 
 
 		// A related column is changed by picking another record.
 		stored, wanted := c.Field.Name, fmt.Sprintf("field.%s(%q)", fieldConstructors[fieldFor[c.Kind]], c.Name)
+		if c.Reach != nil || c.TypeColumn != nil {
+			refuse("only a belongs_to relationship can be changed.", "Remove Editable.")
+
+			continue
+		}
 		if c.Relation != nil {
 			if inList {
 				refuse("a list can't edit a relationship.", "Remove Editable.")

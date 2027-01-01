@@ -51,6 +51,7 @@ test('with nothing typed it lists the pages, in the menu’s order', async ({ pa
     'Products',
     'Customers',
     'Events',
+    'Notes',
   ])
   await expect(highlighted(page)).toHaveText('Categories')
   await expectAccessible(page)
@@ -271,7 +272,7 @@ test('only the keyboard', async ({ page, ownServer }) => {
   await page.keyboard.press('ArrowDown')
   await expect(highlighted(page)).toHaveText('Suppliers')
   await page.keyboard.press('End')
-  await expect(highlighted(page)).toHaveText('Events')
+  await expect(highlighted(page)).toHaveText('Notes')
   await page.keyboard.press('Home')
   await expect(highlighted(page)).toHaveText('Categories')
   await page.keyboard.press('ArrowUp')
