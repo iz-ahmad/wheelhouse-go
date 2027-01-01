@@ -65,15 +65,17 @@ interface Props {
   onCancel?: () => void
   /** Fields the server fills in, which the form neither shows nor sends. */
   fixed?: readonly string[]
+  /** What a new record holds from the start, for its conditions to read. */
+  given?: Values | undefined
   /** Tells this form's ids from another's on the same page. */
   idPrefix?: string
 }
 
-export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey, onCancel, fixed = [], idPrefix = 'f' }: Props) {
+export function FormView({ slug, form, record, listHref, locale, check, save, onDirty, draftKey, onCancel, fixed = [], given, idPrefix = 'f' }: Props) {
   const creating = record === undefined
   const mode = creating ? 'create' : 'update'
   const [state, dispatch] = useReducer(reduce, undefined, () => {
-    const base = record ? recordBase(record) : { values: initialValues(form.fields), version: null }
+    const base = record ? recordBase(record) : { values: { ...initialValues(form.fields), ...given }, version: null }
 
     return start(base.values, base.version)
   })
@@ -221,7 +223,8 @@ export function FormView({ slug, form, record, listHref, locale, check, save, on
   const restore = () => {
     const kept = draft.offered
     if (!kept || running.current) return
-    const inputs = new Set(form.fields.flatMap(inputNames))
+    // A draft typed somewhere else doesn't say what the server fills in here.
+    const inputs = new Set(form.fields.flatMap(inputNames).filter((name) => !fixed.includes(name)))
     const known = (values: Values) => Object.fromEntries(Object.entries(values).filter(([name]) => inputs.has(name)))
     // What was typed since the page opened stays.
     const typed = changes(state.base, state.values, together).values
