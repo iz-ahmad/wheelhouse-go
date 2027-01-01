@@ -8,6 +8,7 @@ import { m } from '../messages'
 import { useOnDemand } from '../shell/onDemand'
 import { useQueryOfAPart } from '../shell/unsaved'
 import { RelationTable } from './RelationTable'
+import { TableHost } from './TableHost'
 import { pickTable, tableSearch, tableState } from './tableState'
 
 const loadDialog = () => import('./RecordDialog')
@@ -54,18 +55,27 @@ export default function RelationTables({ slug, recordKey, locale }: Props) {
           trash={false}
         />
       )}
-      <RelationTable
-        key={`${slug}/${recordKey}/${table.name}`}
-        table={table}
-        via={`${slug}/${table.name}/${recordKey}`}
-        state={state}
-        tabbed={tables.length > 1}
-        locale={locale}
-        onDialog={(key, returnTo) => {
-          setDialog((now) => ({ id: (now?.id ?? 0) + 1, table, recordKey: key, open: true, returnTo }))
-          void askDialog().then((arrived) => arrived || setDialog(undefined))
-        }}
-      />
+      {tables.map((one) => (
+        <TableHost key={`${slug}/${recordKey}/${one.name}`} slug={one.slug}>
+          {(actions, remove) =>
+            one.name === table.name && (
+              <RelationTable
+                table={one}
+                via={`${slug}/${one.name}/${recordKey}`}
+                state={state}
+                tabbed={tables.length > 1}
+                locale={locale}
+                actions={actions}
+                remove={remove}
+                onDialog={(key, returnTo) => {
+                  setDialog((now) => ({ id: (now?.id ?? 0) + 1, table: one, recordKey: key, open: true, returnTo }))
+                  void askDialog().then((arrived) => arrived || setDialog(undefined))
+                }}
+              />
+            )
+          }
+        </TableHost>
+      ))}
       {dialog && RecordDialog && (
         <RecordDialog
           key={dialog.id}
@@ -74,6 +84,7 @@ export default function RelationTables({ slug, recordKey, locale }: Props) {
           recordKey={dialog.recordKey}
           via={`${slug}/${dialog.table.name}/${recordKey}`}
           fixed={dialog.table.fixed}
+          given={dialog.table.key_field === '' ? undefined : { [dialog.table.key_field]: recordKey }}
           locale={locale}
           open={dialog.open}
           returnTo={dialog.returnTo}

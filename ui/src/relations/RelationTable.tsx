@@ -2,8 +2,8 @@ import { PlusIcon } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'wouter'
 import { RowActions } from '../actions/RowActions'
-import { useAction } from '../actions/useAction'
-import { useRowDelete } from '../actions/useRowDelete'
+import type { useAction } from '../actions/useAction'
+import type { useRowDelete } from '../actions/useRowDelete'
 import { ApiError } from '../api/client'
 import { useFormSchema, useRecords, useResource } from '../api/queries'
 import type { components } from '../api/schema'
@@ -30,11 +30,14 @@ interface Props {
   /** Whether a tab already names the table on screen. */
   tabbed: boolean
   locale: string
+  /** Held outside, so that their dialogs stay while another table shows. */
+  actions: ReturnType<typeof useAction>
+  remove: ReturnType<typeof useRowDelete>
   /** Opens the dialog of a new record, or of the one called key. */
   onDialog: (key: string | undefined, returnTo: () => HTMLElement | null) => void
 }
 
-export function RelationTable({ table, via, state, tabbed, locale, onDialog }: Props) {
+export function RelationTable({ table, via, state, tabbed, locale, actions, remove, onDialog }: Props) {
   const { slug } = table
   const [path, navigate] = useLocation()
   const resource = useResource(slug)
@@ -47,8 +50,6 @@ export function RelationTable({ table, via, state, tabbed, locale, onDialog }: P
     resource.data,
     via,
   )
-  const actions = useAction(slug)
-  const remove = useRowDelete(slug, resource.data?.singular ?? '', resource.data?.trash ?? false)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -237,8 +238,6 @@ export function RelationTable({ table, via, state, tabbed, locale, onDialog }: P
           )}
         </>
       )}
-      {actions.dialog}
-      {remove.dialog}
       {/* Always there, so that what changes in it is read out. */}
       <output className="sr-only">{error || !resource.data ? '' : none ? emptyTitle : range}</output>
     </div>
