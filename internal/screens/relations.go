@@ -123,7 +123,7 @@ func (s *Screen) reach(ctx context.Context, text string, lock bool) (reached, er
 	}
 	out := reached{table: table, via: records.Via{Link: table.Link}}
 	if value, ok := plain(fieldOf(reflect.ValueOf(record).Elem(), column.Index)); ok {
-		out.via.Value = value.Interface()
+		out.via.Value = table.Link.Held(value.Interface())
 	}
 
 	return out, nil
