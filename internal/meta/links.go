@@ -125,13 +125,13 @@ func LinkOf(parent *Model, name string) (Link, error) {
 		link.Morph = &Morph{morph + "_type", MorphName(r.Related)}
 		link.Join = &Join{Table: cmp.Or(r.Options["table"], db.TableName(morph)), Column: morph + "_id"}
 	}
-	holder := r.Related
+	holder, describe := r.Related, Of
 	if link.Join != nil {
 		link.Join.Row = joinRow(link.Element)
-		holder = link.Join.Row
+		holder, describe = link.Join.Row, Row
 	}
 	if holder != nil {
-		described, err := Of(holder)
+		described, err := describe(holder)
 		if err == nil {
 			column, _ := described.Column(link.Remote)
 			link.Holds = column.Type

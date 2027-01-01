@@ -21,6 +21,8 @@ const (
 	DateField     FieldKind = "date"
 	DateTimeField FieldKind = "datetime"
 	BelongsField  FieldKind = "belongs_to"
+	// BelongsToMany holds several records, through a join table.
+	BelongsToManyField FieldKind = "belongs_to_many"
 )
 
 // Field is one input of a form.

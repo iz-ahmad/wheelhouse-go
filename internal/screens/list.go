@@ -141,6 +141,11 @@ func (s *Screen) List(ctx context.Context, req Request) (List, error) {
 		value := reflect.ValueOf(record).Elem()
 		list.Rows[i] = Row{Key: keyOf(value, s.Model.Key), Cells: s.cells(ctx, s.Columns, value, related, longestText)}
 	}
+	if query.Via != nil {
+		if err := s.joinCells(ctx, req.Via, *query.Via, page.Records, list.Rows); err != nil {
+			return List{}, err
+		}
+	}
 
 	return list, nil
 }

@@ -23,6 +23,12 @@ type Value struct {
 	// Hidden says it points at a record this user may not see, so only its
 	// key is sent.
 	Hidden bool
+	// Values are the keys a many-to-many field holds, among the records this
+	// user may see, and Options names them. Over says there are too many to
+	// change here.
+	Values  []string
+	Options []Option
+	Over    bool
 }
 
 // A money struct's currency is a second input, beside the amount.
@@ -72,6 +78,10 @@ func (s *Screen) Values(record reflect.Value) map[string]Value {
 		return values
 	}
 	for _, f := range s.Form.Fields {
+		// A join table holds these: held reads them.
+		if f.Links != nil {
+			continue
+		}
 		if f.Kind != spec.MoneyField {
 			values[f.Name] = Value{Value: canonical(plain(fieldOf(record, f.Column.Index)))}
 
@@ -152,6 +162,9 @@ func (s *Screen) Version(record reflect.Value) string {
 		fields = s.Form.Fields
 	}
 	for _, f := range fields {
+		if f.Links != nil {
+			continue
+		}
 		write(f.Column)
 		if f.Currency != nil {
 			write(*f.Currency)

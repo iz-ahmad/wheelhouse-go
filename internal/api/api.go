@@ -93,6 +93,48 @@ type Table struct {
 	Hidden   []string `json:"hidden" required:"true" nullable:"false" description:"Columns that only name the parent."`
 	Fixed    []string `json:"fixed" required:"true" nullable:"false" description:"Form fields the panel fills in itself."`
 	KeyField string   `json:"key_field" required:"true" description:"The form field that holds the parent's key, or empty."`
+	// The join row's own columns, named pivot.<column> as a list's cells are,
+	// and the form that fills them.
+	PivotColumns []Column `json:"pivot_columns" required:"true" nullable:"false" description:"The join row's columns, as a list's cells name them."`
+	PivotForm    Form     `json:"pivot_form" required:"true" description:"What the join row holds. No fields when it holds nothing of its own."`
+}
+
+type RelationRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Key      string `path:"key" required:"true" description:"The parent's key."`
+	Relation string `path:"relation" required:"true" description:"A table's name."`
+}
+
+type LinkRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Key      string `path:"key" required:"true" description:"The parent's key."`
+	Relation string `path:"relation" required:"true" description:"A table's name."`
+	Related  string `path:"related" required:"true" description:"A linked record's key."`
+}
+
+type LinkOptionsRequest struct {
+	Resource string `path:"resource" required:"true" description:"A resource's slug."`
+	Key      string `path:"key" required:"true" description:"The parent's key."`
+	Relation string `path:"relation" required:"true" description:"A table's name."`
+	Search   string `query:"search" maxLength:"100"`
+}
+
+type AttachInput struct {
+	Keys   []string `json:"keys" required:"true" nullable:"false" minItems:"1" maxItems:"100" description:"The records to link."`
+	Values Inputs   `json:"values,omitempty" description:"What each new join row holds, by input name."`
+}
+
+type DetachInput struct {
+	Keys []string `json:"keys" required:"true" nullable:"false" minItems:"1" maxItems:"100" description:"The records to unlink."`
+}
+
+type LinkInput struct {
+	Values Inputs `json:"values" required:"true" description:"The inputs to change, by name."`
+}
+
+type LinkValues struct {
+	Title  string               `json:"title" required:"true" description:"The related record's."`
+	Values map[string]FormValue `json:"values" required:"true" nullable:"false" description:"The join row's, by input name."`
 }
 
 type Filter struct {
@@ -244,7 +286,7 @@ type Form struct {
 type FormField struct {
 	Name         string     `json:"name" required:"true"`
 	Label        string     `json:"label" required:"true"`
-	Kind         string     `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to"`
+	Kind         string     `json:"kind" required:"true" enum:"text,textarea,email,number,decimal,money,select,toggle,date,datetime,belongs_to,belongs_to_many"`
 	Help         string     `json:"help" required:"true"`
 	Placeholder  string     `json:"placeholder" required:"true"`
 	Required     bool       `json:"required" required:"true"`
@@ -307,6 +349,10 @@ type FormValue struct {
 	Value  *string `json:"value" required:"true" description:"Null when the field is empty."`
 	Label  string  `json:"label,omitempty" description:"The related record's title."`
 	Hidden bool    `json:"hidden,omitempty" description:"It points at a record the user may not see."`
+	// A many-to-many field has these in place of a value.
+	Values  []string `json:"values,omitempty" description:"The keys it holds, among the records the user may see."`
+	Options []Choice `json:"options,omitempty" description:"The records of those keys, by their titles."`
+	Over    bool     `json:"over,omitempty" description:"It holds too many to change in the form."`
 }
 
 type Created struct {
@@ -314,7 +360,16 @@ type Created struct {
 }
 
 // Inputs are a form's values by input name, with _version on an update.
-type Inputs map[string]*string
+type Inputs map[string]Input
+
+// Input is one input's value: text, nothing, or the keys of a many-to-many
+// field.
+type Input struct{}
+
+// JSONSchemaBytes is the schema of an Input.
+func (Input) JSONSchemaBytes() ([]byte, error) {
+	return []byte(`{"oneOf":[{"type":["string","null"]},{"type":"array","items":{"type":"string"}}]}`), nil
+}
 
 // Conflict is the answer to a save of a record that changed since it was read.
 type Conflict struct {
@@ -628,6 +683,11 @@ func Operations() []Operation {
 		{Method: http.MethodGet, Path: "/resources/{resource}/trash/{key}", ID: "trashed", Summary: "Read a record in the trash.", Request: KeyRequest{}, Status: ok, Response: RecordDetail{}, Errors: []int{missing}},
 		{Method: http.MethodPost, Path: "/resources/{resource}/trash/{key}/restore", ID: "restore", Summary: "Take a record out of the trash.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodDelete, Path: "/resources/{resource}/trash/{key}", ID: "forceDelete", Summary: "Delete a record in the trash for good.", Request: KeyRequest{}, Status: gone, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/records/{key}/relations/{relation}/attach", ID: "attach", Summary: "Link records to a parent.", Request: RelationRequest{}, Body: AttachInput{}, Status: gone, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
+		{Method: http.MethodPost, Path: "/resources/{resource}/records/{key}/relations/{relation}/detach", ID: "detach", Summary: "Unlink records from a parent.", Request: RelationRequest{}, Body: DetachInput{}, Status: gone, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/records/{key}/relations/{relation}/links/{related}", ID: "linkValues", Summary: "Read what a join row holds.", Request: LinkRequest{}, Status: ok, Response: LinkValues{}, Errors: []int{missing, invalid}},
+		{Method: http.MethodPatch, Path: "/resources/{resource}/records/{key}/relations/{relation}/links/{related}", ID: "editLink", Summary: "Change what a join row holds.", Request: LinkRequest{}, Body: LinkInput{}, Status: gone, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
+		{Method: http.MethodGet, Path: "/resources/{resource}/records/{key}/relations/{relation}/options", ID: "linkOptions", Summary: "Search the records that can still be linked.", Request: LinkOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/options/{field}", ID: "options", Summary: "Search the records a relationship may point at.", Request: OptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/actions/{action}/form", ID: "actionForm", Summary: "Describe what an action asks for.", Request: ActionRequest{}, Status: ok, Response: Form{}, Errors: []int{missing}},
 		{Method: http.MethodGet, Path: "/resources/{resource}/actions/{action}/options/{field}", ID: "actionOptions", Summary: "Search the records an action's field may point at.", Request: ActionOptionsRequest{}, Status: ok, Response: Options{}, Errors: []int{missing, invalid, http.StatusTooManyRequests}},

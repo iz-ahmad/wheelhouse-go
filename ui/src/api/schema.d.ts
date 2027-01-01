@@ -382,6 +382,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/resources/{resource}/records/{key}/relations/{relation}/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link records to a parent. */
+        post: operations["attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resources/{resource}/records/{key}/relations/{relation}/detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlink records from a parent. */
+        post: operations["detach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/resources/{resource}/records/{key}/relations/{relation}/links/{related}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read what a join row holds. */
+        get: operations["linkValues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change what a join row holds. */
+        patch: operations["editLink"];
+        trace?: never;
+    };
+    "/resources/{resource}/records/{key}/relations/{relation}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search the records that can still be linked. */
+        get: operations["linkOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resources/{resource}/tabs": {
         parameters: {
             query?: never;
@@ -587,6 +656,12 @@ export interface components {
             choices: components["schemas"]["ApiChoice"][];
             field: string;
         };
+        ApiAttachInput: {
+            /** @description The records to link. */
+            keys: string[];
+            /** @description What each new join row holds, by input name. */
+            values?: components["schemas"]["ApiInputs"];
+        };
         ApiBulkFailure: {
             key: string;
             message: string;
@@ -682,6 +757,10 @@ export interface components {
         ApiCurrency: {
             code: string;
             decimals: number;
+        };
+        ApiDetachInput: {
+            /** @description The records to unlink. */
+            keys: string[];
         };
         ApiDetail: {
             /** @description In reading order. */
@@ -789,7 +868,7 @@ export interface components {
             default?: null | string;
             help: string;
             /** @enum {string} */
-            kind: "text" | "textarea" | "email" | "number" | "decimal" | "money" | "select" | "toggle" | "date" | "datetime" | "belongs_to";
+            kind: "text" | "textarea" | "email" | "number" | "decimal" | "money" | "select" | "toggle" | "date" | "datetime" | "belongs_to" | "belongs_to_many";
             label: string;
             max?: null | number;
             min?: null | number;
@@ -818,11 +897,30 @@ export interface components {
             hidden?: boolean;
             /** @description The related record's title. */
             label?: string;
+            /** @description The records of those keys, by their titles. */
+            options?: components["schemas"]["ApiChoice"][];
+            /** @description It holds too many to change in the form. */
+            over?: boolean;
             /** @description Null when the field is empty. */
             value: null | string;
+            /** @description The keys it holds, among the records the user may see. */
+            values?: string[];
         };
+        ApiInput: (string | null) | string[];
         ApiInputs: {
-            [key: string]: null | string;
+            [key: string]: components["schemas"]["ApiInput"];
+        };
+        ApiLinkInput: {
+            /** @description The inputs to change, by name. */
+            values: components["schemas"]["ApiInputs"];
+        };
+        ApiLinkValues: {
+            /** @description The related record's. */
+            title: string;
+            /** @description The join row's, by input name. */
+            values: {
+                [key: string]: components["schemas"]["ApiFormValue"];
+            };
         };
         ApiMatching: {
             /** @description The next of the last answer. */
@@ -1070,6 +1168,10 @@ export interface components {
             name: string;
             /** @description Whether it holds one record at most. */
             one: boolean;
+            /** @description The join row's columns, as a list's cells name them. */
+            pivot_columns: components["schemas"]["ApiColumn"][];
+            /** @description What the join row holds. No fields when it holds nothing of its own. */
+            pivot_form: components["schemas"]["ApiForm"];
             /** @description What one related record is called. */
             singular: string;
             /** @description The related resource's. */
@@ -2802,6 +2904,369 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiActionResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    attach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description The parent's key. */
+                key: string;
+                /** @description A table's name. */
+                relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiAttachInput"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    detach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description The parent's key. */
+                key: string;
+                /** @description A table's name. */
+                relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiDetachInput"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    linkValues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description The parent's key. */
+                key: string;
+                /** @description A table's name. */
+                relation: string;
+                /** @description A linked record's key. */
+                related: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiLinkValues"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    editLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description The parent's key. */
+                key: string;
+                /** @description A table's name. */
+                relation: string;
+                /** @description A linked record's key. */
+                related: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiLinkInput"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    linkOptions: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A resource's slug. */
+                resource: string;
+                /** @description The parent's key. */
+                key: string;
+                /** @description A table's name. */
+                relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiOptions"];
                 };
             };
             /** @description Unauthorized */

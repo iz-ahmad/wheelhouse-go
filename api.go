@@ -151,11 +151,20 @@ func tablesOf(r *web.Request, s *screens.Screen) ([]api.Table, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, api.Table{
+		table := api.Table{
 			Name: t.Name, Label: translated(r, t.Label), Slug: t.Of.Slug, Singular: translated(r, t.Of.Singular),
 			Creates: creates, One: t.One(), Links: t.Links,
 			Hidden: append([]string{}, t.Hidden...), Fixed: append([]string{}, t.Fixed...), KeyField: t.KeyField,
-		})
+			PivotColumns: []api.Column{},
+			PivotForm:    api.Form{Singular: translated(r, t.Of.Singular), Fields: []api.FormField{}, Layout: api.FormNode{Kind: "stack"}},
+		}
+		if t.Pivot != nil {
+			for _, c := range t.Pivot.Columns {
+				table.PivotColumns = append(table.PivotColumns, apiColumn(r, c))
+			}
+			table.PivotForm = described(r, t.Pivot, t.Pivot.Form, false)
+		}
+		out = append(out, table)
 	}
 
 	return out, nil

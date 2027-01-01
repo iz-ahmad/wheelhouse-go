@@ -40,12 +40,14 @@ type Field struct {
 	Relation *meta.Relation
 	// Related decides what the picker offers.
 	Related *Screen
+	// Links is set for a many-to-many relationship, which has no column.
+	Links *meta.Link
 }
 
 var fieldConstructors = map[spec.FieldKind]string{
 	spec.TextField: "Text", spec.TextareaField: "Textarea", spec.EmailField: "Email", spec.NumberField: "Number",
 	spec.DecimalField: "Decimal", spec.MoneyField: "Money", spec.SelectField: "Select", spec.ToggleField: "Toggle",
-	spec.DateField: "Date", spec.DateTimeField: "DateTime", spec.BelongsField: "BelongsTo",
+	spec.DateField: "Date", spec.DateTimeField: "DateTime", spec.BelongsField: "BelongsTo", spec.BelongsToManyField: "BelongsToMany",
 }
 
 // Columns the panel never writes.
@@ -95,7 +97,8 @@ func (b builder) form(s *Screen, built []*Screen) {
 		if !ok {
 			continue
 		}
-		if covered[field.Column.Name] {
+		column := field.Column.Name
+		if field.Links == nil && covered[column] {
 			b.add(fmt.Sprintf("Form: %q is used twice.", field.Name), "Remove one.")
 
 			continue
@@ -105,7 +108,7 @@ func (b builder) form(s *Screen, built []*Screen) {
 
 			continue
 		}
-		covered[field.Column.Name], named[field.Name] = true, true
+		covered[column], named[field.Name] = true, true
 		if field.Currency != nil {
 			covered[field.Currency.Name] = true
 		}
@@ -230,6 +233,10 @@ func (b builder) tieField(f spec.Field, built []*Screen) (Field, bool) {
 		if !b.tieRelation(&tied, built) {
 			return Field{}, false
 		}
+	case spec.BelongsToManyField:
+		if !b.tieLinks(&tied, built) {
+			return Field{}, false
+		}
 	default:
 		column, ok := b.model.Column(f.Name)
 		name := f.Name
@@ -263,7 +270,7 @@ func (b builder) tieField(f spec.Field, built []*Screen) (Field, bool) {
 			b.add(fmt.Sprintf("Form: %s is never written.", source), "Add ReadOnly to show it.")
 		}
 		at := slices.IndexFunc(b.model.Relations, func(r meta.Relation) bool { return r.Kind == meta.BelongsTo && r.ForeignKey == c.Name })
-		if at >= 0 && f.Kind != spec.BelongsField {
+		if at >= 0 && f.Kind != spec.BelongsField && f.Kind != spec.BelongsToManyField {
 			relation := b.model.Relations[at].Name
 			b.add(fmt.Sprintf("Form: %s is the key of the %q relationship.", source, relation), fmt.Sprintf("Use field.BelongsTo(%q).", relation))
 
@@ -322,22 +329,28 @@ func (b builder) relation(from, call, name string, built []*Screen) (meta.Relati
 	if !b.joins(from, r, related) {
 		return none()
 	}
-	at := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Type == r.Related })
-	if at < 0 {
-		if other := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Table == related.Table }); other >= 0 {
-			b.add(fmt.Sprintf("%s: %s reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
-				from, call, related.Table, related.Type, built[other].Model.Type),
-				fmt.Sprintf("Point the relationship at %s.", built[other].Model.Type))
+	of, ok := b.resourceOf(from, call, related, built)
 
-			return none()
-		}
-		b.add(fmt.Sprintf("%s: %s needs a resource for %s, whose policy decides what can be picked.", from, call, r.Related),
-			fmt.Sprintf("Add resource.Of[%s]() to Config.Resources.", r.Related))
+	return r, of, ok
+}
 
-		return none()
+// resourceOf is the resource of a model a picker offers.
+func (b builder) resourceOf(from, call string, related *meta.Model, built []*Screen) (*Screen, bool) {
+	at := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Type == related.Type })
+	if at >= 0 {
+		return built[at], true
 	}
+	if other := slices.IndexFunc(built, func(s *Screen) bool { return s.Model.Table == related.Table }); other >= 0 {
+		b.add(fmt.Sprintf("%s: %s reads the %s table as %s, but its resource is %s, whose policy couldn't apply.",
+			from, call, related.Table, related.Type, built[other].Model.Type),
+			fmt.Sprintf("Point the relationship at %s.", built[other].Model.Type))
 
-	return r, built[at], true
+		return nil, false
+	}
+	b.add(fmt.Sprintf("%s: %s needs a resource for %s, whose policy decides what can be picked.", from, call, related.Type),
+		fmt.Sprintf("Add resource.Of[%s]() to Config.Resources.", related.Type))
+
+	return nil, false
 }
 
 // Whether the kind of field can edit the column.
@@ -399,11 +412,12 @@ func (b builder) fitOptions(source string, f *Field, moneyStruct bool) {
 		{"Min", f.Min != nil, sized},
 		{"Max", f.Max != nil, sized},
 		{"Regex", f.Pattern != "", length},
-		{"Unique", f.Unique, f.Kind != spec.ToggleField && f.Kind != spec.MoneyField},
+		{"Unique", f.Unique, f.Kind != spec.ToggleField && f.Kind != spec.MoneyField && f.Kind != spec.BelongsToManyField},
 		{"Currency", f.Currencies != nil, f.Kind == spec.MoneyField},
 		{"Cents", f.Cents, f.Kind == spec.MoneyField},
 		{"Options", f.Options != nil, f.Kind == spec.SelectField},
 		{"Labels", f.Labels != nil, f.Kind == spec.SelectField},
+		{"Default", f.Default != nil, f.Kind != spec.BelongsToManyField},
 	} {
 		if option.given && !option.fit {
 			b.add(fmt.Sprintf("Form: %s has %s, which doesn't fit a %s.", source, option.name, strings.ToLower(fieldConstructors[f.Kind])), "Remove it.")
@@ -434,6 +448,9 @@ func (b builder) fitOptions(source string, f *Field, moneyStruct bool) {
 	}
 
 	switch f.Kind {
+	case spec.BelongsToManyField:
+		// A list of keys, with no column whose values to check.
+		return
 	case spec.MoneyField:
 		for _, code := range f.Currencies {
 			if !currencyCode.MatchString(code) {
@@ -567,7 +584,9 @@ func (b builder) conditions(form *Form, inputs []*spec.Field) {
 
 // A value the field read could never have would hide its field for good.
 func (b builder) compared(source string, c spec.Condition, fields map[string]Field) {
-	if target, ok := fields[c.Field]; ok {
+	if target, ok := fields[c.Field]; ok && target.Links != nil {
+		b.add(fmt.Sprintf("Form: %s has a condition on %q, which is a list that a condition can't read.", source, c.Field), "Remove it.")
+	} else if ok {
 		for _, value := range c.Values {
 			if problem := misfit(target, value); problem != "" {
 				b.add(fmt.Sprintf("Form: %s has a condition on %q with %#v, which %s.", source, c.Field, value, problem), "")

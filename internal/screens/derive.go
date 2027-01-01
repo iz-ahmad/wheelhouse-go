@@ -153,7 +153,9 @@ func (b builder) trim(columns []column.Column, except, only []string) []column.C
 
 			return shown == target || strings.HasPrefix(shown, target+".")
 		}
-		if _, ok := b.model.Column(target); !ok && !slices.Contains(b.names(), target) && !slices.ContainsFunc(columns, matches) {
+		// A many-to-many is only in the form.
+		listed := func(r meta.Relation) bool { return r.Name == target && manyToMany(r.Kind) }
+		if _, ok := b.model.Column(target); !ok && !slices.Contains(b.names(), target) && !slices.ContainsFunc(b.model.Relations, listed) && !slices.ContainsFunc(columns, matches) {
 			b.unknown("Except", name, b.model.Type, "column", b.names())
 			continue
 		}

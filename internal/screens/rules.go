@@ -36,6 +36,8 @@ type submission struct {
 	// The inputs sent as the record has them. A record may hold what the rules
 	// refuse today, so these aren't checked by them or written again.
 	untouched map[string]bool
+	// What the record's pickers hold.
+	links map[string]picked
 }
 
 type submissionKey struct{}
@@ -75,6 +77,8 @@ func (s *Screen) inputs(form *Form, creating bool) (*forms.Form, error) {
 
 func inputType(f Field) reflect.Type {
 	switch f.Kind {
+	case spec.BelongsToManyField:
+		return reflect.TypeFor[[]string]()
 	case spec.MoneyField, spec.DecimalField:
 		return reflect.TypeFor[numeric.Decimal]()
 	case spec.DateField:
@@ -117,6 +121,14 @@ func (s *Screen) rules(f Field, creating bool) func(*web.Request) []validation.R
 		}
 
 		var rules []validation.Rule
+		if f.Links != nil {
+			if f.Required {
+				rules = append(rules, rule.Required)
+			}
+			rules = append(append(rules, rule.Max(MostSelected)), f.Rules...)
+
+			return append(rules, linkable{field: f}, rule.Bail)
+		}
 		if f.Required || needs(f, creating) {
 			rules = append(rules, rule.Required)
 		}
@@ -327,18 +339,28 @@ func cleaned(s string) string {
 // columns the panel writes itself, such as a parent's key: their fields aren't
 // read, and a new record gets the values.
 func (s *Screen) Checked(r *web.Request, current any, fixed db.Values) (db.Values, error) {
+	values, _, err := s.checked(r, current, fixed)
+
+	return values, err
+}
+
+// checked is Checked with the keys each picker is to hold, by its name.
+func (s *Screen) checked(r *web.Request, current any, fixed db.Values) (db.Values, map[string][]any, error) {
 	if s.Form == nil {
-		return db.Values{}, nil
+		return db.Values{}, nil, nil
 	}
 	input, err := r.JSON[map[string]any]()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sub := submission{creating: current == nil}
 	if current != nil {
 		record := reflect.ValueOf(current).Elem()
 		sub.current = s.Values(record)
 		sub.key = fieldOf(record, s.Model.Key.Index).Interface()
+		if sub.links, err = s.held(r, current); err != nil {
+			return nil, nil, err
+		}
 	}
 	// A condition reads what the panel fills in, though the request leaves it out.
 	read := make(map[string]any, len(input)+len(fixed))
@@ -359,6 +381,11 @@ func (s *Screen) Checked(r *web.Request, current any, fixed db.Values) (db.Value
 		if _, ok := fixed[f.Column.Name]; ok {
 			hidden = append(hidden, f.Name)
 		}
+		// A save that names no list leaves it, and one too long to show is
+		// changed only through its table.
+		if f.Links != nil && !sub.creating && (input[f.Name] == nil || sub.links[f.Name].over) {
+			hidden = append(hidden, f.Name)
+		}
 	}
 	sub.untouched = s.untouched(input, sub, hidden)
 	r = r.WithContext(context.WithValue(r, submissionKey{}, sub))
@@ -369,24 +396,31 @@ func (s *Screen) Checked(r *web.Request, current any, fixed db.Values) (db.Value
 	}
 	valid, err := checks.Validate(r, hidden...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	values := db.Values{}
+	values, links := db.Values{}, map[string][]any{}
 	for _, f := range s.Form.Fields {
 		given, ok := valid[f.Name]
 		if !ok || sub.untouched[f.Name] {
 			continue
 		}
+		if f.Links != nil {
+			if texts, _ := given.(*[]string); texts != nil {
+				links[f.Name], _ = f.chosen(*texts)
+			}
+
+			continue
+		}
 		if err := s.write(values, f, reflect.ValueOf(given), valid, sub); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if sub.creating {
 		maps.Copy(values, fixed)
 	}
 
-	return values, nil
+	return values, links, nil
 }
 
 // The input as text, or nil when it is empty.
@@ -428,6 +462,10 @@ func (form *Form) conditions() map[string]*spec.Condition {
 func (form *Form) hidden(input map[string]any, sub submission) []string {
 	read := map[string]*string{}
 	for _, f := range form.Fields {
+		// No condition reads a list.
+		if f.Links != nil {
+			continue
+		}
 		if editable(f, sub.creating) {
 			read[f.Name] = sent(input[f.Name])
 		} else {
@@ -464,6 +502,11 @@ func (s *Screen) untouched(input map[string]any, sub submission, hidden []string
 
 	for _, f := range s.Form.Fields {
 		if shown, conditional := before[f.Name]; conditional && !shown || slices.Contains(hidden, f.Name) {
+			continue
+		}
+		if f.Links != nil {
+			out[f.Name] = kept(input[f.Name], sub.links[f.Name])
+
 			continue
 		}
 		// An amount and its currency are one value.

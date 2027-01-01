@@ -7,8 +7,8 @@
 //		)
 //	}
 //
-// A field is named by the model's database column, by a money struct's prefix
-// or by a belongs_to relationship. Every method returns a changed copy.
+// A field is named by the model's database column, by a money struct's prefix,
+// or by a belongs_to or many-to-many relationship. Every method returns a changed copy.
 package field
 
 import (
@@ -60,6 +60,11 @@ func DateTime(name string) Field { return of(spec.DateTimeField, name) }
 
 // BelongsTo picks the related record of a belongs_to relationship.
 func BelongsTo(name string) Field { return of(spec.BelongsField, name) }
+
+// BelongsToMany picks the records of a many-to-many relationship. Saving the
+// form attaches the ones added and detaches the ones removed; a record the
+// user may not see stays linked.
+func BelongsToMany(name string) Field { return of(spec.BelongsToManyField, name) }
 
 // Label replaces the name derived from the column.
 func (f Field) Label(label string) Field {

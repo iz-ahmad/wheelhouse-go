@@ -101,6 +101,41 @@ func Of(t reflect.Type) (*Model, error) {
 	return stored.(*Model), nil
 }
 
+// Row describes the columns of the struct a join row is read into, which has
+// no key and no relationships.
+func Row(t reflect.Type) (m *Model, err error) {
+	// The framework panics on a struct it can't map.
+	defer func() {
+		if p := recover(); p != nil {
+			m, err = nil, fmt.Errorf("meta: %s can't be read as a join row: %v", t, p)
+		}
+	}()
+
+	return &Model{Type: t, Columns: columnsOf(t)}, nil
+}
+
+func columnsOf(t reflect.Type) []Column {
+	var columns []Column
+	for _, f := range db.Fields(t) {
+		field := t.FieldByIndex(f.Index)
+		_, options, _ := strings.Cut(field.Tag.Get("db"), ",")
+		column := Column{
+			Name:       f.Column,
+			Field:      fieldPath(t, f.Index),
+			Index:      slices.Clone(f.Index),
+			Type:       field.Type,
+			Nullable:   nullable(field.Type),
+			HasDefault: slices.Contains(strings.Split(options, ","), "default"),
+			Family:     FamilyOf(field.Type),
+			Hidden:     hidden(t, f.Index),
+		}
+		column.Secret = secret(field.Type, column.Family, append(fieldNames(t, f.Index), column.Name)...)
+		columns = append(columns, column)
+	}
+
+	return columns
+}
+
 func read(t reflect.Type) (m *Model, err error) {
 	// The framework panics on a struct it can't map.
 	defer func() {
@@ -119,24 +154,9 @@ func read(t reflect.Type) (m *Model, err error) {
 		m.Table = named.TableName()
 	}
 
-	for _, f := range db.Fields(t) {
-		field := t.FieldByIndex(f.Index)
-		_, options, _ := strings.Cut(field.Tag.Get("db"), ",")
-		column := Column{
-			Name:       f.Column,
-			Field:      fieldPath(t, f.Index),
-			Index:      slices.Clone(f.Index),
-			Type:       field.Type,
-			Nullable:   nullable(field.Type),
-			HasDefault: slices.Contains(strings.Split(options, ","), "default"),
-			Family:     FamilyOf(field.Type),
-			Hidden:     hidden(t, f.Index),
-		}
-		column.Secret = secret(field.Type, column.Family, append(fieldNames(t, f.Index), column.Name)...)
-		m.Columns = append(m.Columns, column)
-		if slices.Equal(f.Index, key.Index) {
-			m.Key = column
-		}
+	m.Columns = columnsOf(t)
+	if i := slices.IndexFunc(m.Columns, func(c Column) bool { return slices.Equal(c.Index, key.Index) }); i >= 0 {
+		m.Key = m.Columns[i]
 	}
 
 	m.generatesKey = generatesKey(key)

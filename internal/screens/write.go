@@ -2,14 +2,12 @@ package screens
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
 	"regexp"
 	"slices"
-	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -86,7 +84,14 @@ func (s *Screen) Record(ctx context.Context, key string) (Record, error) {
 // or deleted for good.
 func (s *Screen) describe(ctx context.Context, record any, trashed bool) (Record, error) {
 	value := reflect.ValueOf(record).Elem()
-	out := Record{Key: keyOf(value, s.Model.Key), Version: s.Version(value), Values: s.Values(value)}
+	held, err := s.held(ctx, record)
+	if err != nil {
+		return Record{}, err
+	}
+	out := Record{Key: keyOf(value, s.Model.Key), Version: s.version(record, held), Values: s.Values(value)}
+	for name, links := range held {
+		out.Values[name] = Value{Values: links.values(), Options: links.options, Over: links.over}
+	}
 	if out.Title = Text(value, s.Model.Title()); out.Title == "" {
 		out.Title = out.Key
 	}
@@ -113,7 +118,6 @@ func (s *Screen) describe(ctx context.Context, record any, trashed bool) (Record
 		out.Cells = s.cells(ctx, s.Detail.Columns, value, related, 0)
 	}
 
-	var err error
 	if trashed {
 		at, _ := s.Model.DeletedAt()
 		if since, ok := plain(fieldOf(value, at.Index)); ok {
@@ -206,17 +210,22 @@ func (s *Screen) Create(r *web.Request, via string) (string, error) {
 		if err := s.mayCreateUnder(r, parent.table); err != nil {
 			return "", err
 		}
+		if err := parent.mayLink(r); err != nil {
+			return "", err
+		}
 		fixed = parent.filled()
 	}
-	values, err := s.Checked(r, nil, fixed)
+	values, links, err := s.checked(r, nil, fixed)
 	if err != nil {
 		return "", err
 	}
 
 	var key string
 	err = db.TransactionWithAttempts(r, writeAttempts, func(ctx context.Context) error {
+		var under reached
 		if via != "" {
-			if err := s.claim(ctx, via, values); err != nil {
+			var err error
+			if under, err = s.claim(ctx, via, values); err != nil {
 				return err
 			}
 		}
@@ -229,6 +238,15 @@ func (s *Screen) Create(r *web.Request, via string) (string, error) {
 			return err
 		}
 		key = keyOf(reflect.ValueOf(record).Elem(), s.Model.Key)
+		if err := s.sync(ctx, record, links); err != nil {
+			return err
+		}
+		if under.table.Link.Join != nil {
+			made := fieldOf(reflect.ValueOf(record).Elem(), s.Model.Key.Index).Interface()
+			if err := under.table.From.Source.Attach(ctx, under.parent, under.table.Name, map[any]db.Values{made: {}}); err != nil {
+				return err
+			}
+		}
 
 		_, err = s.stays(ctx, key)
 
@@ -275,7 +293,7 @@ func (s *Screen) Update(r *web.Request, key, via string) (Record, error) {
 			return Record{}, err
 		}
 	}
-	values, err := s.Checked(r, record, fixed)
+	values, links, err := s.checked(r, record, fixed)
 	if err != nil {
 		return Record{}, err
 	}
@@ -298,6 +316,9 @@ func (s *Screen) Update(r *web.Request, key, via string) (Record, error) {
 			}
 		}
 		if err := s.Source.Update(ctx, locked, values); err != nil {
+			return err
+		}
+		if err := s.sync(ctx, locked, links); err != nil {
 			return err
 		}
 		saved, err := s.stays(ctx, key)
@@ -372,8 +393,9 @@ func (s *Screen) delete(ctx context.Context, key string, last func(context.Conte
 
 // unchanged is nil while the record is still at the version.
 func (s *Screen) unchanged(ctx context.Context, record any, version string) error {
-	if version == s.Version(reflect.ValueOf(record).Elem()) {
-		return nil
+	held, err := s.held(ctx, record)
+	if err != nil || version == s.version(record, held) {
+		return err
 	}
 	current, err := s.describe(ctx, record, false)
 	if err != nil {
@@ -450,7 +472,7 @@ func (s *Screen) fill(record any, values db.Values) (db.Values, error) {
 		if !ok || value == nil {
 			continue
 		}
-		if err := set(fieldAt(into, column), reflect.ValueOf(value)); err != nil {
+		if err := meta.Set(meta.FieldAt(into, column), reflect.ValueOf(value)); err != nil {
 			return nil, fmt.Errorf("wheelhouse: setting %s.%s: %w", s.Model.Type, column.Field, err)
 		}
 		if column.HasDefault && reflect.ValueOf(value).IsZero() {
@@ -459,50 +481,6 @@ func (s *Screen) fill(record any, values db.Values) (db.Values, error) {
 	}
 
 	return zeros, nil
-}
-
-// The column's field, making the embedded structs on the way to it.
-func fieldAt(record reflect.Value, column meta.Column) reflect.Value {
-	v := record
-	for i, n := range column.Index {
-		if i > 0 && v.Kind() == reflect.Pointer {
-			if v.IsNil() {
-				v.Set(reflect.New(v.Type().Elem()))
-			}
-			v = v.Elem()
-		}
-		v = v.Field(n)
-	}
-
-	return v
-}
-
-func set(target, value reflect.Value) error {
-	if target.Kind() == reflect.Pointer {
-		target.Set(reflect.New(target.Type().Elem()))
-		target = target.Elem()
-	}
-	t := target.Type()
-	switch {
-	case value.Type().AssignableTo(t):
-		target.Set(value)
-	case t.PkgPath() == "database/sql" && strings.HasPrefix(t.Name(), "Null"):
-		target.FieldByName("Valid").SetBool(true)
-
-		return set(target.Field(0), value)
-	// Go converts a number to text as the character with that code.
-	case value.Type().ConvertibleTo(t) && (t.Kind() != reflect.String || value.Kind() == reflect.String):
-		target.Set(value.Convert(t))
-	default:
-		scanner, ok := target.Addr().Interface().(sql.Scanner)
-		if !ok {
-			return fmt.Errorf("a %s can't hold a %s", t, value.Type())
-		}
-
-		return scanner.Scan(value.Interface())
-	}
-
-	return nil
 }
 
 // keyed offers the one record whose key was typed, for a model with no text to
@@ -545,11 +523,12 @@ func picks(ctx context.Context, form *Form, name, search string) ([]Option, bool
 	}
 	f := form.Fields[at]
 
-	return offer(ctx, f.Related, f.Relation, search)
+	return offer(ctx, f.Related, f.Relation, search, nil)
 }
 
 // offer is a page of a resource's records for a picker, by their title.
-func offer(ctx context.Context, related *Screen, relation *meta.Relation, search string) ([]Option, bool, error) {
+// without, when set, leaves out what a parent already links.
+func offer(ctx context.Context, related *Screen, relation *meta.Relation, search string, without *records.Via) ([]Option, bool, error) {
 	if err := related.MayViewAny(ctx); err != nil {
 		return nil, false, err
 	}
@@ -561,6 +540,7 @@ func offer(ctx context.Context, related *Screen, relation *meta.Relation, search
 	}
 	query := records.Query{
 		Scope:   related.Visible(ctx),
+		Without: without,
 		Columns: []string{owner.Name, title.Name},
 		Search:  CleanSearch(search),
 		Sort:    title.Name,

@@ -62,6 +62,17 @@ type Source interface {
 	// Loaded is, for each of the records, the one its relationship of one
 	// picks, or nil, with no policy applied.
 	Loaded(ctx context.Context, records []any, relation string) ([]any, error)
+	// Attach links the related records to a record through the relationship's
+	// join table, adding a row only where there is none.
+	Attach(ctx context.Context, record any, relation string, links map[any]db.Values) error
+	// Detach removes the join rows of the related keys.
+	Detach(ctx context.Context, record any, relation string, keys []any) (int64, error)
+	// UpdateLink writes the join row of one related key.
+	UpdateLink(ctx context.Context, record any, relation string, key any, values db.Values) error
+	// LinkRows reads which of the related keys a parent's join table holds,
+	// whatever the relationship's scope says, each with its join row's
+	// columns. The map is by the key written as text, and no policy applies.
+	LinkRows(ctx context.Context, via Via, keys []any) (map[string]reflect.Value, error)
 	// ByKeys reads the records whose column is one of keys.
 	ByKeys(ctx context.Context, scope Scope, column string, columns []string, keys []any) ([]any, error)
 	// Shape is the SQL a query's scope and narrow make, and the values they
@@ -93,6 +104,8 @@ type Query struct {
 	Where *Where
 	// Via keeps what a parent's relationship reaches, when set.
 	Via *Via
+	// Without leaves out what a parent's join table already links, when set.
+	Without *Via
 	// Columns are selected, and nothing else.
 	Columns  []string
 	Search   string
@@ -169,6 +182,9 @@ func (s source[T]) narrowed(ctx context.Context, q Query) (*model.Builder[T], er
 	}
 	if err == nil && q.Via != nil {
 		b, err = s.reaching(ctx, b, *q.Via)
+	}
+	if err == nil && q.Without != nil {
+		b, err = s.without(b, *q.Without)
 	}
 
 	return b, err

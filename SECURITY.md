@@ -59,6 +59,10 @@ Every secure default is listed here with the test that proves it.
 | A record's related records are listed, created and saved only through a parent the user may view, inside both resources' scopes | `TestATableListsOnlyTheParentsRecords`, `TestAViaThatCantBeReadGivesNothing`, `TestUpdatingThroughARelationKeepsTheParent`, `FuzzVia` |
 | A `?via=` that can't be applied is refused, never ignored | `TestAViaThatCantBeReadGivesNothing`, `TestViaIsRefusedWhereItIsntRead` |
 | The key that ties a record to its parent comes from the parent, never from the request | `TestCreatingThroughARelationSetsTheParent` |
+| Attaching, detaching, changing a join row and making a record that gets linked need the parent's `Update`, checked again on the locked parent | `TestLinkingNeedsUpdateOnTheParent`, `TestNewUnderAManyToManyCreatesAndLinks` |
+| Only records inside the related resource's scope, and not in the trash, can be attached, detached or have their join row changed | `TestAttachingLinksOnlyWhatTheUserSees`, `TestATrashedRecordCantBeAttached`, `TestDetachingTouchesOnlyWhatTheUserSees`, `TestJoinRowValuesAreChecked` |
+| A join row gets only what its form declares, and never a key | `TestJoinRowValuesAreChecked`, `TestEveryMistakeInAJoinRowsFormSaysHowToFixIt` |
+| A relationship with a `scope=` links only what it then lists, and repeats no join row | `TestAttachingThroughAScopeKeepsToIt`, `TestAScopedAttachRepeatsNoJoinRow` |
 | Writes from another site are refused (CSRF) | `TestAWriteFromAnotherSiteIsRefused`, `TestWritesNeedTheSameSite` |
 | The panel closes if its middleware was removed or CSRF excludes it | `TestAPanelWithoutItsMiddlewareServesNothing`, `TestExcludingThePanelFromCSRFStopsItsWrites` |
 | Source maps are never served | `TestNothingElseIsServed` |
@@ -132,6 +136,7 @@ Every secure default is listed here with the test that proves it.
 | What the database refuses is answered in the panel's words, never its own | `TestWhatTheDatabaseRefusesIsSaidInWords` |
 | A total counts only what the list would show: the policy's scope, then the tab, filters and search | `TestTotalsNeverLeaveTheScope`, `TestTotalsAreRefusedLikeTheList`, `FuzzListParameters` |
 | A record picker offers and takes only what the related policy allows, and a hidden link isn't named | `TestOptionsOfferWhatTheUserMaySee`, `TestOptionsOfAResourceTheUserMayNotSeeAreRefused`, `TestAnInvisibleLinkIsKeptAndNotNamed` |
+| A many-to-many picker takes at most 100 records the related policy shows, checked again as they are linked, and a save detaches only those | `TestAPickerRefusesWhatCantBePicked`, `TestARecordHiddenSinceItWasCheckedIsNotAttached`, `TestASavedPickerKeepsTheHiddenLinks`, `TestTooManyLinksAreReadOnly` |
 | A live check writes and locks nothing | `TestALiveCheckWritesAndLocksNothing` |
 | No record, form, conflict or validation response holds a secret | `TestNoRecordResponseHoldsASecret` |
 | A draft is offered only to the user who typed it, on the same panel, resource and record | `ui/e2e/drafts.spec.ts`, "another user isn’t offered it"; `ui/src/form/draft.test.ts` |

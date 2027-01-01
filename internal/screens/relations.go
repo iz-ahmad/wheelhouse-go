@@ -25,8 +25,12 @@ import (
 type Table struct {
 	Name, Label string
 	Link        meta.Link
-	// Of is the related resource.
-	Of *Screen
+	// From is the resource whose records are the parents, and Of the related
+	// one.
+	From, Of *Screen
+	// Pivot is the join row's form and columns, or nil when it has none of its
+	// own.
+	Pivot *Screen
 	// Creates and Links say what the kind of relationship and the resource
 	// allow: a new record under the parent, and attaching one that exists.
 	Creates, Links bool
@@ -75,6 +79,18 @@ func (s *Screen) mayCreateUnder(ctx context.Context, table Table) error {
 type reached struct {
 	table Table
 	via   records.Via
+	// parent is the record whose table it is.
+	parent any
+}
+
+// mayLink says whether the parent takes a link to a record made under it,
+// which changes the parent. A record that holds its parent's key doesn't.
+func (r reached) mayLink(ctx context.Context) error {
+	if r.table.Link.Join == nil {
+		return nil
+	}
+
+	return r.table.From.MayUpdate(ctx, r.parent)
 }
 
 // filled is what a new record under the parent holds.
@@ -105,38 +121,46 @@ func (s *Screen) reach(ctx context.Context, text string, lock bool) (reached, er
 	if at < 0 {
 		return reached{}, none
 	}
-	parent := s.all[at]
+	_, found, err := s.all[at].holder(ctx, parts[1], parts[2], s, lock)
+
+	return found, err
+}
+
+// holder reads one of this screen's records, which the user may view, as the
+// parent of a table's records. of, when set, is the resource the table has to
+// be of.
+func (s *Screen) holder(ctx context.Context, relation, key string, of *Screen, lock bool) (any, reached, error) {
 	// Before a policy reads anything: MySQL fixes what a transaction sees at
 	// its first read without a lock, and what follows has to be as of now.
 	if lock {
-		if _, err := parent.Source.Find(ctx, records.Everything, parts[2], true); err != nil {
-			return reached{}, err
+		if _, err := s.Source.Find(ctx, records.Everything, key, true); err != nil {
+			return nil, reached{}, err
 		}
 	}
-	if err := parent.MayViewAny(ctx); err != nil {
-		return reached{}, err
+	if err := s.MayViewAny(ctx); err != nil {
+		return nil, reached{}, err
 	}
-	table, ok := parent.Table(parts[1])
-	if !ok || table.Of != s {
-		return reached{}, none
+	table, ok := s.Table(relation)
+	if !ok || of != nil && table.Of != of {
+		return nil, reached{}, web.Errorf(http.StatusNotFound, "Not Found")
 	}
-	record, err := parent.Source.Find(ctx, parent.Visible(ctx), parts[2], lock)
+	record, err := s.Source.Find(ctx, s.Visible(ctx), key, lock)
 	if err != nil {
-		return reached{}, err
+		return nil, reached{}, err
 	}
-	if err := parent.MayView(ctx, record); err != nil {
-		return reached{}, err
+	if err := s.MayView(ctx, record); err != nil {
+		return nil, reached{}, err
 	}
-	column, ok := parent.Model.Column(table.Link.Local)
+	column, ok := s.Model.Column(table.Link.Local)
 	if !ok {
-		return reached{}, fmt.Errorf("wheelhouse: %s has no column %q", parent.Model.Type, table.Link.Local)
+		return nil, reached{}, fmt.Errorf("wheelhouse: %s has no column %q", s.Model.Type, table.Link.Local)
 	}
-	out := reached{table: table, via: records.Via{Link: table.Link}}
+	out := reached{table: table, via: records.Via{Link: table.Link}, parent: record}
 	if value, ok := plain(fieldOf(reflect.ValueOf(record).Elem(), column.Index)); ok {
 		out.via.Value = table.Link.Held(value.Interface())
 	}
 
-	return out, nil
+	return record, out, nil
 }
 
 // Via is the condition that keeps a list to one parent's records.
@@ -169,32 +193,35 @@ func (s *Screen) under(ctx context.Context, via string, record any) (reached, er
 
 // claim is the last look at the parent before a record is made under it. The
 // parent's row is locked, so that two requests can't both make its one record.
-func (s *Screen) claim(ctx context.Context, via string, values db.Values) error {
+func (s *Screen) claim(ctx context.Context, via string, values db.Values) (reached, error) {
 	found, err := s.reach(ctx, via, true)
 	if err != nil {
-		return err
+		return reached{}, err
 	}
 	if err := s.mayCreateUnder(ctx, found.table); err != nil {
-		return err
+		return reached{}, err
+	}
+	if err := found.mayLink(ctx); err != nil {
+		return reached{}, err
 	}
 	filled := found.filled()
 	if found.via.Value == nil {
-		return &Refused{Message: lang.Get(ctx, "This record has no value for its related records to hold.")}
+		return reached{}, &Refused{Message: lang.Get(ctx, "This record has no value for its related records to hold.")}
 	}
 	maps.Copy(values, filled)
 	if !found.table.One() {
-		return nil
+		return found, nil
 	}
 	// Whoever may see it: a second one would break the relationship.
 	held, err := s.Source.Matching(ctx, records.Query{Scope: records.Everything, Via: &found.via, Key: s.Model.Key.Name})
 	if err != nil {
-		return err
+		return reached{}, err
 	}
 	if held.N > 0 {
-		return &Refused{Message: lang.Get(ctx, "This already has one.")}
+		return reached{}, &Refused{Message: lang.Get(ctx, "This already has one.")}
 	}
 
-	return nil
+	return found, nil
 }
 
 type relating interface {
@@ -210,6 +237,7 @@ func (b builder) tables(s *Screen, built []*Screen, builders []builder) {
 		}
 		for _, r := range b.model.Relations {
 			if table, err := b.table(r, spec.Relation{Name: r.Name}, built, builders); err == nil && derivedTable(r, table) {
+				table.From = s
 				s.Tables = append(s.Tables, table)
 			}
 		}
@@ -234,6 +262,7 @@ func (b builder) tables(s *Screen, built []*Screen, builders []builder) {
 
 				continue
 			}
+			table.From = s
 			s.Tables = append(s.Tables, table)
 		}
 	}
@@ -315,7 +344,25 @@ func (b builder) table(r meta.Relation, asked spec.Relation, built []*Screen, bu
 		table.Label = words(r.Name)
 	}
 	table.Links = link.Join != nil && !asked.ReadOnly
-	table.Creates = !asked.ReadOnly && len(filled) > 0 && link.Scope == "" &&
+	if link.Join != nil && (asked.Pivot != nil || len(joinColumns(link)) > 0) {
+		pivot, err := b.pivot(r, link, asked.Pivot, of)
+		if err != nil {
+			return Table{}, err
+		}
+		table.Pivot = pivot
+	}
+	// A many-to-many record is made and then linked, with no say in the join
+	// row.
+	linked := link.Join != nil
+	if linked {
+		columns, err := needed(link)
+		if err != nil {
+			return Table{}, fmt.Errorf("%s: %w", r.Name, err)
+		}
+		linked = len(columns) == 0 &&
+			(table.Pivot == nil || !slices.ContainsFunc(table.Pivot.Form.Fields, func(f Field) bool { return f.Required }))
+	}
+	table.Creates = !asked.ReadOnly && (len(filled) > 0 || linked) && link.Scope == "" &&
 		of.Form != nil && builders[at].createOff(of.Form, !of.Written.Form, filled...) == ""
 	for _, column := range of.Columns {
 		switch {

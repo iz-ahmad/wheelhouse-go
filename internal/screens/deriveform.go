@@ -44,6 +44,20 @@ func derivedFields(model *meta.Model, related func(reflect.Type) *Screen, table 
 		}
 		fields = append(fields, f)
 	}
+	if related == nil {
+		return fields
+	}
+	for _, r := range model.Relations {
+		// A join row with columns of its own has a table instead.
+		if r.Hidden || !manyToMany(r.Kind) || slices.ContainsFunc(fields, func(other field.Field) bool { return other.Spec().Name == r.Name }) {
+			continue
+		}
+		link, err := meta.LinkOf(model, r.Name)
+		if err != nil || link.Scope != "" || related(link.Related) == nil || len(joinColumns(link)) > 0 {
+			continue
+		}
+		fields = append(fields, field.BelongsToMany(r.Name))
+	}
 
 	return fields
 }
@@ -195,7 +209,7 @@ func arrange(fields []field.Field) layout.Node {
 		switch f.Spec().Kind {
 		case spec.ToggleField, spec.DateField, spec.DateTimeField, spec.SelectField:
 			side = append(side, f)
-		case spec.TextareaField:
+		case spec.TextareaField, spec.BelongsToManyField:
 			flush()
 			main = append(main, f)
 		default:

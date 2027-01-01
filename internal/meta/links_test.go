@@ -3,9 +3,11 @@ package meta_test
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/iz-ahmad/wheelhouse-go/internal/meta"
@@ -141,5 +143,26 @@ func TestALinkSaysWhatItCantRead(t *testing.T) {
 		if _, err := c.of(t, c.name); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: error = %v, want one holding %q", c.name, err, c.want)
 		}
+	}
+}
+
+// A join row's struct has no key, and its columns are the framework's.
+func TestAJoinRowsColumnsAreRead(t *testing.T) {
+	t.Parallel()
+
+	row, err := meta.Row(reflect.TypeFor[testapp.Membership]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range row.Columns {
+		names = append(names, c.Name)
+	}
+	var want []string
+	for _, f := range db.Fields(reflect.TypeFor[testapp.Membership]()) {
+		want = append(want, f.Column)
+	}
+	if !slices.Equal(names, want) || !slices.Contains(names, "level") || row.Key.Name != "" {
+		t.Errorf("got %v with the key %q", names, row.Key.Name)
 	}
 }

@@ -95,6 +95,8 @@ func (b builder) tieInput(f spec.Field, built []*Screen) (Field, bool) {
 		return none("has OnlyOnCreate, which is for a record's form", "Remove it.")
 	case f.Kind == spec.MoneyField:
 		return none("can't be asked for yet", "Use field.Decimal.")
+	case f.Kind == spec.BelongsToManyField:
+		return none("is for a record's form", "Remove it.")
 	}
 
 	switch f.Kind {
